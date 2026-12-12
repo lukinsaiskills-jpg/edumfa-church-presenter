@@ -97,6 +97,14 @@
       <div id="transcript"><i>Press “Start listening” and allow the microphone. In sermon mode, references like “Psalm 1 verse 6” go straight to the screen. In announcement mode, AI turns what is said into a slide.</i></div>
       <label class="switch" style="margin-top:8px"><input type="checkbox" id="auto" checked> Put detected verses on screen automatically</label>
       <label class="switch"><input type="checkbox" id="follow" checked> Follow “verse 7” in the chapter on screen</label>
+      <div class="grid2" style="margin-top:6px">
+        <label class="f">After the verse is read aloud
+          <select id="afterread"><option value="auto">Go back to the backdrop</option><option value="keep">Keep it on screen</option></select>
+        </label>
+        <label class="f">If it isn't read aloud, go back after
+          <select id="hideafter"><option value="45">45 seconds</option><option value="90">90 seconds</option><option value="180">3 minutes</option><option value="0">Never</option></select>
+        </label>
+      </div>
       <h2 style="margin-top:12px">Verses this service</h2>
       <ul class="list" id="history"></ul>
     </div>

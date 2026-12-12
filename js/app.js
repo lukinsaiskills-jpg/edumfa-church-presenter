@@ -225,7 +225,39 @@ async function initConsole() {
     for (let v = r.v1; v <= last; v++) parts.push([v, vs[v - 1]]);
     return {b:r.b, ch:r.ch, v1:r.v1, v2:r.v2, ref:P.label(r), parts, key:r.key};
   }
-  function showRef(r, src) { S.verse = makeVerse(r); S.show = true; S.annShow = false; addHistory(S.verse, src); changed(); }
+  function showRef(r, src) { S.verse = makeVerse(r); S.show = true; S.annShow = false; addHistory(S.verse, src); startReading(); changed(); }
+
+  // ---------- go back to the backdrop once the verse has been read aloud ----------
+  let reading = null, readTimer = null;
+  const wordsOf = t => String(t).toLowerCase().replace(/[^a-z' ]/g, ' ').replace(/'/g, '').split(/\s+/).filter(w => w.length > 3);
+  function startReading() {
+    clearTimeout(readTimer);
+    if (!S.verse) { reading = null; return; }
+    const words = wordsOf(S.verse.parts.map(p => p[1]).join(' '));
+    reading = {key:S.verse.key, uniq:new Set(words), heard:new Set(), end:words.slice(-3), shownAt:Date.now(), lastMatch:0, done:false};
+  }
+  function backToBackdrop(why) {
+    if (!S.show || S.annShow) return;
+    S.show = false; changed(); status(why);
+  }
+  function trackReading(text) {
+    if (!reading || !S.show || !S.verse || S.verse.key !== reading.key || reading.done || !reading.uniq.size) return;
+    let hit = false;
+    for (const w of wordsOf(text)) if (reading.uniq.has(w)) { if (!reading.heard.has(w)) hit = true; reading.heard.add(w); }
+    if (hit) reading.lastMatch = Date.now();
+    const cov = reading.heard.size / reading.uniq.size;
+    const endHeard = reading.end.filter(w => reading.heard.has(w)).length >= Math.min(2, reading.end.length);
+    if (cov >= 0.6 && (endHeard || cov >= 0.9)) {
+      reading.done = true;
+      if ($('afterread').value === 'auto') { const k = reading.key; readTimer = setTimeout(() => { if (S.verse && S.verse.key === k) backToBackdrop('Verse read aloud. Back to the backdrop.'); }, 2500); }
+    }
+  }
+  setInterval(() => {
+    const secs = +$('hideafter').value;
+    if (!secs || !reading || reading.done || !S.show || S.annShow || !S.verse || S.verse.key !== reading.key) return;
+    if (Date.now() - Math.max(reading.shownAt, reading.lastMatch) > secs * 1000) { reading.done = true; backToBackdrop('Verse was on screen for a while, so it went back to the backdrop.'); }
+  }, 2000);
+  for (const id of ['afterread', 'hideafter']) { $(id).value = store.get(id, id === 'afterread' ? 'auto' : '90'); $(id).onchange = () => store.set(id, $(id).value); }
   function step(d) {
     if (!S.verse) return; let {b, ch} = S.verse; let v = d > 0 ? (S.verse.v2 || S.verse.v1) + 1 : S.verse.v1 - 1;
     const chs = BIBLE[b][1];
@@ -251,8 +283,8 @@ async function initConsole() {
     document.querySelectorAll('#playlist li').forEach((li, i) => li.classList.toggle('cur', playlist[i] === S.media.file));
     drawAnnList();
   }
-  $('history').onclick = e => { const b = e.target.closest('button'); if (!b) return; const h = hist[+b.dataset.i]; if (h.src === 'queued') h.src = 'heard'; S.verse = h.v; S.show = true; S.annShow = false; changed(); };
-  $('toggle').onclick = () => { if (!S.verse) { status('No verse yet. Find one, or start listening.'); return; } if (S.annShow) { S.annShow = false; S.show = true; } else S.show = !S.show; changed(); };
+  $('history').onclick = e => { const b = e.target.closest('button'); if (!b) return; const h = hist[+b.dataset.i]; if (h.src === 'queued') h.src = 'heard'; S.verse = h.v; S.show = true; S.annShow = false; startReading(); changed(); };
+  $('toggle').onclick = () => { if (!S.verse) { status('No verse yet. Find one, or start listening.'); return; } if (S.annShow) { S.annShow = false; S.show = true; } else S.show = !S.show; if (S.show) startReading(); changed(); };
   $('prev').onclick = () => step(-1); $('next').onclick = () => step(1);
   $('pos').onchange = e => { S.pos = e.target.value; store.set('pos', S.pos); changed(); };
   $('clear').onclick = () => { S.show = false; S.annShow = false; S.caption = ''; changed(); };
@@ -439,10 +471,10 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     clearTimeout(pendTimer);
     if (final || !best.atEnd) go(); else pendTimer = setTimeout(go, 700);
   }
-  function onPartial(t) { partial = t; drawTranscript(); setCaption(t); if (mode() === 'sermon') consider(lastTail + ' ' + t, false); }
+  function onPartial(t) { partial = t; drawTranscript(); setCaption(t); if (mode() === 'sermon') { consider(lastTail + ' ' + t, false); trackReading(t); } }
   function onFinal(t) {
     partial = ''; clearTimeout(pendTimer); finals += (finals ? ' ' : '') + t.trim(); drawTranscript(); setCaption(t);
-    if (mode() === 'sermon') consider(lastTail + ' ' + t, true); else annHeard(t);
+    if (mode() === 'sermon') { consider(lastTail + ' ' + t, true); trackReading(t); } else annHeard(t);
     lastTail = t.trim().split(/\s+/).slice(-5).join(' ');
   }
   window.__cp = {onPartial, onFinal}; // handy for testing without a microphone
