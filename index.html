@@ -24,14 +24,20 @@
 <main>
   <div class="col">
     <div class="screens">
-      <figure><div class="stage" id="pv-presentation"></div><figcaption><span>Presentation screen</span><span id="st-presentation"></span></figcaption></figure>
-      <figure><div class="stage" id="pv-stream"></div><figcaption><span>Livestream screen</span><span id="st-stream"></span></figcaption></figure>
-      <figure><div class="stage" id="pv-center"></div><figcaption><span>Middle screen (backdrop)</span><span id="st-center"></span></figcaption></figure>
+      <figure><div class="stage" id="pv-left"></div><figcaption><span>Left screen</span><span id="st-left"></span></figcaption>
+        <select data-lay="left" aria-label="Left screen shows"></select></figure>
+      <figure><div class="stage" id="pv-main"></div><figcaption><span>Main screen</span><span id="st-main"></span></figcaption>
+        <select data-lay="main" aria-label="Main screen shows"></select></figure>
+      <figure><div class="stage" id="pv-right"></div><figcaption><span>Right screen</span><span id="st-right"></span></figcaption>
+        <select data-lay="right" aria-label="Right screen shows"></select></figure>
     </div>
     <div class="row">
-      <button data-open="presentation">Open presentation screen</button>
-      <button data-open="stream">Open livestream screen</button>
-      <button data-open="center">Open middle screen</button>
+      <button data-open="left">Open left screen</button>
+      <button data-open="main">Open main screen</button>
+      <button data-open="right">Open right screen</button>
+      <button data-open="stream">Open livestream for OBS</button>
+      <button id="swap" title="Swap what the left and right screens show">⇄ Swap left and right</button>
+      <span class="hint" id="st-stream" style="margin:0"></span>
     </div>
     <div class="row">
       <button id="toggle">Show verse</button>
@@ -53,7 +59,8 @@
       <div class="pane" data-pane="bg">
         <div class="thumbs" id="bgs"></div>
         <div class="row" style="margin-top:10px"><label class="file">Add your own pictures or looping videos<input type="file" id="bgfile" accept="image/*,video/*" multiple></label></div>
-        <p class="hint">The backdrop shows on the presentation screen and the middle screen.</p>
+        <p class="hint">The backdrop fills the main screen and sits behind the verses on the presentation screens.</p>
+        <label class="switch"><input type="checkbox" id="topstrip" checked> When a verse shows, also put it across the top of the backdrop screen</label>
       </div>
       <div class="pane" data-pane="media" hidden>
         <div class="row">
@@ -64,10 +71,11 @@
         <div class="row" style="margin-top:8px">
           <span class="hint" style="margin:0">Play on:</span>
           <label class="switch"><input type="checkbox" data-mt="presentation" checked> Presentation</label>
-          <label class="switch"><input type="checkbox" data-mt="center" checked> Middle screen</label>
+          <label class="switch"><input type="checkbox" data-mt="center" checked> Backdrop screen</label>
           <label class="switch"><input type="checkbox" data-mt="stream" checked> Livestream</label>
           <label class="switch"><input type="checkbox" id="mverse"> Verses can cover the video</label>
         </div>
+        <video id="master" class="mastervid" playsinline controls></video>
         <ul class="list" id="playlist"></ul>
         <p class="hint">Sound comes from this control window, so connect this computer's audio to the church sound system and to OBS.</p>
       </div>

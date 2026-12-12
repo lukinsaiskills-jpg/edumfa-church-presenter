@@ -1,12 +1,15 @@
 # Church presenter
 
-A church presentation website. One control window drives three screens:
+A church presentation website. One control window drives the left, main and right screens, plus a livestream window for OBS. Each screen can be switched at any time to show:
 
-| Screen | Shows |
+| Choice | Shows |
 |---|---|
 | **Presentation** | Colorful backdrop, Bible verses on the left, announcement slides, videos |
 | **Livestream** | Church camera (or green screen for OBS) with verses and announcements along the bottom |
-| **Middle screen** | The backdrop only, plus videos if you choose |
+| **Backdrop only** | The backdrop, with the verse as a strip across the top while it is on screen |
+| **Black** | Nothing |
+
+The default is presentation on the left, backdrop on the main screen and livestream on the right. *Swap left and right* flips the side screens.
 
 ## What it does
 
@@ -20,9 +23,9 @@ A church presentation website. One control window drives three screens:
 
 Open the website in **Google Chrome or Microsoft Edge** (speech recognition needs one of them and an internet connection). Allow the microphone, and pop-ups so the screen windows can open.
 
-1. Click **Open presentation screen**, drag that window to the projector, and click it once for full screen.
-2. Do the same for the **middle screen**.
-3. Click **Open livestream screen**. In OBS Studio add a *Window Capture* of it, then stream to YouTube or Facebook as usual. If you choose *Green screen*, add a *Chroma Key* filter in OBS and put your camera behind it.
+1. Click **Open left screen**, drag that window to the left projector or TV, and click it once for full screen.
+2. Do the same for the **main** and **right** screens. Use the menu under each preview to change what it shows.
+3. Click **Open livestream for OBS**. In OBS Studio add a *Window Capture* of it, then stream to YouTube or Facebook as usual. If you choose *Green screen*, add a *Chroma Key* filter in OBS and put your camera behind it.
 
 Sound from videos plays from the control window, so send this computer's audio to the sound desk and to OBS.
 

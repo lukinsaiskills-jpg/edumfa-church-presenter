@@ -5,7 +5,9 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('cp.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('cp.' + k, JSON.stringify(v)); } catch (e) {} }
 };
-const ROLE = (location.hash.match(/^#(presentation|stream|center)$/) || [])[1] || null;
+const ROLE = (location.hash.match(/^#(left|main|right|presentation|stream|center)$/) || [])[1] || null;
+const POSITIONS = ['left', 'main', 'right'];
+const SHOWS = {presentation:'Presentation (backdrop + verses)', stream:'Livestream (camera + verses)', center:'Backdrop only', off:'Black (off)'};
 const status = s => { const el = $('status'); if (el) el.textContent = s; };
 
 const BGS = [
@@ -28,10 +30,11 @@ const S = {
   ann:null, annShow:false,
   bg:{kind:'preset',i:store.get('bg',0)}, streamBg:store.get('streamBg','camera'),
   media:{file:null,playing:false,t:0}, mediaOn:store.get('mediaOn',{presentation:true,center:true,stream:true}), mverse:false,
-  caps:store.get('caps',false), capsOn:store.get('capsOn',{presentation:false,stream:true}), caption:''
+  caps:store.get('caps',false), capsOn:store.get('capsOn',{presentation:false,stream:true}), caption:'',
+  layout:store.get('layout',{left:'presentation',main:'center',right:'stream'}), topStrip:store.get('topStrip',true)
 };
 const chan = 'BroadcastChannel' in window ? new BroadcastChannel('church-presenter') : null;
-const shared = () => ({verse:S.verse,show:S.show,pos:S.pos,ann:S.ann,annShow:S.annShow,bg:S.bg,streamBg:S.streamBg,media:S.media,mediaOn:S.mediaOn,mverse:S.mverse,caps:S.caps,capsOn:S.capsOn,caption:S.caption});
+const shared = () => ({verse:S.verse,show:S.show,pos:S.pos,ann:S.ann,annShow:S.annShow,bg:S.bg,streamBg:S.streamBg,media:S.media,mediaOn:S.mediaOn,mverse:S.mverse,caps:S.caps,capsOn:S.capsOn,caption:S.caption,layout:S.layout,topStrip:S.topStrip});
 function send() { if (chan && !ROLE) try { chan.postMessage({type:'state', S:shared()}); } catch (e) {} }
 
 // ---------- a screen ----------
@@ -41,7 +44,7 @@ const urlFor = f => urls[fileKey(f)] || (urls[fileKey(f)] = URL.createObjectURL(
 
 class Stage {
   constructor(root, role, opts = {}) {
-    this.root = root; this.role = role; this.preview = !!opts.preview; this.master = !!opts.master;
+    this.root = root; this.fixedRole = role; this.pos = opts.pos || null; this.preview = !!opts.preview; this.master = false;
     root.innerHTML = `<div class="bg"></div><img class="bgimg" alt="" hidden><video class="bgvid" muted loop playsinline hidden></video>
       <video class="cam" muted playsinline autoplay hidden></video><div class="camlabel">Church camera</div>
       <video class="media" playsinline></video><div class="mlabel"></div>
@@ -51,12 +54,14 @@ class Stage {
     const q = s => root.querySelector(s);
     Object.assign(this, {bgEl:q('.bg'), img:q('.bgimg'), vid:q('.bgvid'), cam:q('.cam'), camlabel:q('.camlabel'), media:q('.media'), mlabel:q('.mlabel'), V:q('.verse'), vref:q('.vref'), vtxt:q('.vtxt'), A:q('.ann'), atitle:q('.atitle'), ameta:q('.ameta'), adet:q('.adet'), cap:q('.cap'), capText:q('.cap span')});
     this.bgKey = ''; this.mediaKey = ''; this.verseKey = ''; this.annKey = '';
-    this.media.muted = !this.master;
-    if (this.master) this.media.controls = true;
+    this.media.muted = true;
     new ResizeObserver(() => this.fit()).observe(root);
   }
   render() {
-    const role = this.role;
+    const role = this.pos ? (S.layout[this.pos] || 'presentation') : this.fixedRole;
+    if (role !== this.role) { this.role = role; this.bgKey = this.mediaKey = this.verseKey = this.annKey = ''; if (role !== 'stream' && camStream && !this.preview) { camStream.getTracks().forEach(t => t.stop()); camStream = null; this.cam.srcObject = null; } }
+    this.root.classList.toggle('off', role === 'off');
+    if (role === 'off') { this.media.pause(); return; }
     // background
     let bg = S.bg;
     if (role === 'stream') bg = S.streamBg === 'backdrop' ? S.bg : S.streamBg === 'green' ? {kind:'preset', i:9} : {kind:'camera'};
@@ -73,7 +78,7 @@ class Stage {
     }
     // media
     const mf = S.media.file, here = !!mf && !!S.mediaOn[role];
-    const realVideo = here && (!this.preview || this.master);
+    const realVideo = here && !this.preview;
     if (fileKey(realVideo ? mf : null) !== this.mediaKey) {
       this.mediaKey = fileKey(realVideo ? mf : null);
       if (realVideo) this.media.src = urlFor(mf); else { this.media.removeAttribute('src'); this.media.load(); }
@@ -82,20 +87,20 @@ class Stage {
     this.mlabel.classList.toggle('show', here && !realVideo);
     this.mlabel.textContent = mf ? '▶ ' + mf.name : '';
     if (realVideo) {
-      if (!this.master && Math.abs(this.media.currentTime - S.media.t) > 1.5) try { this.media.currentTime = S.media.t; } catch (e) {}
+      if (Math.abs(this.media.currentTime - S.media.t) > 1.5) try { this.media.currentTime = S.media.t; } catch (e) {}
       if (S.media.playing && this.media.paused) this.media.play().catch(() => {});
       if (!S.media.playing && !this.media.paused) this.media.pause();
     }
     // verse (the livestream and the middle screen have their own rules)
     const hideForMedia = here && !S.mverse;
-    const pos = role === 'stream' ? 'lower' : S.pos;
+    const pos = role === 'stream' ? 'lower' : role === 'center' ? 'top' : S.pos;
     this.V.className = 'verse' + (pos === 'left' ? '' : ' ' + pos);
     if (S.verse && S.verse.key !== this.verseKey) {
       this.verseKey = S.verse.key;
       this.vref.textContent = S.verse.ref;
       this.vtxt.innerHTML = S.verse.parts.map(([n, t]) => (S.verse.parts.length > 1 ? `<sup>${n}</sup>` : '') + escH(t)).join(' ');
     }
-    this.V.classList.toggle('show', role !== 'center' && !!(S.show && S.verse && !S.annShow && !hideForMedia));
+    this.V.classList.toggle('show', (role !== 'center' || S.topStrip) && !!(S.show && S.verse && !S.annShow && !hideForMedia));
     // announcement
     this.A.className = 'ann' + (role === 'stream' ? ' lower' : '');
     const ak = JSON.stringify(S.ann);
@@ -116,7 +121,7 @@ class Stage {
   fit() {
     const H = this.root.clientHeight; if (!H) return;
     if (S.verse) {
-      const t = this.vtxt, V = this.V; let hi = H * (V.classList.contains('lower') ? .055 : .085), lo = H * .022;
+      const t = this.vtxt, V = this.V; const strip = V.classList.contains('lower') || V.classList.contains('top'); let hi = H * (strip ? .055 : .085), lo = H * .022;
       t.style.fontSize = hi + 'px';
       if (V.scrollHeight > V.clientHeight + 1) {
         for (let i = 0; i < 12; i++) { const m = (hi + lo) / 2; t.style.fontSize = m + 'px'; if (V.scrollHeight > V.clientHeight + 1) hi = m; else lo = m; }
@@ -166,17 +171,18 @@ async function loadBible() {
 if (ROLE) {
   document.body.classList.add('out');
   const root = document.createElement('div'); root.className = 'stage full'; document.body.prepend(root);
-  const stage = new Stage(root, ROLE);
-  document.title = {presentation:'Presentation screen', stream:'Livestream screen', center:'Middle screen'}[ROLE] + ' · Church presenter';
+  const isPos = POSITIONS.includes(ROLE);
+  const stage = new Stage(root, isPos ? null : ROLE, {pos:isPos ? ROLE : null});
+  document.title = {left:'Left screen', main:'Main screen', right:'Right screen', presentation:'Presentation screen', stream:'Livestream for OBS', center:'Backdrop screen'}[ROLE] + ' · Church presenter';
   const id = Math.random().toString(36).slice(2);
   chan && chan.addEventListener('message', e => { if (e.data.type === 'state') { Object.assign(S, e.data.S); stage.render(); } });
   const hello = () => chan && chan.postMessage({type:'hello', role:ROLE, id});
   hello(); setInterval(hello, 3000);
   addEventListener('pagehide', () => chan && chan.postMessage({type:'bye', role:ROLE, id}));
   stage.render();
-  tip(ROLE === 'stream' ? 'Livestream screen. In OBS add it as a Window Capture. Move the mouse to choose a camera (bottom-right).' : 'Click once for full screen, then drag this window to the right display.');
+  tip(ROLE === 'stream' || stage.role === 'stream' ? 'Livestream screen. In OBS add it as a Window Capture. Move the mouse to choose a camera (bottom-right).' : 'Click once for full screen, then drag this window to the right display.');
   document.addEventListener('click', () => { if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); });
-  if (ROLE === 'stream') { let t; document.addEventListener('mousemove', () => { $('camsel').style.display = S.streamBg === 'camera' ? 'block' : 'none'; document.body.style.cursor = ''; clearTimeout(t); t = setTimeout(() => { $('camsel').style.display = 'none'; }, 4000); }); }
+  { let t; document.addEventListener('mousemove', () => { $('camsel').style.display = stage.role === 'stream' && S.streamBg === 'camera' ? 'block' : 'none'; document.body.style.cursor = ''; clearTimeout(t); t = setTimeout(() => { $('camsel').style.display = 'none'; }, 4000); }); }
 } else {
   initConsole();
 }
@@ -186,14 +192,22 @@ if (ROLE) {
 // =====================================================================
 async function initConsole() {
   const stages = {
-    presentation: new Stage($('pv-presentation'), 'presentation', {preview:true, master:true}),
-    stream: new Stage($('pv-stream'), 'stream', {preview:true}),
-    center: new Stage($('pv-center'), 'center', {preview:true})
+    left: new Stage($('pv-left'), null, {preview:true, pos:'left'}),
+    main: new Stage($('pv-main'), null, {preview:true, pos:'main'}),
+    right: new Stage($('pv-right'), null, {preview:true, pos:'right'})
   };
+  // which screen shows what
+  document.querySelectorAll('[data-lay]').forEach(sel => {
+    sel.innerHTML = Object.entries(SHOWS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+    sel.onchange = () => { S.layout = {...S.layout, [sel.dataset.lay]:sel.value}; store.set('layout', S.layout); changed(); };
+  });
+  $('swap').onclick = () => { S.layout = {...S.layout, left:S.layout.right, right:S.layout.left}; store.set('layout', S.layout); changed(); };
+  $('topstrip').checked = S.topStrip;
+  $('topstrip').onchange = e => { S.topStrip = e.target.checked; store.set('topStrip', S.topStrip); changed(); };
   const hist = [], playlist = [], userBgs = [];
   let saved = store.get('announcements', []);
   const render = () => { for (const s of Object.values(stages)) s.render(); drawConsole(); };
-  const changed = () => { render(); send(); };
+  let changed = () => { render(); send(); };
   render();
   try { await loadBible(); } catch (e) { status('Could not load the Bible text. Check the internet connection and reload.'); return; }
 
@@ -206,9 +220,10 @@ async function initConsole() {
   });
   function drawLinks() {
     const now = Date.now();
-    for (const r of ['presentation', 'stream', 'center']) {
+    for (const r of ['left', 'main', 'right', 'stream']) {
       const on = Object.values(seen).some(x => x.role === r && now - x.at < 8000);
-      $('st-' + r).innerHTML = on ? '<span class="dot">● open</span>' : 'not open';
+      $('st-' + r).innerHTML = on ? '<span class="dot">● open</span>' : (r === 'stream' ? '' : 'not open');
+      if (r === 'stream' && on) $('st-stream').innerHTML = '<span class="dot">● OBS window open</span>';
     }
   }
   setInterval(drawLinks, 4000); drawLinks();
@@ -277,6 +292,8 @@ async function initConsole() {
     $('pos').value = S.pos; $('mverse').checked = S.mverse; $('streambg').value = S.streamBg; $('caps').checked = S.caps;
     document.querySelectorAll('[data-mt]').forEach(c => c.checked = !!S.mediaOn[c.dataset.mt]);
     document.querySelectorAll('[data-ct]').forEach(c => c.checked = !!S.capsOn[c.dataset.ct]);
+    document.querySelectorAll('[data-lay]').forEach(s => s.value = S.layout[s.dataset.lay]);
+    $('master').classList.toggle('show', !!S.media.file);
     $('mplay').textContent = S.media.playing ? 'Pause' : 'Play';
     const bk = S.bg.kind === 'preset' ? 'p' + S.bg.i : 'f' + fileKey(S.bg.file);
     document.querySelectorAll('#bgs button').forEach(b => b.classList.toggle('on', b.dataset.k === bk));
@@ -314,7 +331,10 @@ async function initConsole() {
   drawBgs();
 
   // ---------- media ----------
-  const m = stages.presentation.media;
+  const m = $('master');
+  let masterKey = '';
+  const syncMaster = () => { const k = fileKey(S.media.file); if (k !== masterKey) { masterKey = k; if (S.media.file) m.src = urlFor(S.media.file); else { m.removeAttribute('src'); m.load(); } } if (S.media.file) { if (S.media.playing && m.paused) m.play().catch(() => {}); if (!S.media.playing && !m.paused) m.pause(); } };
+  const baseChanged = changed; changed = () => { baseChanged(); syncMaster(); };
   function drawPlaylist() { $('playlist').innerHTML = playlist.map((f, i) => `<li><button data-i="${i}">▶ ${escH(f.name)}</button></li>`).join(''); drawConsole(); }
   $('mfile').onchange = e => { const fs = [...e.target.files]; if (!fs.length) return; playlist.push(...fs); drawPlaylist(); e.target.value = ''; status('Tap a video in the list to play it.'); };
   $('playlist').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.media = {file:playlist[+b.dataset.i], playing:true, t:0}; changed(); m.currentTime = 0; };
@@ -329,9 +349,6 @@ async function initConsole() {
   m.addEventListener('play', () => { if (!S.media.playing) { S.media.playing = true; changed(); } });
   m.addEventListener('pause', () => { if (S.media.playing && !m.ended) { S.media.playing = false; S.media.t = m.currentTime; changed(); } });
   m.addEventListener('ended', () => { const i = playlist.indexOf(S.media.file); S.media = i >= 0 && i < playlist.length - 1 ? {file:playlist[i + 1], playing:true, t:0} : {file:null, playing:false, t:0}; changed(); });
-  // the presentation preview only carries real video when media plays there; keep the master playing even when unticked
-  const origRender = stages.presentation.render.bind(stages.presentation);
-  stages.presentation.render = function () { const on = S.mediaOn.presentation; S.mediaOn.presentation = true; origRender(); S.mediaOn.presentation = on; if (!on) { this.media.classList.remove('show'); } };
 
   // ---------- livestream & captions settings ----------
   $('streambg').onchange = e => { S.streamBg = e.target.value; store.set('streamBg', S.streamBg); changed(); };

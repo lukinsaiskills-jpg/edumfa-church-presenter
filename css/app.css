@@ -79,7 +79,7 @@ body.out{background:#000;overflow:hidden}
 body.out>header,body.out>main{display:none}
 body.out .stage.full{position:fixed;inset:0;aspect-ratio:auto;width:100vw;height:100vh;border-radius:0;cursor:none}
 .stage:fullscreen{border-radius:0;width:100vw;height:100vh;aspect-ratio:auto}
-#outtip{position:fixed;z-index:9;left:50%;top:20px;transform:translateX(-50%);background:rgba(0,0,0,.8);color:#fff;padding:10px 16px;border-radius:10px;font-size:15px;display:none;max-width:90vw;text-align:center}
+#outtip{position:fixed;z-index:9;left:50%;bottom:20px;transform:translateX(-50%);background:rgba(0,0,0,.8);color:#fff;padding:10px 16px;border-radius:10px;font-size:15px;display:none;max-width:90vw;text-align:center}
 #camsel{position:fixed;z-index:9;right:16px;bottom:16px;width:auto;display:none}
 /* console lists */
 #transcript{height:150px;overflow:auto;background:#0d0e12;border-radius:10px;padding:10px 12px;font-size:15px;line-height:1.45;color:#cfd0d8}
@@ -103,3 +103,9 @@ label.file input{position:absolute;opacity:0;width:1px;height:1px}
 label.f{display:grid;gap:4px;font-size:14px;color:var(--dim)}
 kbd{background:#262833;border:1px solid var(--line);border-radius:5px;padding:0 5px;font-size:13px}
 @media (prefers-reduced-motion:reduce){.stage>.bg,.stage>.bg::before,.stage>.bg::after,.mic.on::before{animation:none}.verse,.ann{transition:opacity .2s}}
+.screens select{margin-top:6px;min-height:38px;padding:4px 10px;font-size:15px}
+.mastervid{width:100%;max-height:220px;background:#000;border-radius:10px;margin-top:10px;display:none}
+.mastervid.show{display:block}
+.stage.off{background:#000}.stage.off>*{display:none!important}
+.verse.top{left:4cqw;right:4cqw;width:auto;top:3cqh;bottom:auto;max-height:30cqh;padding:2.4cqh 3cqw;transform:translateY(-130%)}.verse.top.show{transform:none}
+.verse.top .vref{font-size:4cqh;margin-bottom:1cqh}.verse.top .vref::after{display:none}.verse.top .vver{display:none}
