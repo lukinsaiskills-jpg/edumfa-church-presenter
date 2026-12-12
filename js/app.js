@@ -31,7 +31,7 @@ const S = {
   bg:{kind:'preset',i:store.get('bg',0)}, streamBg:store.get('streamBg','camera'),
   media:{file:null,playing:false,t:0}, mediaOn:store.get('mediaOn',{presentation:true,center:true,stream:true}), mverse:false,
   caps:store.get('caps',false), capsOn:store.get('capsOn',{presentation:false,stream:true}), caption:'',
-  layout:store.get('layout',{left:'presentation',main:'center',right:'stream'}), topStrip:store.get('topStrip',true)
+  layout:store.get('layout2',{left:'presentation',main:'center',right:'presentation'}), topStrip:store.get('topStrip',true)
 };
 const chan = 'BroadcastChannel' in window ? new BroadcastChannel('church-presenter') : null;
 const shared = () => ({verse:S.verse,show:S.show,pos:S.pos,ann:S.ann,annShow:S.annShow,bg:S.bg,streamBg:S.streamBg,media:S.media,mediaOn:S.mediaOn,mverse:S.mverse,caps:S.caps,capsOn:S.capsOn,caption:S.caption,layout:S.layout,topStrip:S.topStrip});
@@ -199,9 +199,11 @@ async function initConsole() {
   // which screen shows what
   document.querySelectorAll('[data-lay]').forEach(sel => {
     sel.innerHTML = Object.entries(SHOWS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
-    sel.onchange = () => { S.layout = {...S.layout, [sel.dataset.lay]:sel.value}; store.set('layout', S.layout); changed(); };
+    sel.onchange = () => { S.layout = {...S.layout, [sel.dataset.lay]:sel.value}; store.set('layout2', S.layout); changed(); };
   });
-  $('swap').onclick = () => { S.layout = {...S.layout, left:S.layout.right, right:S.layout.left}; store.set('layout', S.layout); changed(); };
+  document.addEventListener('fullscreenchange', () => { for (const st of Object.values(stages)) { const full = document.fullscreenElement === st.root; if (st.preview === full) { st.preview = !full; st.bgKey = st.mediaKey = ''; st.render(); } } });
+  document.querySelectorAll('[data-full]').forEach(b => b.onclick = () => { $('pv-' + b.dataset.full).requestFullscreen().catch(() => status('Full screen is blocked here.')); });
+  $('swap').onclick = () => { S.layout = {...S.layout, left:S.layout.right, right:S.layout.left}; store.set('layout2', S.layout); changed(); };
   $('topstrip').checked = S.topStrip;
   $('topstrip').onchange = e => { S.topStrip = e.target.checked; store.set('topStrip', S.topStrip); changed(); };
   const hist = [], playlist = [], userBgs = [];
@@ -230,7 +232,7 @@ async function initConsole() {
   document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => {
     const r = b.dataset.open;
     const w = window.open(location.href.split('#')[0] + '#' + r, 'cp-' + r, 'popup,width=1280,height=720');
-    if (!w) status('Your browser blocked the new window. Allow pop-ups for this site, then try again.');
+    if (!w) status('This page cannot open new windows here. Use the “Full screen” button under a screen, or open the website in Chrome to run several screens.');
     else status('Screen opened. Drag it to the right display and click it once for full screen.');
   });
 
@@ -496,8 +498,15 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   }
   window.__cp = {onPartial, onFinal}; // handy for testing without a microphone
   const ui = () => { $('listen').classList.toggle('on', listening); $('listen').textContent = listening ? 'Listening… tap to stop' : 'Start listening'; };
+  // inside a Claude app page the microphone comes through Claude's dictation
+  let dict = null;
+  if (window.claude && typeof window.claude.use === 'function') window.claude.use('dictation').then(d => { if (!d) return; dict = d;
+    d.onPartial(({text}) => onPartial(text)); d.onFinal(({text}) => onFinal(text));
+    d.onState(({state, reason}) => { listening = state === 'listening'; ui(); if (!listening && reason && reason !== 'stopped' && reason !== 'viewer_stopped') status('Listening paused (' + reason + '). Tap “Start listening” to carry on.'); });
+  }).catch(() => {});
   $('listen').onclick = () => {
-    if (listening) { listening = false; ui(); if (rec) try { rec.stop(); } catch (e) {} return; }
+    if (listening) { listening = false; ui(); if (dict) dict.stop().catch(() => {}); if (rec) try { rec.stop(); } catch (e) {} return; }
+    if (dict) { dict.start().then(() => status('Listening. Say a reference like “Psalm 1 verse 6”.')).catch(e => { const r = String(e && (e.code || e.message) || e); status(r.includes('not_granted') ? 'Microphone permission was declined.' : 'Could not start the microphone (' + r + ').'); }); return; }
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) { status('Live listening needs Google Chrome or Microsoft Edge on a computer.'); return; }
     rec = new SR(); rec.continuous = true; rec.interimResults = true; rec.lang = $('lang').value;

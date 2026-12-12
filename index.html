@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Church presenter</title>
+<meta name="claude:search" content="A church presentation console that listens to the preacher and puts any Bible verse they mention on the left and right screens over a colorful moving backdrop, with the verse also across the top of the main screen. Each screen can be switched between presentation, livestream, backdrop or black. It also makes announcement slides and plays videos, like worship presentation software.">
 <meta name="description" content="Church presentation app: hears Bible references and shows the verse, makes announcement slides from live speech, plays videos, and drives presentation, livestream and backdrop screens.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&family=Lora:wght@500;600&display=swap" rel="stylesheet">
@@ -25,11 +26,11 @@
   <div class="col">
     <div class="screens">
       <figure><div class="stage" id="pv-left"></div><figcaption><span>Left screen</span><span id="st-left"></span></figcaption>
-        <select data-lay="left" aria-label="Left screen shows"></select></figure>
+        <div class="row" style="flex-wrap:nowrap;gap:6px"><select data-lay="left" aria-label="Left screen shows"></select><button data-full="left" title="Show this screen full screen" style="min-height:38px;margin-top:6px">⛶</button></div></figure>
       <figure><div class="stage" id="pv-main"></div><figcaption><span>Main screen</span><span id="st-main"></span></figcaption>
-        <select data-lay="main" aria-label="Main screen shows"></select></figure>
+        <div class="row" style="flex-wrap:nowrap;gap:6px"><select data-lay="main" aria-label="Main screen shows"></select><button data-full="main" title="Show this screen full screen" style="min-height:38px;margin-top:6px">⛶</button></div></figure>
       <figure><div class="stage" id="pv-right"></div><figcaption><span>Right screen</span><span id="st-right"></span></figcaption>
-        <select data-lay="right" aria-label="Right screen shows"></select></figure>
+        <div class="row" style="flex-wrap:nowrap;gap:6px"><select data-lay="right" aria-label="Right screen shows"></select><button data-full="right" title="Show this screen full screen" style="min-height:38px;margin-top:6px">⛶</button></div></figure>
     </div>
     <div class="row">
       <button data-open="left">Open left screen</button>
