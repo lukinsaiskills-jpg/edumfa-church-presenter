@@ -91,6 +91,8 @@
           <input type="password" id="apikey" placeholder="sk-ant-..." autocomplete="off">
         </label>
         <p class="hint">Saved only in this browser on this computer, never in the website code. Get a key at console.anthropic.com. Each announcement update costs a fraction of a cent.</p>
+        <label class="switch"><input type="checkbox" id="offline"> Listen offline (speech recognition runs on this computer, needs the newest Chrome)</label>
+        <p class="hint" style="margin-top:0">Once the app has opened with internet, verses, backdrops, videos and screens all keep working offline. AI announcement slides need internet.</p>
         <label class="switch"><input type="checkbox" id="annauto" checked> Put AI announcement slides on screen automatically</label>
         <label class="switch"><input type="checkbox" id="caps"> Show live captions of what is being said</label>
         <div class="row"><span class="hint" style="margin:0">Captions on:</span>
@@ -106,6 +108,7 @@
       <div id="transcript"><i>Press “Start listening” and allow the microphone. In sermon mode, references like “Psalm 1 verse 6” go straight to the screen. In announcement mode, AI turns what is said into a slide.</i></div>
       <label class="switch" style="margin-top:8px"><input type="checkbox" id="auto" checked> Put detected verses on screen automatically</label>
       <label class="switch"><input type="checkbox" id="follow" checked> Follow “verse 7” in the chapter on screen</label>
+      <p class="hint" style="margin:0">Say “next verse” or “next” to move on, and “previous verse” or “go back” to go back.</p>
       <div class="grid2" style="margin-top:6px">
         <label class="f">After the verse is read aloud
           <select id="afterread"><option value="auto">Go back to the backdrop</option><option value="keep">Keep it on screen</option></select>

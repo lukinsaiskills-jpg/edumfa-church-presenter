@@ -452,6 +452,9 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   }
 
   // ---------- listening ----------
+  let offlineReady = false;
+  $('offline').checked = store.get('offline', false);
+  $('offline').onchange = e => { store.set('offline', e.target.checked); offlineReady = false; status(e.target.checked ? 'Offline listening on. Tap “Start listening” to set it up.' : 'Offline listening off.'); };
   let listening = false, rec = null, finals = '', partial = '', lastTail = '', pendTimer = null; const fired = {};
   const mode = () => $('mode').value;
   $('mode').onchange = () => { status(mode() === 'ann' ? 'Now listening for announcements. The AI turns them into a slide.' : 'Now listening for Bible verses.'); if (mode() === 'ann') { annBuf = ''; aiWordsAt = 0; aiDraft = null; } };
@@ -490,10 +493,26 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     clearTimeout(pendTimer);
     if (final || !best.atEnd) go(); else pendTimer = setTimeout(go, 700);
   }
-  function onPartial(t) { partial = t; drawTranscript(); setCaption(t); if (mode() === 'sermon') { consider(lastTail + ' ' + t, false); trackReading(t); } }
+  // spoken commands: "next verse" / "next", "previous verse" / "go back"
+  let cmdFired = false, cmdAt = 0;
+  const NEXT = /\b(next verse|next one|next please|the next verse|go to the next|move to the next|go next|continue to verse)\b/;
+  const PREV = /\b(previous verse|go back a verse|go back one|the verse before|back one verse|last verse again)\b/;
+  function command(t, final) {
+    if (!S.verse || cmdFired || Date.now() - cmdAt < 2500) return false;
+    const s = ' ' + t.toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ') + ' ';
+    const bare = s.trim();
+    let d = 0;
+    if (NEXT.test(s) || (final && /^(next|next next|and next|okay next|ok next)$/.test(bare))) d = 1;
+    else if (PREV.test(s) || (final && /^(previous|go back|back)$/.test(bare))) d = -1;
+    if (!d) return false;
+    cmdFired = true; cmdAt = Date.now(); step(d); status(d > 0 ? 'Heard “next”. Moved to ' + S.verse.ref + '.' : 'Heard “go back”. Moved to ' + S.verse.ref + '.');
+    return true;
+  }
+  function onPartial(t) { partial = t; drawTranscript(); setCaption(t); if (mode() === 'sermon') { if (!command(t, false)) consider(lastTail + ' ' + t, false); trackReading(t); } }
   function onFinal(t) {
     partial = ''; clearTimeout(pendTimer); finals += (finals ? ' ' : '') + t.trim(); drawTranscript(); setCaption(t);
-    if (mode() === 'sermon') { consider(lastTail + ' ' + t, true); trackReading(t); } else annHeard(t);
+    if (mode() === 'sermon') { const was = cmdFired; if (!command(t, true) && !was) consider(lastTail + ' ' + t, true); trackReading(t); } else annHeard(t);
+    cmdFired = false;
     lastTail = t.trim().split(/\s+/).slice(-5).join(' ');
   }
   window.__cp = {onPartial, onFinal}; // handy for testing without a microphone
@@ -506,10 +525,22 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   }).catch(() => {});
   $('listen').onclick = () => {
     if (listening) { listening = false; ui(); if (dict) dict.stop().catch(() => {}); if (rec) try { rec.stop(); } catch (e) {} return; }
-    if (dict) { dict.start().then(() => status('Listening. Say a reference like “Psalm 1 verse 6”.')).catch(e => { const r = String(e && (e.code || e.message) || e); status(r.includes('not_granted') ? 'Microphone permission was declined.' : 'Could not start the microphone (' + r + ').'); }); return; }
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) { status('Live listening needs Google Chrome or Microsoft Edge on a computer.'); return; }
+    if (dict && !$('offline').checked) { dict.start().then(() => status('Listening. Say a reference like “Psalm 1 verse 6”.')).catch(e => { const r = String(e && (e.code || e.message) || e); status(r.includes('not_granted') ? 'Microphone permission was declined.' : 'Could not start the microphone (' + r + ').'); }); return; }
+    const offline = $('offline').checked;
+    const SR = offline ? window.SpeechRecognition : (window.SpeechRecognition || window.webkitSpeechRecognition);
+    if (!SR) { status(offline ? 'This browser cannot listen offline. Update Google Chrome to the newest version, or turn off offline listening.' : 'Live listening needs Google Chrome or Microsoft Edge on a computer.'); return; }
+    if (offline && typeof SR.available === 'function' && !offlineReady) {
+      const opts = {langs:[$('lang').value], processLocally:true, quality:'dictation'};
+      status('Checking offline speech for ' + $('lang').selectedOptions[0].text + '…');
+      SR.available(opts).catch(() => 'unavailable').then(r => {
+        if (r === 'available') { offlineReady = true; status('Offline listening is ready. Tap “Start listening”.'); }
+        else if (r === 'unavailable') status('Offline listening is not available for this accent on this computer. Try English (US), or turn off offline listening.');
+        else { status('Downloading the offline speech pack (once, needs internet)…'); SR.install(opts).then(ok => status(ok ? 'Offline speech pack installed. Tap “Start listening”.' : 'The offline speech pack did not download. Try again with internet.')).catch(e => status('Could not download the offline speech pack (' + (e.name || e) + ').')); }
+      });
+      return;
+    }
     rec = new SR(); rec.continuous = true; rec.interimResults = true; rec.lang = $('lang').value;
+    if (offline) rec.processLocally = true;
     rec.onresult = e => { let interim = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) onFinal(r[0].transcript); else interim += r[0].transcript; } if (interim) onPartial(interim); };
     rec.onerror = e => {
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { listening = false; ui(); status('The microphone is blocked. Click the lock icon by the web address and allow the microphone.'); }
@@ -520,9 +551,12 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     try { rec.start(); status(mode() === 'ann' ? 'Listening for announcements.' : 'Listening. Say a reference like “Psalm 1 verse 6”.'); } catch (e) { listening = false; ui(); status('Could not start the microphone.'); }
   };
   $('lang').value = store.get('lang', 'en-US');
-  $('lang').onchange = () => { store.set('lang', $('lang').value); if (rec && listening) { rec.lang = $('lang').value; try { rec.stop(); } catch (e) {} } };
+  $('lang').onchange = () => { store.set('lang', $('lang').value); offlineReady = false; if (rec && listening) { rec.lang = $('lang').value; try { rec.stop(); } catch (e) {} } };
 
   // start with a verse ready (hidden)
   S.verse = makeVerse({b:NAMES.indexOf('Psalms'), ch:1, v1:6, v2:null, key:'18.1.6'});
   changed();
 }
+
+// keep the app working without internet once it has been opened (website only)
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.claude) navigator.serviceWorker.register('sw.js').catch(() => {});
