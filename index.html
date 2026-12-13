@@ -63,6 +63,8 @@
         <option value="left">Verse on the left</option><option value="right">Verse on the right</option><option value="lower">Verse along the bottom</option>
       </select>
       <button id="clear">Clear all text</button>
+      <select id="ver" aria-label="Bible version" style="width:auto"></select>
+      <select id="ver2" aria-label="Second version side by side" style="width:auto"></select>
     </div>
     <p id="status" role="status"></p>
     <div class="card">
@@ -99,7 +101,10 @@
         <label class="f">Behind the verses on the livestream
           <select id="streambg"><option value="camera">The church camera</option><option value="green">Green screen (OBS puts your camera behind it)</option><option value="backdrop">The colorful backdrop</option></select>
         </label>
-        <p class="hint">Verses and announcements show along the bottom of the livestream so viewers still see the preacher. Pick the camera inside the livestream window (bottom-right corner, move the mouse to see it).</p>
+        <label class="f">When a verse comes up on the livestream
+          <select id="streamverse"><option value="side">Shrink the camera to the left and show the verse beside it (recommended)</option><option value="lower">Show the verse along the bottom, over the camera</option></select>
+        </label>
+        <p class="hint">Either way the preacher's face stays clear. Shrinking works with the church camera; with a green screen the verse goes along the bottom. Announcements and slides show along the bottom. Pick the camera inside the livestream window (bottom-right corner, move the mouse to see it).</p>
       </div>
       <div class="pane" data-pane="settings" hidden>
         <label class="f">Claude API key (only needed for AI announcement slides)

@@ -154,3 +154,15 @@ kbd{background:#262833;border:1px solid var(--line);border-radius:5px;padding:0 
 .plan .subs button.cur{border-color:var(--acc);color:var(--acc)}
 #editor{margin-top:10px;display:grid;gap:8px;border-top:1px solid var(--line);padding-top:10px}
 #editor[hidden]{display:none}
+/* two versions side by side */
+.verse.dual{width:62cqw}.verse.dual.right{width:62cqw}
+.verse.dual .vtxt{display:grid;grid-template-columns:1fr 1fr;gap:3cqw}
+.vlab{font-family:Outfit,sans-serif;font-weight:800;font-size:.5em;color:var(--vacc,#ffd23f);letter-spacing:.06em;margin-bottom:.4em}
+.verse.dual .vver{display:none}
+/* livestream: camera shrinks to the left, verse beside it */
+.stage>.cam,.stage>.camlabel{transition:left .6s cubic-bezier(.2,.8,.2,1),top .6s cubic-bezier(.2,.8,.2,1),width .6s cubic-bezier(.2,.8,.2,1),height .6s cubic-bezier(.2,.8,.2,1),border-radius .6s}
+.stage.squeeze{background:radial-gradient(circle at 25% 30%,#24345c,#0b0f1e 70%)}
+.stage.squeeze>.cam,.stage.squeeze>.camlabel{left:3cqw;top:20cqh;right:auto;bottom:auto;width:60cqw;height:60cqh;border-radius:1.6cqh;box-shadow:0 2cqh 6cqh rgba(0,0,0,.5)}
+.verse.sidebox{left:auto;right:3cqw;top:12cqh;bottom:12cqh;width:32cqw;transform:translateX(120%)}
+.verse.sidebox.show{transform:none}
+.verse.sidebox.dual{width:32cqw}.verse.sidebox.dual .vtxt{grid-template-columns:1fr;gap:1.6cqh}

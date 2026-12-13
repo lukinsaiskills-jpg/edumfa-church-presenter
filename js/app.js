@@ -31,11 +31,12 @@ const S = {
   bg:{kind:'preset',i:store.get('bg',0)}, streamBg:store.get('streamBg','camera'),
   media:{file:null,playing:false,t:0}, mediaOn:store.get('mediaOn',{presentation:true,center:true,stream:true}), mverse:false,
   caps:store.get('caps',false), capsOn:store.get('capsOn',{presentation:false,stream:true}), caption:'',
+  streamVerse:store.get('streamVerse','side'), ver:store.get('ver','KJV'), ver2:store.get('ver2',''),
   layout:store.get('layout2',{left:'presentation',main:'center',right:'presentation'}), topStrip:store.get('topStrip',true),
   slide:null, slideShow:false, black:false, logoShow:false, logo:null, ticker:'', tickerOn:false, alert:'', timer:{end:0, left:30 * 60, running:false}, next:'', captionTr:''
 };
 const chan = 'BroadcastChannel' in window ? new BroadcastChannel('church-presenter') : null;
-const shared = () => ({verse:S.verse,show:S.show,pos:S.pos,ann:S.ann,annShow:S.annShow,bg:S.bg,streamBg:S.streamBg,media:S.media,mediaOn:S.mediaOn,mverse:S.mverse,caps:S.caps,capsOn:S.capsOn,caption:S.caption,layout:S.layout,topStrip:S.topStrip,slide:S.slide,slideShow:S.slideShow,black:S.black,logoShow:S.logoShow,logo:S.logo,ticker:S.ticker,tickerOn:S.tickerOn,alert:S.alert,timer:S.timer,next:S.next,captionTr:S.captionTr});
+const shared = () => ({verse:S.verse,show:S.show,pos:S.pos,ann:S.ann,annShow:S.annShow,bg:S.bg,streamBg:S.streamBg,media:S.media,mediaOn:S.mediaOn,mverse:S.mverse,caps:S.caps,capsOn:S.capsOn,caption:S.caption,layout:S.layout,topStrip:S.topStrip,streamVerse:S.streamVerse,slide:S.slide,slideShow:S.slideShow,black:S.black,logoShow:S.logoShow,logo:S.logo,ticker:S.ticker,tickerOn:S.tickerOn,alert:S.alert,timer:S.timer,next:S.next,captionTr:S.captionTr});
 let frozen = false;
 function send(force) { if (frozen && !force) return; if (chan && !ROLE) try { chan.postMessage({type:'state', S:shared()}); } catch (e) {} }
 
@@ -100,14 +101,22 @@ class Stage {
     }
     // verse (the livestream and the middle screen have their own rules)
     const hideForMedia = here && !S.mverse;
-    const pos = role === 'stream' ? 'lower' : role === 'center' ? 'top' : S.pos;
-    this.V.className = 'verse' + (pos === 'left' ? '' : ' ' + pos);
-    if (S.verse && S.verse.key !== this.verseKey) {
-      this.verseKey = S.verse.key;
+    const verseOn = !!(S.show && S.verse && !S.annShow && !hideForMedia);
+    // livestream: the camera slides to one side so the verse never covers the preacher's face
+    const squeeze = role === 'stream' && verseOn && S.streamVerse === 'side' && S.streamBg === 'camera';
+    this.root.classList.toggle('squeeze', squeeze);
+    const pos = role === 'stream' ? (squeeze ? 'sidebox' : 'lower') : role === 'center' ? 'top' : S.pos;
+    const dual = !!(S.verse && S.verse.parts2 && pos !== 'top' && pos !== 'lower');
+    this.V.className = 'verse' + (pos === 'left' ? '' : ' ' + pos) + (dual ? ' dual' : '');
+    const vk = S.verse ? S.verse.key + '|' + S.verse.ver + '|' + (S.verse.ver2 || '') : '';
+    if (S.verse && vk !== this.verseKey) {
+      this.verseKey = vk;
       this.vref.textContent = S.verse.ref;
-      this.vtxt.innerHTML = S.verse.parts.map(([n, t]) => (S.verse.parts.length > 1 ? `<sup>${n}</sup>` : '') + escH(t)).join(' ');
+      const txt = parts => parts.map(([n, t]) => (parts.length > 1 ? `<sup>${n}</sup>` : '') + escH(t)).join(' ');
+      this.vtxt.innerHTML = S.verse.parts2 ? `<div class="vcol"><div class="vlab">${escH(S.verse.ver)}</div>${txt(S.verse.parts)}</div><div class="vcol"><div class="vlab">${escH(S.verse.ver2)}</div>${txt(S.verse.parts2)}</div>` : txt(S.verse.parts);
+      this.root.querySelector('.vver').textContent = S.verse.ver || 'KJV';
     }
-    this.V.classList.toggle('show', (role !== 'center' || S.topStrip) && !!(S.show && S.verse && !S.annShow && !hideForMedia));
+    this.V.classList.toggle('show', (role !== 'center' || S.topStrip) && verseOn);
     // announcement
     this.A.className = 'ann' + (role === 'stream' ? ' lower' : '');
     const ak = JSON.stringify(S.ann);
@@ -301,11 +310,48 @@ async function initConsole() {
   });
 
   // ---------- verses ----------
-  function makeVerse(r) {
-    const vs = BIBLE[r.b][1][r.ch - 1], last = r.v2 || r.v1, parts = [];
-    for (let v = r.v1; v <= last; v++) parts.push([v, vs[v - 1]]);
-    return {b:r.b, ch:r.ch, v1:r.v1, v2:r.v2, ref:P.label(r), parts, key:r.key};
+  // ---------- Bible versions (all public domain, so they can ship with the app) ----------
+  const VERSIONS = {KJV:'King James Version', NHEB:'New Heart English Bible (modern English)', ASV:'American Standard Version', BBE:'Bible in Basic English', YLT:"Young's Literal Translation"};
+  const VER_ALIASES = [['KJV', /king james|kjv|authori[sz]ed version/], ['NHEB', /new heart|nheb|modern english/], ['ASV', /american standard|asv/], ['BBE', /basic english|bbe/], ['YLT', /young'?s literal|literal translation|ylt/]];
+  const NOT_FREE = /\b(niv|new international|nkjv|new king james|esv|english standard|nlt|new living|amplified|the message|nasb|new american standard|csb|christian standard|good news|gnt|tpt|passion translation)\b/;
+  const loaded = {KJV:BIBLE}, loading = {};
+  function loadVersion(id) {
+    if (loaded[id] || !VERSIONS[id]) return Promise.resolve(loaded[id] || null);
+    return loading[id] || (loading[id] = fetch('data/' + id.toLowerCase() + '.json').then(r => r.json()).then(d => (loaded[id] = d)).catch(() => { delete loading[id]; status('Could not load the ' + id + '. Check the internet connection.'); return null; }));
   }
+  const textIn = (id, b, ch, v) => { const B = loaded[id]; const t = B && B[b] && B[b][1][ch - 1] && B[b][1][ch - 1][v - 1]; return t || null; };
+  function makeVerse(r) {
+    const last = r.v2 || r.v1, parts = [], ver = loaded[S.ver] ? S.ver : 'KJV', ver2 = S.ver2 && S.ver2 !== ver && loaded[S.ver2] ? S.ver2 : '';
+    for (let v = r.v1; v <= last; v++) parts.push([v, textIn(ver, r.b, r.ch, v) || textIn('KJV', r.b, r.ch, v)]);
+    const parts2 = ver2 ? parts.map(([v]) => [v, textIn(ver2, r.b, r.ch, v) || '']) : null;
+    return {b:r.b, ch:r.ch, v1:r.v1, v2:r.v2, ref:P.label(r), parts, parts2, ver, ver2, key:r.key};
+  }
+  async function setVersion(id, which = 'ver') {
+    if (id && !(await loadVersion(id))) return;
+    S[which] = id; store.set(which, id);
+    $(which === 'ver' ? 'ver' : 'ver2').value = id;
+    if (S.verse) { const v = S.verse; S.verse = makeVerse({b:v.b, ch:v.ch, v1:v.v1, v2:v.v2, key:v.key}); }
+    changed();
+  }
+  // a spoken or typed request like "read it in the ASV"
+  function versionRequest(t) {
+    const s = ' ' + t.toLowerCase().replace(/[^a-z' ]/g, ' ').replace(/\s+/g, ' ') + ' ';
+    const asked = /\b(in|read|reading|from|switch|change|use|using|give|show|put)\b.*\b(version|translation|bible|kjv|nheb|asv|bbe|ylt|niv|nkjv|esv|nlt|king james|basic english|american standard|new heart|literal)\b/.test(s) || /\b(kjv|nheb|asv|bbe|ylt|niv|nkjv|esv|nlt)\b/.test(s);
+    if (!asked) return false;
+    for (const [id, rx] of VER_ALIASES) if (rx.test(s)) { if (id !== S.ver) { setVersion(id); status('Switched to the ' + VERSIONS[id] + '.'); } return true; }
+    const nf = s.match(NOT_FREE);
+    if (nf) { status('The ' + nf[1].toUpperCase() + ' is copyrighted, so it cannot be built into the app. Still showing the ' + S.ver + '.'); return true; }
+    return false;
+  }
+  window.__cpVer = versionRequest;
+  $('ver').innerHTML = Object.entries(VERSIONS).map(([k, v]) => `<option value="${k}">${k}: ${escH(v)}</option>`).join('');
+  $('ver2').innerHTML = '<option value="">No second version</option>' + Object.keys(VERSIONS).map(k => `<option value="${k}">Side by side with ${k}</option>`).join('');
+  $('ver').value = S.ver; $('ver2').value = S.ver2;
+  $('ver').onchange = () => setVersion($('ver').value);
+  $('ver2').onchange = () => setVersion($('ver2').value, 'ver2');
+  if (S.ver !== 'KJV') setVersion(S.ver); if (S.ver2) setVersion(S.ver2, 'ver2');
+  $('streamverse').value = S.streamVerse;
+  $('streamverse').onchange = () => { S.streamVerse = $('streamverse').value; store.set('streamVerse', S.streamVerse); changed(); };
   function showRef(r, src) { S.verse = makeVerse(r); S.show = true; S.annShow = false; S.slideShow = false; addHistory(S.verse, src); startReading(); changed(); }
 
   // ---------- go back to the backdrop once the verse has been read aloud ----------
@@ -425,6 +471,7 @@ async function initConsole() {
   let found = [];
   $('find').onsubmit = e => {
     e.preventDefault(); const q = $('q').value.trim(); if (!q) return;
+    versionRequest(q);
     const r = P.detect(q, 'typed', true).refs;
     if (r.length) { showRef(r[r.length - 1], 'typed'); $('results').innerHTML = ''; status('Showing ' + P.label(r[r.length - 1]) + '.'); return; }
     const words = q.toLowerCase().split(/\s+/).filter(Boolean); found = [];
@@ -578,6 +625,7 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   function onPartial(t) { partial = t; drawTranscript(); setCaption(t); if (mode() === 'sermon') { window.__cpHooks && __cpHooks.follow(t); if (!command(t, false)) consider(lastTail + ' ' + t, false); trackReading(t); } }
   function onFinal(t) {
     partial = ''; clearTimeout(pendTimer); finals += (finals ? ' ' : '') + t.trim(); drawTranscript(); setCaption(t);
+    if (mode() === 'sermon' && window.__cpVer) __cpVer(t);
     if (window.__cpHooks) { __cpHooks.translateCaption(t); if (mode() === 'sermon') __cpHooks.follow(t); }
     if (mode() === 'sermon') { const was = cmdFired; if (!command(t, true) && !was) consider(lastTail + ' ' + t, true); trackReading(t); } else annHeard(t);
     cmdFired = false;
