@@ -25,7 +25,7 @@
 <div class="app">
 <header class="top">
   <div class="brand"><span class="mark" aria-hidden="true"></span><span>Church presenter</span></div>
-  <span class="livepill" id="livepill"><i></i>LIVE</span>
+  <button class="livepill" id="livepill" title="Go live: open every output, start listening and start the OBS stream. Click again to end."><i></i><span id="livetxt">GO LIVE</span></button>
   <div class="grp">
     <button id="tb-black" title="Make every screen black (B)">Black</button>
     <button id="tb-logo" title="Show the church logo on every screen">Logo</button>
@@ -129,7 +129,13 @@
         <label class="f">When a verse comes up on the livestream
           <select id="streamverse"><option value="side">Shrink the camera to the left and show the verse beside it (recommended)</option><option value="lower">Show the verse along the bottom, over the camera</option></select>
         </label>
-        <p class="hint">Either way the preacher's face stays clear. Shrinking works with the church camera; with a green screen the verse goes along the bottom. Announcements and slides show along the bottom. Pick the camera inside the livestream window (bottom-right corner, move the mouse to see it).</p></div>
+        <p class="hint">Either way the preacher's face stays clear. Shrinking works with the church camera; with a green screen the verse goes along the bottom. Announcements and slides show along the bottom. Pick the camera inside the livestream window (bottom-right corner, move the mouse to see it).</p>
+        <h2 style="margin-top:14px">Go live with OBS</h2>
+        <label class="switch"><input type="checkbox" id="obson"> Start and stop the OBS stream with the GO LIVE button</label>
+        <label class="f">OBS address<input type="text" id="obsurl" placeholder="ws://localhost:4455"></label>
+        <label class="f">OBS WebSocket password<input type="password" id="obspass" autocomplete="off" placeholder="From OBS: Tools, WebSocket Server Settings"></label>
+        <div class="row"><button id="obstest">Test the OBS connection</button></div>
+        <p class="hint">In OBS (version 28 or newer) open Tools, then WebSocket Server Settings, tick “Enable WebSocket server” and copy the password here. Set up your YouTube or Facebook stream key in OBS itself. The password stays on this computer.</p></div>
       <div class="pane" data-pane="settings" hidden><h2>AI and settings</h2><label class="f">Claude API key (only needed for AI announcement slides)
           <input type="password" id="apikey" placeholder="sk-ant-..." autocomplete="off">
         </label>

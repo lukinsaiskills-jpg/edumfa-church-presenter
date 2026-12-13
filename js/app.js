@@ -904,6 +904,66 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   $('pthide').onclick = () => { if (S.slide && S.slide.kind) { S.slideShow = false; changed(); drawPoints(); } };
   $('ptclear').onclick = () => { PT = {topic:'', items:[]}; ptWait = null; savePT(); if (S.slide && S.slide.kind) S.slideShow = false; changed(); drawPoints(); status('Sermon points cleared.'); };
   drawPoints();
+
+  // ================= GO LIVE =================
+  // One button: opens every output, starts listening and (if set up) tells OBS to start streaming.
+  const OBS = {ws:null, ready:null, n:0, wait:{}};
+  $('obson').checked = store.get('obson', false); $('obsurl').value = store.get('obsurl', 'ws://localhost:4455'); $('obspass').value = store.get('obspass', '');
+  $('obson').onchange = e => store.set('obson', e.target.checked);
+  $('obsurl').onchange = e => { store.set('obsurl', e.target.value.trim() || 'ws://localhost:4455'); obsClose(); };
+  $('obspass').onchange = e => { store.set('obspass', e.target.value); obsClose(); };
+  function obsClose() { try { OBS.ws && OBS.ws.close(); } catch (e) {} OBS.ws = null; OBS.ready = null; }
+  const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+  const sha = async t => b64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)));
+  function obsConnect() {
+    if (OBS.ready) return OBS.ready;
+    OBS.ready = new Promise((ok, no) => {
+      let ws; try { ws = new WebSocket(store.get('obsurl', 'ws://localhost:4455')); } catch (e) { no(new Error('bad address')); return; }
+      OBS.ws = ws; const t = setTimeout(() => { no(new Error('OBS did not answer')); obsClose(); }, 5000);
+      ws.onerror = () => { clearTimeout(t); no(new Error('could not reach OBS')); obsClose(); };
+      ws.onclose = e => { clearTimeout(t); if (e.code === 4009) no(new Error('wrong OBS password')); else no(new Error('OBS closed the connection')); OBS.ws = null; OBS.ready = null; };
+      ws.onmessage = async e => {
+        const m = JSON.parse(e.data);
+        if (m.op === 0) { const d = {rpcVersion:1}; const a = m.d.authentication; if (a) d.authentication = await sha(await sha($('obspass').value + a.salt) + a.challenge); ws.send(JSON.stringify({op:1, d})); }
+        else if (m.op === 2) { clearTimeout(t); ok(ws); }
+        else if (m.op === 7 && OBS.wait[m.d.requestId]) { OBS.wait[m.d.requestId](m.d); delete OBS.wait[m.d.requestId]; }
+      };
+    });
+    OBS.ready.catch(() => {});
+    return OBS.ready;
+  }
+  async function obsCall(type) { const ws = await obsConnect(); const id = 'r' + (++OBS.n);
+    return new Promise((ok, no) => { OBS.wait[id] = d => d.requestStatus && d.requestStatus.result ? ok(d.responseData || {}) : no(new Error((d.requestStatus && d.requestStatus.comment) || 'OBS said no')); ws.send(JSON.stringify({op:6, d:{requestType:type, requestId:id}})); setTimeout(() => no(new Error('OBS did not answer')), 6000); }); }
+  $('obstest').onclick = async () => { status('Connecting to OBS…'); try { const r = await obsCall('GetStreamStatus'); status('Connected to OBS. The stream is ' + (r.outputActive ? 'ON.' : 'off.')); } catch (e) { status('Could not connect to OBS: ' + e.message + '. Is OBS open with the WebSocket server turned on?'); } };
+  let live = false, liveAt = 0, liveTimer = null;
+  const fmtT = s => { const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
+  function drawLive() { $('livepill').classList.toggle('on', live); $('livetxt').textContent = live ? 'LIVE ' + fmtT(Math.floor((Date.now() - liveAt) / 1000)) : 'GO LIVE'; }
+  $('livepill').onclick = async () => {
+    const notes = [];
+    if (!live) {
+      live = true; liveAt = Date.now(); drawLive(); liveTimer = setInterval(drawLive, 1000);
+      // open every output that is not open yet
+      const now = Date.now(); let blocked = 0, opened = 0;
+      for (const o of S.outputs) {
+        if (Object.values(seen).some(x => x.role === o.id && now - x.at < 8000)) continue;
+        const sc = screenInfo && o.disp != null ? screenInfo.screens[o.disp] : null;
+        const feat = sc ? `popup,left=${sc.availLeft},top=${sc.availTop},width=${sc.availWidth},height=${sc.availHeight}` : 'popup,width=1280,height=720';
+        const w = window.open(location.href.split('#')[0] + '#out-' + o.id, 'cp-' + o.id, feat); if (w) opened++; else blocked++;
+      }
+      if (opened) notes.push(opened + ' output window' + (opened > 1 ? 's' : '') + ' opened');
+      if (blocked) notes.push(window.claude ? 'output windows can only open on the website' : blocked + ' blocked by Chrome (click the pop-up icon in the address bar, choose “Always allow”, then press LIVE again)');
+      if (!listening) $('listen').click();
+      if ($('obson').checked) { try { await obsCall('StartStream'); notes.push('OBS is streaming'); } catch (e) { notes.push(/active/i.test(e.message) ? 'OBS was already streaming' : 'OBS stream NOT started: ' + e.message); } }
+      else notes.push('to stream online too, set up OBS in the Stream tab');
+      status('You are live. ' + notes.join('; ') + '.');
+    } else {
+      live = false; clearInterval(liveTimer); drawLive();
+      if (listening) $('listen').click();
+      if ($('obson').checked) { try { await obsCall('StopStream'); notes.push('OBS stream stopped'); } catch (e) { notes.push('OBS stream not stopped: ' + e.message); } }
+      status('Live ended. ' + (notes.join('; ') || 'The screens stay as they are.') + (notes.length ? '. The screens stay as they are.' : ''));
+    }
+  };
+  drawLive();
   // sermon timer
   S.timer = {end:0, left:(+$('tb-min').value || 30) * 60, running:false};
   $('tb-min').onchange = () => { if (!S.timer.running) { S.timer = {end:0, left:(+$('tb-min').value || 30) * 60, running:false}; changed(); } };
@@ -952,7 +1012,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.cl
       const row = document.querySelector(`.orow[data-o="${f.dataset.fig}"]`); if (row) row.classList.toggle('onair', on);
     });
     const mic = document.getElementById('listen'); if (mic && mic.classList.contains('on')) any = true;
-    document.getElementById('livepill').classList.toggle('on', any);
+    void any;
   };
   setInterval(tick, 1000); tick();
 })();

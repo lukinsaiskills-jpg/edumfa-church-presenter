@@ -294,3 +294,8 @@ body.out.alpha,body.out.alpha .stage.alpha{background:transparent}
 .slide.points .sbody{font-size:5.4cqh;line-height:1.55}
 .slide.lower.point .sbody{font-size:4.4cqh}.slide.lower.point::before{display:none}
 .slide.lower.points .sbody{font-size:3.4cqh;line-height:1.35}.slide.lower.points .stitle::after{display:none}
+button.livepill{min-height:34px;padding:0 14px;cursor:pointer;background:transparent;font-size:13px}
+button.livepill:hover{border-color:var(--live);color:#fff}
+button.livepill.on{background:var(--live);color:#fff;box-shadow:0 0 18px rgba(255,59,82,.45)}
+button.livepill.on i{background:#fff}
+#livetxt{font-variant-numeric:tabular-nums}
