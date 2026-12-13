@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Church presenter</title>
-<meta name="claude:search" content="A church presentation console that listens to the preacher and puts any Bible verse they mention on the twin side screens over a colorful moving backdrop, with the verse also across the top of the main screen. Each screen can be switched between presentation, livestream, backdrop or black. It also makes announcement slides and plays videos, like worship presentation software.">
+<meta name="claude:search" content="A church presentation console that listens to the preacher and puts any Bible verse they mention on the side screens over a colorful moving backdrop, with the verse also across the top of the main screen. Each screen can be switched between presentation, livestream, backdrop or black. It also makes announcement slides and plays videos, like worship presentation software.">
 <meta name="description" content="Church presentation app: hears Bible references and shows the verse, makes announcement slides from live speech, plays videos, and drives presentation, livestream and backdrop screens.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&family=Lora:wght@500;600&display=swap" rel="stylesheet">
@@ -149,17 +149,10 @@
   </aside>
   <section class="center">
     <div class="canvasbar">
-      <div class="seg" role="tablist" aria-label="Screen to look at">
-        <button data-big="left" class="on">Twin</button><button data-big="main">Main</button>
-      </div>
-      <span class="hint" id="canvas-note">Click a screen below to make it big</span>
+      <div class="seg" id="bigseg" role="tablist" aria-label="Output to look at"></div>
+      <span class="hint" id="canvas-note">Click a preview to make it big</span>
     </div>
-    <div class="screens" id="screens">
-      <figure data-fig="left" class="big"><div class="stage" id="pv-left"></div><figcaption><span>Twin screen <small class="sub">(both side screens)</small></span><span id="st-left"></span></figcaption>
-        <div class="row figctl"><select data-lay="left" aria-label="Twin screen shows"></select><button data-full="left" title="Show this screen full screen">⛶</button><button data-open="twin" data-n="1" title="Open the twin screen for the first side display">Open side 1</button><button data-open="twin" data-n="2" title="Open the twin screen again for the second side display">Open side 2</button></div></figure>
-      <figure data-fig="main"><div class="stage" id="pv-main"></div><figcaption><span>Main screen</span><span id="st-main"></span></figcaption>
-        <div class="row figctl"><select data-lay="main" aria-label="Main screen shows"></select><button data-full="main" title="Show this screen full screen">⛶</button><button data-open="main" title="Open the main screen window">Open</button></div></figure>
-    </div>
+    <div class="screens" id="screens"></div>
     <div class="ctlbar">
       <button id="prev" title="Previous verse (left arrow)">◀</button>
       <button id="toggle" class="primary">Show verse</button>
@@ -172,13 +165,12 @@
       <button id="clear">Clear text</button>
     </div>
     <p id="status" role="status"></p>
-    <div class="outbar">
-      <svg class="ic" aria-hidden="true"><use href="#i-screen"/></svg>
-      <button id="finddisp" title="Find the projector or TV plugged into this computer">Find projector</button>
-      <select id="disp" aria-label="Open screens on"><option value="">Open on this display</option></select>
-      <button data-open="stream">Livestream for OBS</button>
-      <button id="swap" title="Swap what the twin and main screens show">⇄ Swap twin and main</button>
-      <span class="hint" id="st-stream"></span>
+    <div class="outputs">
+      <div class="ohead"><h2><svg class="ic" aria-hidden="true"><use href="#i-screen"/></svg> Outputs</h2>
+        <button id="finddisp" title="Find the projectors and TVs plugged into this computer">Find displays</button>
+        <button id="addout">+ Add output</button></div>
+      <div id="outlist"></div>
+      <p class="hint">Each output is its own window: name it, pick what it shows and which display it goes on, then press Open. For a see-through livestream overlay, choose “Lower thirds only” and add the output's address to OBS as a Browser source. Alerts and the ticker go to every output.</p>
     </div>
   </section>
   <aside class="right">

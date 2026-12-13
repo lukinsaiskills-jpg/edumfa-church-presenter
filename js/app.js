@@ -5,11 +5,14 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('cp.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('cp.' + k, JSON.stringify(v)); } catch (e) {} }
 };
-// #twin is the twin screen: open it once for each side display, both show the same thing
-const HASH = (location.hash.match(/^#(twin|left|main|right|presentation|stream|center)(?:-\d)?$/) || [])[1] || null;
-const ROLE = HASH === 'twin' ? 'left' : HASH;
-const POSITIONS = ['left', 'main', 'right'];
-const SHOWS = {presentation:'Presentation (backdrop + verses)', stream:'Livestream (camera + verses)', center:'Backdrop only', stage:'Stage view (clock, timer, now & next)', off:'Black (off)'};
+// Outputs: each one is a window (projector, TV, OBS) with its own name and its own content.
+// #out-o1 opens output o1. Older links (#left, #main, #right, #twin) still work.
+const DEFAULT_OUTPUTS = [{id:'o1', name:'Center wall', show:'center'}, {id:'o2', name:'Livestream', show:'stream'}, {id:'o3', name:'Screen 3 (left side)', show:'presentation'}, {id:'o4', name:'Screen 4 (right side)', show:'presentation'}];
+const OLD_HASH = {left:'o3', twin:'o3', main:'o1', right:'o4'};
+const HASH = (location.hash.match(/^#(out-\w+|twin|left|main|right|presentation|stream|center)(?:-\d)?$/) || [])[1] || null;
+const ROLE = !HASH ? null : HASH.startsWith('out-') ? HASH.slice(4) : OLD_HASH[HASH] || HASH;
+const FIXED = ['presentation', 'stream', 'center'];
+const SHOWS = {presentation:'Presentation (backdrop + verses)', stream:'Livestream (camera + verses)', overlay:'Lower thirds only, see-through (OBS browser source)', center:'Backdrop + verse strip on top', stage:'Stage view (clock, timer, now & next)', off:'Black (off)'};
 const status = s => { const el = $('status'); if (el) el.textContent = s; };
 
 const BGS = [
@@ -34,11 +37,11 @@ const S = {
   media:{file:null,playing:false,t:0}, mediaOn:store.get('mediaOn',{presentation:true,center:true,stream:true}), mverse:false,
   caps:store.get('caps',false), capsOn:store.get('capsOn',{presentation:false,stream:true}), caption:'',
   streamVerse:store.get('streamVerse','side'), ver:store.get('ver','KJV'), ver2:store.get('ver2',''),
-  layout:store.get('layout2',{left:'presentation',main:'center',right:'presentation'}), topStrip:store.get('topStrip',true),
+  outputs:store.get('outputs', DEFAULT_OUTPUTS.map(({id, name}) => ({id, name}))), layout:store.get('layout3', Object.fromEntries(DEFAULT_OUTPUTS.map(o => [o.id, o.show]))), topStrip:store.get('topStrip',true),
   slide:null, slideShow:false, black:false, logoShow:false, logo:null, ticker:'', tickerOn:false, alert:'', timer:{end:0, left:30 * 60, running:false}, next:'', captionTr:''
 };
 const chan = 'BroadcastChannel' in window ? new BroadcastChannel('church-presenter') : null;
-const shared = () => ({verse:S.verse,show:S.show,pos:S.pos,ann:S.ann,annShow:S.annShow,bg:S.bg,streamBg:S.streamBg,media:S.media,mediaOn:S.mediaOn,mverse:S.mverse,caps:S.caps,capsOn:S.capsOn,caption:S.caption,layout:S.layout,topStrip:S.topStrip,streamVerse:S.streamVerse,slide:S.slide,slideShow:S.slideShow,black:S.black,logoShow:S.logoShow,logo:S.logo,ticker:S.ticker,tickerOn:S.tickerOn,alert:S.alert,timer:S.timer,next:S.next,captionTr:S.captionTr});
+const shared = () => ({verse:S.verse,show:S.show,pos:S.pos,ann:S.ann,annShow:S.annShow,bg:S.bg,streamBg:S.streamBg,media:S.media,mediaOn:S.mediaOn,mverse:S.mverse,caps:S.caps,capsOn:S.capsOn,caption:S.caption,layout:S.layout,outputs:S.outputs,topStrip:S.topStrip,streamVerse:S.streamVerse,slide:S.slide,slideShow:S.slideShow,black:S.black,logoShow:S.logoShow,logo:S.logo,ticker:S.ticker,tickerOn:S.tickerOn,alert:S.alert,timer:S.timer,next:S.next,captionTr:S.captionTr});
 let frozen = false;
 function send(force) { if (frozen && !force) return; if (chan && !ROLE) try { chan.postMessage({type:'state', S:shared()}); } catch (e) {} }
 
@@ -67,7 +70,10 @@ class Stage {
     new ResizeObserver(() => this.fit()).observe(root);
   }
   render() {
-    const role = this.pos ? (S.layout[this.pos] || 'presentation') : this.fixedRole;
+    let role = this.pos ? (S.layout[this.pos] || 'presentation') : this.fixedRole;
+    // see-through lower thirds: like the livestream, but with nothing behind the text
+    const alpha = role === 'overlay'; if (alpha) role = 'stream';
+    this.root.classList.toggle('alpha', alpha); if (!this.preview && ROLE) document.body.classList.toggle('alpha', alpha);
     if (role !== this.role) { this.role = role; this.bgKey = this.mediaKey = this.verseKey = this.annKey = ''; if (role !== 'stream' && camStream && !this.preview) { camStream.getTracks().forEach(t => t.stop()); camStream = null; this.cam.srcObject = null; } }
     this.root.classList.toggle('off', role === 'off');
     this.root.classList.toggle('stagerole', role === 'stage');
@@ -75,13 +81,15 @@ class Stage {
     // background
     let bg = S.bg;
     if (role === 'stream') bg = S.streamBg === 'backdrop' ? S.bg : S.streamBg === 'green' ? {kind:'preset', i:9} : {kind:'camera'};
-    const k = bg.kind === 'preset' ? 'p' + bg.i : bg.kind === 'camera' ? 'cam' : 'f' + fileKey(bg.file);
+    if (alpha) bg = {kind:'none'};
+    const k = bg.kind === 'none' ? 'none' : bg.kind === 'preset' ? 'p' + bg.i : bg.kind === 'camera' ? 'cam' : 'f' + fileKey(bg.file);
     if (k !== this.bgKey) {
       this.bgKey = k;
       this.img.hidden = true; this.vid.hidden = true; this.vid.pause(); this.bgEl.hidden = false;
       const live = bg.kind === 'camera' && !this.preview;
       this.cam.hidden = !live; this.camlabel.classList.toggle('show', bg.kind === 'camera' && this.preview);
-      if (bg.kind === 'camera') { this.bgEl.hidden = true; if (live) startCamera(this.cam); }
+      if (bg.kind === 'none') this.bgEl.hidden = true;
+      else if (bg.kind === 'camera') { this.bgEl.hidden = true; if (live) startCamera(this.cam); }
       else if (bg.kind === 'preset') { const p = BGS[bg.i] || BGS[0]; this.bgEl.style.background = p.c; this.bgEl.style.backgroundSize = p.flat ? '' : '400% 400%'; this.bgEl.className = 'bg' + (p.flat ? ' flat' : ''); this.root.style.setProperty('--vacc', p.a); }
       else if (bg.file.type.startsWith('video')) { this.vid.src = urlFor(bg.file); this.vid.hidden = false; this.vid.play().catch(() => {}); this.root.style.setProperty('--vacc', '#ffd23f'); }
       else { this.img.src = urlFor(bg.file); this.img.hidden = false; this.root.style.setProperty('--vacc', '#ffd23f'); }
@@ -105,7 +113,7 @@ class Stage {
     const hideForMedia = here && !S.mverse;
     const verseOn = !!(S.show && S.verse && !S.annShow && !hideForMedia);
     // livestream: the camera slides to one side so the verse never covers the preacher's face
-    const squeeze = role === 'stream' && verseOn && S.streamVerse === 'side' && S.streamBg === 'camera';
+    const squeeze = !alpha && role === 'stream' && verseOn && S.streamVerse === 'side' && S.streamBg === 'camera';
     this.root.classList.toggle('squeeze', squeeze);
     const pos = role === 'stream' ? (squeeze ? 'sidebox' : 'lower') : role === 'center' ? 'top' : S.pos;
     const dual = !!(S.verse && S.verse.parts2 && pos !== 'top' && pos !== 'lower');
@@ -229,9 +237,10 @@ async function loadBible() {
 if (ROLE) {
   document.body.classList.add('out');
   const root = document.createElement('div'); root.className = 'stage full'; document.body.prepend(root);
-  const isPos = POSITIONS.includes(ROLE);
+  const isPos = !FIXED.includes(ROLE);
   const stage = new Stage(root, isPos ? null : ROLE, {pos:isPos ? ROLE : null});
-  document.title = {left:HASH === 'twin' ? 'Twin screen' : 'Left screen', main:'Main screen', right:'Right screen', presentation:'Presentation screen', stream:'Livestream for OBS', center:'Backdrop screen'}[ROLE] + ' · Church presenter';
+  const setTitle = () => { const o = S.outputs.find(x => x.id === ROLE); document.title = (o ? o.name : {presentation:'Presentation screen', stream:'Livestream for OBS', center:'Backdrop screen'}[ROLE] || 'Screen') + ' · Church presenter'; };
+  setTitle(); chan && chan.addEventListener('message', e => { if (e.data.type === 'state') setTimeout(setTitle); });
   const id = Math.random().toString(36).slice(2);
   chan && chan.addEventListener('message', e => { if (e.data.type === 'state') { Object.assign(S, e.data.S); stage.render(); } });
   const hello = () => chan && chan.postMessage({type:'hello', role:ROLE, id});
@@ -249,29 +258,66 @@ if (ROLE) {
 // Control window
 // =====================================================================
 async function initConsole() {
-  const stages = {
-    left: new Stage($('pv-left'), null, {preview:true, pos:'left'}),
-    main: new Stage($('pv-main'), null, {preview:true, pos:'main'})
+  // ---------- outputs: previews and the outputs list ----------
+  const stages = {}, seen = {};
+  let big = store.get('big3', S.outputs[0] && S.outputs[0].id), screenInfo = null;
+  const saveOutputs = () => { store.set('outputs', S.outputs); store.set('layout3', S.layout); };
+  const showOpts = Object.entries(SHOWS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+  function buildOutputs() {
+    if (!S.outputs.some(o => o.id === big)) big = S.outputs[0] && S.outputs[0].id;
+    for (const k of Object.keys(stages)) delete stages[k];
+    $('screens').innerHTML = S.outputs.map(o => `<figure data-fig="${o.id}" class="${o.id === big ? 'big' : ''}"><div class="stage" id="pv-${o.id}"></div><figcaption><span>${escH(o.name)}</span><span id="st-${o.id}"></span></figcaption></figure>`).join('');
+    $('screens').style.setProperty('--n', Math.max(1, S.outputs.length - 1));
+    for (const o of S.outputs) stages[o.id] = new Stage($('pv-' + o.id), null, {preview:true, pos:o.id});
+    $('bigseg').innerHTML = S.outputs.map(o => `<button data-big="${o.id}" class="${o.id === big ? 'on' : ''}">${escH(o.name)}</button>`).join('');
+    $('outlist').innerHTML = S.outputs.map((o, i) => `<div class="orow" data-o="${o.id}">
+      <span class="onum">${i + 1}</span>
+      <input type="text" value="${escH(o.name)}" data-name aria-label="Output name">
+      <select data-lay="${o.id}" aria-label="What ${escH(o.name)} shows">${showOpts}</select>
+      <select data-disp aria-label="Display for ${escH(o.name)}"><option value="">${screenInfo ? 'This display' : 'Any display'}</option>${screenInfo ? screenInfo.screens.map((s, j) => `<option value="${j}">${escH(s.label || 'Display ' + (j + 1))}${s.isPrimary ? ' (main)' : ''}</option>`).join('') : ''}</select>
+      <button data-open="${o.id}" class="go" title="Open this output in its own window">Open</button>
+      <button data-full="${o.id}" title="Show this preview full screen">⛶</button>
+      <button data-del title="Remove this output">✕</button>
+      <span class="ost" id="ost-${o.id}"></span></div>`).join('');
+    S.outputs.forEach(o => { const r = $('outlist').querySelector(`[data-o="${o.id}"] [data-disp]`); if (o.disp != null && screenInfo && screenInfo.screens[o.disp]) r.value = String(o.disp); });
+    render(); drawLinks();
+  }
+  const setBig = k => { big = k; store.set('big3', k); $('screens').querySelectorAll('figure').forEach(f => f.classList.toggle('big', f.dataset.fig === k)); $('bigseg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.big === k)); };
+  $('bigseg').onclick = e => { const b = e.target.closest('[data-big]'); if (b) setBig(b.dataset.big); };
+  $('screens').onclick = e => { const f = e.target.closest('figure'); if (f && !f.classList.contains('big')) setBig(f.dataset.fig); };
+  const outOf = el => S.outputs.find(o => o.id === el.closest('[data-o]').dataset.o);
+  $('outlist').onchange = e => {
+    const o = outOf(e.target);
+    if (e.target.matches('[data-lay]')) { S.layout = {...S.layout, [o.id]:e.target.value}; saveOutputs(); changed(); }
+    if (e.target.matches('[data-disp]')) { o.disp = e.target.value === '' ? null : +e.target.value; saveOutputs(); }
   };
-  // which screen shows what
-  document.querySelectorAll('[data-lay]').forEach(sel => {
-    sel.innerHTML = Object.entries(SHOWS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
-    sel.onchange = () => { S.layout = {...S.layout, [sel.dataset.lay]:sel.value}; store.set('layout2', S.layout); changed(); };
-  });
+  $('outlist').oninput = e => { if (!e.target.matches('[data-name]')) return; const o = outOf(e.target); o.name = e.target.value || 'Output'; saveOutputs();
+    const f = $('screens').querySelector(`[data-fig="${o.id}"] figcaption span`); if (f) f.textContent = o.name; const b = $('bigseg').querySelector(`[data-big="${o.id}"]`); if (b) b.textContent = o.name; send(); };
+  $('outlist').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return; const o = outOf(b);
+    if (b.matches('[data-full]')) $('pv-' + o.id).requestFullscreen().catch(() => status('Full screen is blocked here.'));
+    if (b.matches('[data-del]')) { if (S.outputs.length < 2) { status('Keep at least one output.'); return; } S.outputs = S.outputs.filter(x => x !== o); saveOutputs(); buildOutputs(); status(o.name + ' removed. Close its window if it is open.'); }
+    if (b.matches('[data-open]')) {
+      const sc = screenInfo && o.disp != null ? screenInfo.screens[o.disp] : null;
+      const feat = sc ? `popup,left=${sc.availLeft},top=${sc.availTop},width=${sc.availWidth},height=${sc.availHeight}` : 'popup,width=1280,height=720';
+      const w = window.open(location.href.split('#')[0] + '#out-' + o.id, 'cp-' + o.id, feat);
+      if (!w) status('This page cannot open new windows here. Use the ⛶ button to show a screen full screen, or open the website in Chrome to run several outputs.');
+      else status(o.name + ' opened. ' + (S.layout[o.id] === 'overlay' ? 'In OBS add the website address ending in #out-' + o.id + ' as a Browser source.' : 'Drag it to its display and click it once for full screen.'));
+    }
+  };
+  $('addout').onclick = () => { let n = S.outputs.length + 1, id; do id = 'o' + Date.now().toString(36) + n; while (S.outputs.some(o => o.id === id));
+    S.outputs = [...S.outputs, {id, name:'Screen ' + n}]; S.layout = {...S.layout, [id]:'presentation'}; saveOutputs(); buildOutputs(); };
   document.addEventListener('fullscreenchange', () => { for (const st of Object.values(stages)) { const full = document.fullscreenElement === st.root; if (st.preview === full) { st.preview = !full; st.bgKey = st.mediaKey = ''; st.render(); } } });
-  document.querySelectorAll('[data-full]').forEach(b => b.onclick = () => { $('pv-' + b.dataset.full).requestFullscreen().catch(() => status('Full screen is blocked here.')); });
-  $('swap').onclick = () => { S.layout = {...S.layout, left:S.layout.main, main:S.layout.left}; store.set('layout2', S.layout); changed(); };
   $('topstrip').checked = S.topStrip;
   $('topstrip').onchange = e => { S.topStrip = e.target.checked; store.set('topStrip', S.topStrip); changed(); };
   const hist = [], playlist = [], userBgs = [];
   let saved = store.get('announcements', []);
   const render = () => { for (const s of Object.values(stages)) s.render(); drawConsole(); };
   let changed = () => { render(); send(); };
-  render();
+  buildOutputs();
   try { await loadBible(); } catch (e) { status('Could not load the Bible text. Check the internet connection and reload.'); return; }
 
   // ---------- which screens are open ----------
-  const seen = {};
   chan && chan.addEventListener('message', e => {
     const d = e.data;
     if (d.type === 'hello') { const isNew = !seen[d.id]; seen[d.id] = {role:d.role, at:Date.now()}; if (isNew) send(); drawLinks(); }
@@ -279,36 +325,27 @@ async function initConsole() {
   });
   function drawLinks() {
     const now = Date.now();
-    for (const r of ['left', 'main', 'stream']) {
-      const on = Object.values(seen).some(x => x.role === r && now - x.at < 8000);
-      $('st-' + r).innerHTML = on ? '<span class="dot">● open</span>' : (r === 'stream' ? '' : 'not open');
-      if (r === 'stream' && on) $('st-stream').innerHTML = '<span class="dot">● OBS window open</span>';
+    for (const o of S.outputs) {
+      const on = Object.values(seen).some(x => x.role === o.id && now - x.at < 8000);
+      const html = on ? '<span class="dot">● open</span>' : 'not open';
+      if ($('st-' + o.id)) $('st-' + o.id).innerHTML = html; if ($('ost-' + o.id)) $('ost-' + o.id).innerHTML = html;
     }
   }
-  setInterval(drawLinks, 4000); drawLinks();
-  let screenInfo = null;
+  setInterval(drawLinks, 4000);
   async function findDisplays() {
     if (!('getScreenDetails' in window)) { status('This browser cannot list displays. Use Google Chrome, or press Windows key + P and choose “Extend”, then drag each screen window onto the projector.'); return; }
     try {
       screenInfo = await window.getScreenDetails();
       const fill = () => {
-        $('disp').innerHTML = '<option value="">Open on this display</option>' + screenInfo.screens.map((s, i) => `<option value="${i}">Open on ${escH(s.label || 'Display ' + (i + 1))}${s.isPrimary ? ' (main)' : ''} ${s.width}×${s.height}</option>`).join('');
         const other = screenInfo.screens.findIndex(s => s !== screenInfo.currentScreen);
-        if (other >= 0) $('disp').value = String(other);
+        if (other >= 0) S.outputs.forEach(o => { if (o.disp == null || !screenInfo.screens[o.disp]) o.disp = other; });
+        saveOutputs(); buildOutputs();
         status(screenInfo.screens.length > 1 ? 'Found ' + screenInfo.screens.length + ' displays. Pick one, then open a screen on it and click it once for full screen.' : 'Only one display found. Plug in the projector, press Windows key + P, choose “Extend”, then try again.');
       };
       fill(); screenInfo.onscreenschange = fill;
     } catch (e) { status('Display access was not allowed (' + (e.name || e) + '). Allow “Window management” for this site, or drag the windows onto the projector by hand.'); }
   }
   $('finddisp').onclick = findDisplays;
-  document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => {
-    const r = b.dataset.open + (b.dataset.n ? '-' + b.dataset.n : '');
-    const sc = screenInfo && $('disp').value !== '' ? screenInfo.screens[+$('disp').value] : null;
-    const feat = sc ? `popup,left=${sc.availLeft},top=${sc.availTop},width=${sc.availWidth},height=${sc.availHeight}` : 'popup,width=1280,height=720';
-    const w = window.open(location.href.split('#')[0] + '#' + r, 'cp-' + r, feat);
-    if (!w) status('This page cannot open new windows here. Use the “Full screen” button under a screen, or open the website in Chrome to run several screens.');
-    else status('Screen opened. Drag it to the right display and click it once for full screen.');
-  });
 
   // ---------- verses ----------
   // ---------- Bible versions (all public domain, so they can ship with the app) ----------
@@ -836,26 +873,13 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.cl
 // ---------- console layout: big screen picker, live light ----------
 (function consoleChrome() {
   const scr = document.getElementById('screens'); if (!scr || document.body.classList.contains('out')) return;
-  const setBig = k => {
-    scr.querySelectorAll('figure').forEach(f => f.classList.toggle('big', f.dataset.fig === k));
-    document.querySelectorAll('[data-big]').forEach(b => b.classList.toggle('on', b.dataset.big === k));
-    try { localStorage.setItem('cp.big', k); } catch (e) {}
-  };
-  document.querySelectorAll('[data-big]').forEach(b => b.addEventListener('click', () => setBig(b.dataset.big)));
-  scr.addEventListener('click', e => {
-    const f = e.target.closest('figure'); if (!f || f.classList.contains('big')) return;
-    if (e.target.closest('select,button,input')) return;
-    setBig(f.dataset.fig);
-  });
-  let saved = null; try { saved = localStorage.getItem('cp.big'); } catch (e) {}
-  if (saved && scr.querySelector(`figure[data-fig="${saved}"]`)) setBig(saved);
   const tick = () => {
     let any = false;
     scr.querySelectorAll('figure').forEach(f => {
       const st = document.getElementById('st-' + f.dataset.fig);
       const on = !!(st && st.querySelector('.dot')); f.classList.toggle('onair', on); any = any || on;
+      const row = document.querySelector(`.orow[data-o="${f.dataset.fig}"]`); if (row) row.classList.toggle('onair', on);
     });
-    const st = document.getElementById('st-stream'); if (st && st.querySelector('.dot')) any = true;
     const mic = document.getElementById('listen'); if (mic && mic.classList.contains('on')) any = true;
     document.getElementById('livepill').classList.toggle('on', any);
   };
