@@ -1,5 +1,5 @@
 // Saves the app on this computer so it opens without internet.
-const CACHE = 'church-presenter-v4';
+const CACHE = 'church-presenter-v5';
 const FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/parser.js', 'data/kjv.json', 'vendor/anthropic-sdk.mjs'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));

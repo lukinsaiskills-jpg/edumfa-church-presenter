@@ -86,7 +86,7 @@ class Stage {
     }
     // media
     const mf = S.media.file, here = !!mf && !!S.mediaOn[role];
-    const realVideo = here && !this.preview;
+    const realVideo = here; // previews play the video too (muted), so the operator sees what is on screen
     if (fileKey(realVideo ? mf : null) !== this.mediaKey) {
       this.mediaKey = fileKey(realVideo ? mf : null);
       if (realVideo) this.media.src = urlFor(mf); else { this.media.removeAttribute('src'); this.media.load(); }
