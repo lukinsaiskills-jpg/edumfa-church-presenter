@@ -13,6 +13,8 @@ For a see-through livestream overlay, set an output to *Lower thirds only* and a
 
 ## What it does
 
+- **Sermon points:** say “my topic today is…”, “my first point is…”, “secondly…”, “point number three…” and each point goes on screen as it is said. “In summary” or “let me recap” shows all the points. Works without AI or internet; you can also type or edit points.
+- **Videos and audio:** add, play and remove them. The list is kept on this computer for next time.
 - **Bible versions:** KJV, New Heart English Bible (NHEB), ASV, Bible in Basic English (BBE) and Young's Literal (YLT), all public domain. Switch from the menu or by voice ("read it in the ASV"), or show two side by side. Copyrighted versions such as NIV, NKJV and ESV cannot be bundled.
 - **Livestream verses that never cover the preacher:** the camera shrinks to the left and the verse appears beside it (or along the bottom, if you prefer).
 - **Hears Bible references.** Press *Start listening*. When the preacher says "Psalm 1 verse 6" or "John chapter three, sixteen", the verse appears on screen (King James Version, built in).

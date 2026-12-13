@@ -148,14 +148,15 @@ class Stage {
   }
   extras(role, hideForMedia) {
     // slides (text, song, notes, pictures)
-    const sl = S.slide, sk = sl ? JSON.stringify([sl.title, sl.lines, fileKey(sl.img)]) : '';
+    const sl = S.slide, sk = sl ? JSON.stringify([sl.title, sl.lines, sl.kicker, fileKey(sl.img)]) : '';
     if (sk !== this.slideKey) {
       this.slideKey = sk;
       this.stitle.textContent = sl ? sl.title || '' : '';
       this.sbody.textContent = sl ? (sl.lines || []).join('\n') : '';
+      this.SL.dataset.kicker = sl && sl.kicker ? sl.kicker : '';
       if (sl && sl.img) { this.simg.src = urlFor(sl.img); this.simg.hidden = false; } else { this.simg.hidden = true; this.simg.removeAttribute('src'); }
     }
-    this.SL.className = 'slide' + (role === 'stream' ? ' lower' : '');
+    this.SL.className = 'slide' + (role === 'stream' ? ' lower' : '') + (sl && sl.kind ? ' ' + sl.kind : '');
     this.SL.classList.toggle('show', role !== 'center' && role !== 'stage' && !!(S.slideShow && sl && !hideForMedia));
     // captions with an optional translation underneath
     this.cap.innerHTML = S.captionTr ? `<span><small>${escH(S.caption)}</small>${escH(S.captionTr)}</span>` : `<span>${escH(S.caption)}</span>`;
@@ -486,9 +487,23 @@ async function initConsole() {
   let masterKey = '';
   const syncMaster = () => { const k = fileKey(S.media.file); if (k !== masterKey) { masterKey = k; if (S.media.file) m.src = urlFor(S.media.file); else { m.removeAttribute('src'); m.load(); } } if (S.media.file) { if (S.media.playing && m.paused) m.play().catch(() => {}); if (!S.media.playing && !m.paused) m.pause(); } };
   const baseChanged = changed; changed = () => { baseChanged(); syncMaster(); };
-  function drawPlaylist() { $('playlist').innerHTML = playlist.map((f, i) => `<li><button data-i="${i}">▶ ${escH(f.name)}</button></li>`).join(''); drawConsole(); }
-  $('mfile').onchange = e => { const fs = [...e.target.files]; if (!fs.length) return; playlist.push(...fs); drawPlaylist(); e.target.value = ''; status('Tap a video in the list to play it.'); };
-  $('playlist').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.media = {file:playlist[+b.dataset.i], playing:true, t:0}; changed(); m.currentTime = 0; };
+  function drawPlaylist() {
+    $('playlist').innerHTML = playlist.map((f, i) => `<li><button data-i="${i}"><span>${f.type.startsWith('audio') ? '♪' : '▶'} ${escH(f.name)}</span><small>${f.type.startsWith('audio') ? 'audio' : 'video'}</small></button><button class="mdel" data-del="${i}" title="Remove from the list" aria-label="Remove ${escH(f.name)}">✕</button></li>`).join('');
+    $('mcount').textContent = playlist.length ? playlist.length + (playlist.length === 1 ? ' item' : ' items') + ', kept on this computer' : 'No videos or audio yet.';
+    $('mclear').hidden = !playlist.length; drawConsole();
+  }
+  // the list is kept on this computer (in the browser's storage) so it is still there next time
+  const saveMedia = () => store.set('media', playlist.map(f => ({id:f._id, name:f.name, type:f.type})));
+  $('mfile').onchange = async e => {
+    const fs = [...e.target.files]; if (!fs.length) return; e.target.value = '';
+    for (const f of fs) { f._id = 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); playlist.push(f); }
+    drawPlaylist(); status('Added ' + fs.length + (fs.length === 1 ? ' file' : ' files') + '. Tap one in the list to play it.');
+    let lost = 0; for (const f of fs) if (!(await idb.put('m:' + f._id, f))) lost++;
+    saveMedia(); if (lost) status(lost + ' file(s) are too big to keep for next time. They will play now, but add them again after closing the app.');
+  };
+  const removeMedia = i => { const f = playlist[i]; if (!f) return; if (S.media.file === f) S.media = {file:null, playing:false, t:0}; playlist.splice(i, 1); idb.del('m:' + f._id); saveMedia(); drawPlaylist(); changed(); status('Removed ' + f.name + '.'); };
+  $('playlist').onclick = e => { const d = e.target.closest('[data-del]'); if (d) { removeMedia(+d.dataset.del); return; } const b = e.target.closest('button'); if (!b) return; S.media = {file:playlist[+b.dataset.i], playing:true, t:0}; changed(); m.currentTime = 0; };
+  $('mclear').onclick = () => { for (const f of playlist) idb.del('m:' + f._id); playlist.length = 0; S.media = {file:null, playing:false, t:0}; saveMedia(); drawPlaylist(); changed(); status('All videos and audio removed.'); };
   $('mplay').onclick = () => { if (!S.media.file) { if (playlist[0]) { S.media = {file:playlist[0], playing:true, t:0}; changed(); } else status('Add a video file first.'); return; } S.media.playing = !S.media.playing; S.media.t = m.currentTime; changed(); };
   $('mstop').onclick = () => { S.media = {file:null, playing:false, t:0}; changed(); };
   $('mverse').onchange = e => { S.mverse = e.target.checked; changed(); };
@@ -666,7 +681,7 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     partial = ''; clearTimeout(pendTimer); finals += (finals ? ' ' : '') + t.trim(); drawTranscript(); setCaption(t);
     if (mode() === 'sermon' && window.__cpVer) __cpVer(t);
     if (window.__cpHooks) { __cpHooks.translateCaption(t); if (mode() === 'sermon') __cpHooks.follow(t); }
-    if (mode() === 'sermon') { const was = cmdFired; if (!command(t, true) && !was) consider(lastTail + ' ' + t, true); trackReading(t); } else annHeard(t);
+    if (mode() === 'sermon') { const was = cmdFired; const pt = sermonPoints(t); if (!command(t, true) && !was) consider(lastTail + ' ' + t, true); trackReading(t); void pt; } else annHeard(t);
     cmdFired = false;
     lastTail = t.trim().split(/\s+/).slice(-5).join(' ');
   }
@@ -712,7 +727,8 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   const idb = {
     db: null,
     open() { return this.db || (this.db = new Promise((ok, no) => { const r = indexedDB.open('church-presenter', 1); r.onupgradeneeded = () => r.result.createObjectStore('files'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); })); },
-    async put(k, v) { try { const d = await this.open(); await new Promise((ok, no) => { const t = d.transaction('files', 'readwrite'); t.objectStore('files').put(v, k); t.oncomplete = ok; t.onerror = () => no(t.error); }); } catch (e) {} },
+    async put(k, v) { try { const d = await this.open(); await new Promise((ok, no) => { const t = d.transaction('files', 'readwrite'); t.objectStore('files').put(v, k); t.oncomplete = ok; t.onerror = () => no(t.error); t.onabort = () => no(t.error); }); return true; } catch (e) { return false; } },
+    async del(k) { try { const d = await this.open(); d.transaction('files', 'readwrite').objectStore('files').delete(k); } catch (e) {} },
     async get(k) { try { const d = await this.open(); return await new Promise(ok => { const r = d.transaction('files').objectStore('files').get(k); r.onsuccess = () => ok(r.result || null); r.onerror = () => ok(null); }); } catch (e) { return null; } }
   };
   const asFile = (blob, id) => blob ? (blob instanceof File ? blob : new File([blob], id, {type:blob.type, lastModified:0})) : null;
@@ -834,6 +850,60 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   $('tb-alert').onclick = () => { if (S.alert) S.alert = ''; else S.alert = $('tb-alerttext').value.trim(); if (!S.alert && !$('tb-alerttext').value.trim()) status('Type the alert first.'); tog('tb-alert', S.alert); $('tb-alert').textContent = S.alert ? 'Clear alert' : 'Alert'; send(true); render(); };
   $('logofile').onchange = e => { const f = e.target.files[0]; if (!f) return; S.logo = f; idb.put('logo', f); status('Logo saved. Press Logo to show it.'); changed(); };
   idb.get('logo').then(b => { if (b) { S.logo = asFile(b, 'logo'); changed(); } });
+  // bring back the videos and audio added last time
+  Promise.all(store.get('media', []).map(async x => { const b = await idb.get('m:' + x.id); if (!b) return null; const f = b instanceof File ? b : new File([b], x.name, {type:x.type || b.type}); f._id = x.id; return f; }))
+    .then(fs => { const ok = fs.filter(Boolean); if (ok.length) { playlist.unshift(...ok); drawPlaylist(); } saveMedia(); });
+
+  // ================= sermon topic and points =================
+  // Works without AI: listens for "my topic today is …", "my first point is …", "secondly …", "point number three …".
+  let PT = store.get('points', {topic:'', items:[]}); let ptWait = null;
+  const savePT = () => store.set('points', PT);
+  const ORD = {first:1, firstly:1, one:1, second:2, secondly:2, two:2, third:3, thirdly:3, three:3, fourth:4, fourthly:4, four:4, fifth:5, fifthly:5, five:5, sixth:6, sixthly:6, six:6, seventh:7, seven:7, eighth:8, eight:8, ninth:9, nine:9, tenth:10, ten:10};
+  const ORDW = Object.keys(ORD).join('|');
+  const tidy = t => { let w = t.replace(/[^\w' -]/g, ' ').trim().split(/\s+/).filter(Boolean);
+    while (w.length && /^(is|that|was|will|be|this|morning|today|we|and|so|um|uh|of|the)$/i.test(w[0]) && w.length > 1 && /^(is|that|was|will|be|um|uh)$/i.test(w[0])) w.shift();
+    w = w.slice(0, 14); while (w.length && /^(and|so|the|a|of|to|um|uh|that)$/i.test(w[w.length - 1])) w.pop();
+    const s = w.join(' '); return s ? s[0].toUpperCase() + s.slice(1) : ''; };
+  function pointSlide(n) { const it = PT.items.find(x => x.n === n); if (!it) return;
+    S.slide = {title:'Point ' + n, lines:[it.text], kind:'point', kicker:PT.topic}; S.slideShow = true; S.show = false; S.annShow = false; changed(); drawPoints(); }
+  function allSlide() { if (!PT.items.length) { status('No sermon points yet.'); return; }
+    S.slide = {title:PT.topic || 'Sermon points', lines:PT.items.slice().sort((a, b) => a.n - b.n).map(x => x.n + '. ' + x.text), kind:'points'}; S.slideShow = true; S.show = false; S.annShow = false; changed(); drawPoints(); status('Showing all ' + PT.items.length + ' points.'); }
+  function setPoint(n, text) {
+    const old = PT.items.find(x => x.n === n);
+    if (old) old.text = text; else PT.items.push({n, text});
+    PT.items.sort((a, b) => a.n - b.n); savePT(); pointSlide(n); status('Heard point ' + n + ': ' + text);
+  }
+  function sermonPoints(t) {
+    if (!$('ptauto').checked) return false;
+    const s = t.toLowerCase().replace(/[^a-z0-9' ]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (ptWait) { const w = ptWait; ptWait = null; const txt = tidy(t);
+      if (txt) { if (w.kind === 'topic') { PT.topic = txt; savePT(); drawPoints(); status('Sermon topic: ' + txt); } else setPoint(w.n, txt); return true; } }
+    if (/\b(in summary|to sum up|to summari[sz]e|let me recap|let's recap|let us recap|to recap|in conclusion|so the points are|all the points)\b/.test(s) && PT.items.length) { allSlide(); return true; }
+    let m = s.match(/\b(?:my|the|our|today's|todays)\s+(?:topic|theme|title|message|sermon)(?:\s+(?:for\s+)?(?:today|this morning|this afternoon|this evening|tonight))?\s+(?:is|will be)\s+(?:titled\s+|called\s+|on\s+)?(.*)$/)
+      || s.match(/\b(?:i am|i'm|we are|we're)\s+(?:preaching|speaking|teaching)\s+(?:on|about)\s+(.*)$/);
+    if (m) { const txt = tidy(m[1]); if (txt) { PT.topic = txt; savePT(); drawPoints(); status('Sermon topic: ' + txt); } else ptWait = {kind:'topic'}; return true; }
+    let n = 0, rest = '';
+    if ((m = s.match(new RegExp('\\b(?:my|the|our)\\s+(' + ORDW + '|next|last|final)\\s+point\\b(?:\\s+(?:is|will be|for (?:today|you) is|this morning is))?\\s*(.*)$')))) { n = ORD[m[1]] || PT.items.length + 1; rest = m[2]; }
+    else if ((m = s.match(new RegExp('\\bpoint\\s+(?:number\\s+)?(' + ORDW + '|\\d+)\\b(?:\\s+is)?\\s*(.*)$')))) { n = ORD[m[1]] || +m[1]; rest = m[2]; }
+    else if ((m = s.match(/^(?:and |so |now )?(firstly|secondly|thirdly|fourthly|fifthly|sixthly)\b\s*(.*)$/))) { n = ORD[m[1]]; rest = m[2]; }
+    if (!n || n > 20) return false;
+    const txt = tidy(rest);
+    if (txt && txt.split(' ').length >= 1) setPoint(n, txt); else { ptWait = {kind:'point', n}; status('Heard point ' + n + '. Waiting for what it is…'); }
+    return true;
+  }
+  function drawPoints() {
+    if (document.activeElement !== $('pttopic')) $('pttopic').value = PT.topic || '';
+    const on = S.slideShow && S.slide && S.slide.kind;
+    $('ptlist').innerHTML = PT.items.map(x => `<li class="${on === 'point' && S.slide.title === 'Point ' + x.n ? 'cur' : ''}"><button data-n="${x.n}"><span>${x.n}. ${escH(x.text)}</span></button><button class="mdel" data-del="${x.n}" aria-label="Remove point ${x.n}">✕</button></li>`).join('') || '<li class="hint" style="margin:0">No points yet.</li>';
+    $('ptall').classList.toggle('on', on === 'points');
+  }
+  $('ptlist').onclick = e => { const d = e.target.closest('[data-del]'); if (d) { PT.items = PT.items.filter(x => x.n !== +d.dataset.del); savePT(); drawPoints(); return; } const b = e.target.closest('[data-n]'); if (b) pointSlide(+b.dataset.n); };
+  $('pttopic').oninput = e => { PT.topic = e.target.value; savePT(); };
+  $('ptform').onsubmit = e => { e.preventDefault(); const t = $('ptnew').value.trim(); if (!t) return; const n = (PT.items.reduce((a, x) => Math.max(a, x.n), 0)) + 1; $('ptnew').value = ''; setPoint(n, t); };
+  $('ptall').onclick = allSlide;
+  $('pthide').onclick = () => { if (S.slide && S.slide.kind) { S.slideShow = false; changed(); drawPoints(); } };
+  $('ptclear').onclick = () => { PT = {topic:'', items:[]}; ptWait = null; savePT(); if (S.slide && S.slide.kind) S.slideShow = false; changed(); drawPoints(); status('Sermon points cleared.'); };
+  drawPoints();
   // sermon timer
   S.timer = {end:0, left:(+$('tb-min').value || 30) * 60, running:false};
   $('tb-min').onchange = () => { if (!S.timer.running) { S.timer = {end:0, left:(+$('tb-min').value || 30) * 60, running:false}; changed(); } };

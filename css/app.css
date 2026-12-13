@@ -279,3 +279,18 @@ body.out.alpha,body.out.alpha .stage.alpha{background:transparent}
 #status.flash{animation:flash 2.4s ease-out;color:var(--ink)}
 @keyframes flash{0%{background:rgba(46,230,197,.35)}100%{background:rgba(46,230,197,.08)}}
 #status.flash{background:rgba(46,230,197,.08)}
+/* media list remove buttons, sermon points */
+.list li .mdel{flex:none;width:40px;justify-content:center;padding:0;color:var(--dim)}
+.list li .mdel:hover{color:#fff;background:var(--live);border-color:var(--live)}
+#mclear{min-height:34px;font-size:13px}
+.ptlist{max-height:200px}
+#pttopic{margin-top:6px}
+.slide.point .stitle{font-family:Outfit,sans-serif;font-size:5cqh;letter-spacing:.2em;text-transform:uppercase;color:var(--vacc,#ffd23f)}
+.slide.point .sbody{font-size:8cqh;font-weight:600;max-width:80cqw}
+.slide.point::before{content:attr(data-kicker);position:relative;font-size:3.4cqh;opacity:.8;margin-bottom:2cqh;font-weight:600}
+.slide.points{align-items:flex-start;text-align:left;padding:8cqh 10cqw}
+.slide.points .stitle{font-size:6.5cqh}
+.slide.points .stitle::after{content:"";display:block;width:9cqh;height:.7cqh;border-radius:1cqh;background:var(--vacc,#ffd23f);margin-top:2cqh}
+.slide.points .sbody{font-size:5.4cqh;line-height:1.55}
+.slide.lower.point .sbody{font-size:4.4cqh}.slide.lower.point::before{display:none}
+.slide.lower.points .sbody{font-size:3.4cqh;line-height:1.35}.slide.lower.points .stitle::after{display:none}

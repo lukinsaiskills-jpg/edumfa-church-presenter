@@ -103,7 +103,7 @@
       </form>
       <p class="hint" id="aistatus"></p>
       <ul class="list" id="annlist"></ul></div>
-      <div class="pane" data-pane="media" hidden><h2>Movies and videos</h2><div class="row">
+      <div class="pane" data-pane="media" hidden><h2>Videos and audio</h2><div class="row">
           <label class="file">Add video or audio files<input type="file" id="mfile" accept="video/*,audio/*" multiple></label>
           <button id="mplay">Play</button>
           <button id="mstop">Stop and return to backdrop</button>
@@ -116,7 +116,8 @@
           <label class="switch"><input type="checkbox" id="mverse"> Verses can cover the video</label>
         </div>
         <video id="master" class="mastervid" playsinline controls></video>
-        <ul class="list" id="playlist"></ul>
+        <div class="row" style="justify-content:space-between"><span class="hint" style="margin:0" id="mcount">No videos or audio yet.</span><button id="mclear" title="Remove every video and song from the list">Remove all</button></div>
+        <ul class="list mlist" id="playlist"></ul>
         <p class="hint">Sound comes from this control window, so connect this computer's audio to the church sound system and to OBS.</p></div>
       <div class="pane" data-pane="bg" hidden><h2>Backdrops</h2><div class="thumbs" id="bgs"></div>
         <div class="row" style="margin-top:10px"><label class="file">Add your own pictures or looping videos<input type="file" id="bgfile" accept="image/*,video/*" multiple></label></div>
@@ -188,6 +189,13 @@
           <select id="hideafter"><option value="45">45 seconds</option><option value="90">90 seconds</option><option value="180">3 minutes</option><option value="0">Never</option></select>
         </label>
       </div>
+      <h2 style="margin-top:14px">Sermon points</h2>
+      <label class="switch"><input type="checkbox" id="ptauto" checked> Pick up the topic and points as they are preached</label>
+      <input type="text" id="pttopic" placeholder="Sermon topic (heard or typed)" aria-label="Sermon topic">
+      <ol class="list ptlist" id="ptlist"></ol>
+      <form class="row" id="ptform" style="flex-wrap:nowrap;margin-top:6px"><input type="text" id="ptnew" placeholder="Add a point by hand" aria-label="New point"><button type="submit">Add</button></form>
+      <div class="row" style="margin-top:6px"><button id="ptall" class="go">Show all points</button><button id="pthide">Hide</button><button id="ptclear">Clear</button></div>
+      <p class="hint" style="margin-top:4px">Say “my topic today is…”, then “my first point is…”, “secondly…”, “point number three…”. Each point goes on screen as it is said. “In summary” or “let me recap” shows them all.</p>
       <h2 style="margin-top:12px">Verses this service</h2>
       <ul class="list" id="history"></ul>
     </div>
