@@ -13,7 +13,8 @@ const HASH = (location.hash.match(/^#(out-\w+|twin|left|main|right|presentation|
 const ROLE = !HASH ? null : HASH.startsWith('out-') ? HASH.slice(4) : OLD_HASH[HASH] || HASH;
 const FIXED = ['presentation', 'stream', 'center'];
 const SHOWS = {presentation:'Presentation (backdrop + verses)', stream:'Livestream (camera + verses)', overlay:'Lower thirds only, see-through (OBS browser source)', center:'Backdrop + verse strip on top', stage:'Stage view (clock, timer, now & next)', off:'Black (off)'};
-const status = s => { const el = $('status'); if (el) el.textContent = s; };
+// status line: flashes so a message after a button press is easy to notice
+const status = s => { const el = $('status'); if (!el) return; el.textContent = s; el.classList.remove('flash'); void el.offsetWidth; if (s) el.classList.add('flash'); };
 
 const BGS = [
   {n:'Sunrise glory',c:'linear-gradient(125deg,#ff3d6e,#ff8a3d,#ffd23f,#ff5d8f)',a:'#fff3a6'},
@@ -825,7 +826,7 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   // quick controls
   const tog = (id, on) => $(id).classList.toggle('live', !!on);
   $('tb-black').onclick = () => { S.black = !S.black; tog('tb-black', S.black); changed(); };
-  $('tb-logo').onclick = () => { if (!S.logo) { status('Choose the church logo under “AI and settings” first.'); return; } S.logoShow = !S.logoShow; tog('tb-logo', S.logoShow); changed(); };
+  $('tb-logo').onclick = () => { if (!S.logo) { status('Choose your church logo first (Settings, “Choose logo picture”), then press Logo again.'); const t = document.querySelector('[data-tab="settings"]'); if (t) t.click(); const f = $('logofile'); if (f) f.closest('label').scrollIntoView({block:'center'}); return; } S.logoShow = !S.logoShow; tog('tb-logo', S.logoShow); changed(); };
   $('tb-freeze').onclick = () => { frozen = !frozen; tog('tb-freeze', frozen); status(frozen ? 'Frozen: the screens hold what they show while you prepare. Press Freeze again to send your changes.' : 'Unfrozen.'); if (!frozen) send(true); };
   $('tb-ticktext').value = store.get('ticker', '');
   $('tb-ticker').onclick = () => { S.ticker = $('tb-ticktext').value.trim(); store.set('ticker', S.ticker); S.tickerOn = !S.tickerOn && !!S.ticker; tog('tb-ticker', S.tickerOn); changed(); };

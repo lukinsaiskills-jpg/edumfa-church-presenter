@@ -274,3 +274,8 @@ body.out.alpha,body.out.alpha .stage.alpha{background:transparent}
 @media (max-width:1400px){.orow{grid-template-columns:28px minmax(0,1fr) minmax(0,1fr) auto 40px 40px;}.orow [data-disp]{grid-column:2/4}.orow .ost{grid-column:4/-1}}
 .screens figure.big{grid-row:1/span var(--n,2)}
 .ost .dot{color:var(--acc)}
+#status{padding:6px 10px;border-radius:10px;min-height:0}
+#status:empty{padding:0}
+#status.flash{animation:flash 2.4s ease-out;color:var(--ink)}
+@keyframes flash{0%{background:rgba(46,230,197,.35)}100%{background:rgba(46,230,197,.08)}}
+#status.flash{background:rgba(46,230,197,.08)}
