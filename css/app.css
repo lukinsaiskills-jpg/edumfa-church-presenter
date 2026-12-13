@@ -252,3 +252,4 @@ button.primary,#toggle{background:linear-gradient(135deg,var(--acc2),#5a8cff);bo
 .screens figure:not(.big) figcaption{font-size:12px}
 .right .grid2{grid-template-columns:1fr}
 @media (max-width:820px){.screens{grid-template-columns:1fr 1fr}.screens figure.big{grid-column:1/-1;grid-row:auto}.screens figure:not(.big){grid-column:auto}}
+.screens figcaption .sub{color:var(--dim);font-weight:400;font-size:12px}

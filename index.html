@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Church presenter</title>
-<meta name="claude:search" content="A church presentation console that listens to the preacher and puts any Bible verse they mention on the left and right screens over a colorful moving backdrop, with the verse also across the top of the main screen. Each screen can be switched between presentation, livestream, backdrop or black. It also makes announcement slides and plays videos, like worship presentation software.">
+<meta name="claude:search" content="A church presentation console that listens to the preacher and puts any Bible verse they mention on the twin side screens over a colorful moving backdrop, with the verse also across the top of the main screen. Each screen can be switched between presentation, livestream, backdrop or black. It also makes announcement slides and plays videos, like worship presentation software.">
 <meta name="description" content="Church presentation app: hears Bible references and shows the verse, makes announcement slides from live speech, plays videos, and drives presentation, livestream and backdrop screens.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&family=Lora:wght@500;600&display=swap" rel="stylesheet">
@@ -150,17 +150,15 @@
   <section class="center">
     <div class="canvasbar">
       <div class="seg" role="tablist" aria-label="Screen to look at">
-        <button data-big="left" class="on">Left</button><button data-big="main">Main</button><button data-big="right">Right</button>
+        <button data-big="left" class="on">Twin</button><button data-big="main">Main</button>
       </div>
       <span class="hint" id="canvas-note">Click a screen below to make it big</span>
     </div>
     <div class="screens" id="screens">
-      <figure data-fig="left" class="big"><div class="stage" id="pv-left"></div><figcaption><span>Left screen</span><span id="st-left"></span></figcaption>
-        <div class="row figctl"><select data-lay="left" aria-label="Left screen shows"></select><button data-full="left" title="Show this screen full screen">⛶</button><button data-open="left" title="Open the left screen window">Open</button></div></figure>
+      <figure data-fig="left" class="big"><div class="stage" id="pv-left"></div><figcaption><span>Twin screen <small class="sub">(both side screens)</small></span><span id="st-left"></span></figcaption>
+        <div class="row figctl"><select data-lay="left" aria-label="Twin screen shows"></select><button data-full="left" title="Show this screen full screen">⛶</button><button data-open="twin" data-n="1" title="Open the twin screen for the first side display">Open side 1</button><button data-open="twin" data-n="2" title="Open the twin screen again for the second side display">Open side 2</button></div></figure>
       <figure data-fig="main"><div class="stage" id="pv-main"></div><figcaption><span>Main screen</span><span id="st-main"></span></figcaption>
         <div class="row figctl"><select data-lay="main" aria-label="Main screen shows"></select><button data-full="main" title="Show this screen full screen">⛶</button><button data-open="main" title="Open the main screen window">Open</button></div></figure>
-      <figure data-fig="right"><div class="stage" id="pv-right"></div><figcaption><span>Right screen</span><span id="st-right"></span></figcaption>
-        <div class="row figctl"><select data-lay="right" aria-label="Right screen shows"></select><button data-full="right" title="Show this screen full screen">⛶</button><button data-open="right" title="Open the right screen window">Open</button></div></figure>
     </div>
     <div class="ctlbar">
       <button id="prev" title="Previous verse (left arrow)">◀</button>
@@ -179,7 +177,7 @@
       <button id="finddisp" title="Find the projector or TV plugged into this computer">Find projector</button>
       <select id="disp" aria-label="Open screens on"><option value="">Open on this display</option></select>
       <button data-open="stream">Livestream for OBS</button>
-      <button id="swap" title="Swap what the left and right screens show">⇄ Swap left and right</button>
+      <button id="swap" title="Swap what the twin and main screens show">⇄ Swap twin and main</button>
       <span class="hint" id="st-stream"></span>
     </div>
   </section>

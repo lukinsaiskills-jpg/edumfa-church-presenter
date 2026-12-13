@@ -5,7 +5,9 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('cp.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('cp.' + k, JSON.stringify(v)); } catch (e) {} }
 };
-const ROLE = (location.hash.match(/^#(left|main|right|presentation|stream|center)$/) || [])[1] || null;
+// #twin is the twin screen: open it once for each side display, both show the same thing
+const HASH = (location.hash.match(/^#(twin|left|main|right|presentation|stream|center)(?:-\d)?$/) || [])[1] || null;
+const ROLE = HASH === 'twin' ? 'left' : HASH;
 const POSITIONS = ['left', 'main', 'right'];
 const SHOWS = {presentation:'Presentation (backdrop + verses)', stream:'Livestream (camera + verses)', center:'Backdrop only', stage:'Stage view (clock, timer, now & next)', off:'Black (off)'};
 const status = s => { const el = $('status'); if (el) el.textContent = s; };
@@ -229,7 +231,7 @@ if (ROLE) {
   const root = document.createElement('div'); root.className = 'stage full'; document.body.prepend(root);
   const isPos = POSITIONS.includes(ROLE);
   const stage = new Stage(root, isPos ? null : ROLE, {pos:isPos ? ROLE : null});
-  document.title = {left:'Left screen', main:'Main screen', right:'Right screen', presentation:'Presentation screen', stream:'Livestream for OBS', center:'Backdrop screen'}[ROLE] + ' · Church presenter';
+  document.title = {left:HASH === 'twin' ? 'Twin screen' : 'Left screen', main:'Main screen', right:'Right screen', presentation:'Presentation screen', stream:'Livestream for OBS', center:'Backdrop screen'}[ROLE] + ' · Church presenter';
   const id = Math.random().toString(36).slice(2);
   chan && chan.addEventListener('message', e => { if (e.data.type === 'state') { Object.assign(S, e.data.S); stage.render(); } });
   const hello = () => chan && chan.postMessage({type:'hello', role:ROLE, id});
@@ -249,8 +251,7 @@ if (ROLE) {
 async function initConsole() {
   const stages = {
     left: new Stage($('pv-left'), null, {preview:true, pos:'left'}),
-    main: new Stage($('pv-main'), null, {preview:true, pos:'main'}),
-    right: new Stage($('pv-right'), null, {preview:true, pos:'right'})
+    main: new Stage($('pv-main'), null, {preview:true, pos:'main'})
   };
   // which screen shows what
   document.querySelectorAll('[data-lay]').forEach(sel => {
@@ -259,7 +260,7 @@ async function initConsole() {
   });
   document.addEventListener('fullscreenchange', () => { for (const st of Object.values(stages)) { const full = document.fullscreenElement === st.root; if (st.preview === full) { st.preview = !full; st.bgKey = st.mediaKey = ''; st.render(); } } });
   document.querySelectorAll('[data-full]').forEach(b => b.onclick = () => { $('pv-' + b.dataset.full).requestFullscreen().catch(() => status('Full screen is blocked here.')); });
-  $('swap').onclick = () => { S.layout = {...S.layout, left:S.layout.right, right:S.layout.left}; store.set('layout2', S.layout); changed(); };
+  $('swap').onclick = () => { S.layout = {...S.layout, left:S.layout.main, main:S.layout.left}; store.set('layout2', S.layout); changed(); };
   $('topstrip').checked = S.topStrip;
   $('topstrip').onchange = e => { S.topStrip = e.target.checked; store.set('topStrip', S.topStrip); changed(); };
   const hist = [], playlist = [], userBgs = [];
@@ -278,7 +279,7 @@ async function initConsole() {
   });
   function drawLinks() {
     const now = Date.now();
-    for (const r of ['left', 'main', 'right', 'stream']) {
+    for (const r of ['left', 'main', 'stream']) {
       const on = Object.values(seen).some(x => x.role === r && now - x.at < 8000);
       $('st-' + r).innerHTML = on ? '<span class="dot">● open</span>' : (r === 'stream' ? '' : 'not open');
       if (r === 'stream' && on) $('st-stream').innerHTML = '<span class="dot">● OBS window open</span>';
@@ -301,7 +302,7 @@ async function initConsole() {
   }
   $('finddisp').onclick = findDisplays;
   document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => {
-    const r = b.dataset.open;
+    const r = b.dataset.open + (b.dataset.n ? '-' + b.dataset.n : '');
     const sc = screenInfo && $('disp').value !== '' ? screenInfo.screens[+$('disp').value] : null;
     const feat = sc ? `popup,left=${sc.availLeft},top=${sc.availTop},width=${sc.availWidth},height=${sc.availHeight}` : 'popup,width=1280,height=720';
     const w = window.open(location.href.split('#')[0] + '#' + r, 'cp-' + r, feat);
