@@ -22,6 +22,19 @@
   </select>
   <button id="listen" class="mic">Start listening</button>
 </header>
+<div class="toolbar" aria-label="Quick controls">
+  <button id="tb-black" title="Make every screen black">Black</button>
+  <button id="tb-logo" title="Show the church logo on every screen">Logo</button>
+  <button id="tb-freeze" title="Hold the screens as they are while you prepare the next thing">Freeze</button>
+  <button id="tb-follow" title="Songs and sermon notes move on by themselves as they are sung or preached">Following</button>
+  <input type="text" id="tb-ticktext" placeholder="Ticker text, e.g. Welcome! Offering by MoMo 024 000 0000" aria-label="Ticker text">
+  <button id="tb-ticker">Ticker</button>
+  <input type="text" id="tb-alerttext" placeholder="Urgent alert, e.g. Parent of child 12 to the nursery" aria-label="Alert text">
+  <button id="tb-alert">Alert</button>
+  <input type="text" id="tb-min" value="30" inputmode="numeric" aria-label="Timer minutes" style="flex:0 0 64px;text-align:center">
+  <button id="tb-timer" title="Start or stop the sermon countdown">Start timer</button>
+  <span id="tmrshow">30:00</span>
+</div>
 <main>
   <div class="col">
     <div class="screens">
@@ -37,6 +50,8 @@
       <button data-open="main">Open main screen</button>
       <button data-open="right">Open right screen</button>
       <button data-open="stream">Open livestream for OBS</button>
+      <button id="finddisp" title="Find the projector or TV plugged into this computer">Find projector</button>
+      <select id="disp" aria-label="Open screens on" style="width:auto"><option value="">Open on this display</option></select>
       <button id="swap" title="Swap what the left and right screens show">⇄ Swap left and right</button>
       <span class="hint" id="st-stream" style="margin:0"></span>
     </div>
@@ -94,7 +109,11 @@
         <label class="switch"><input type="checkbox" id="offline"> Listen offline (speech recognition runs on this computer, needs the newest Chrome)</label>
         <p class="hint" style="margin-top:0">Once the app has opened with internet, verses, backdrops, videos and screens all keep working offline. AI announcement slides need internet.</p>
         <label class="switch"><input type="checkbox" id="annauto" checked> Put AI announcement slides on screen automatically</label>
+        <label class="f">Church logo (for the Logo button)
+          <label class="file">Choose logo picture<input type="file" id="logofile" accept="image/*"></label></label>
         <label class="switch"><input type="checkbox" id="caps"> Show live captions of what is being said</label>
+        <label class="f">Translate captions into (AI, needs internet and the API key)
+          <select id="caplang"><option value="">No translation</option><option>Twi</option><option>Ga</option><option>Ewe</option><option>Fante</option><option>French</option><option>Spanish</option><option>Portuguese</option><option>Yoruba</option><option>Hausa</option><option>Swahili</option><option>Chinese</option><option>Arabic</option></select></label>
         <div class="row"><span class="hint" style="margin:0">Captions on:</span>
           <label class="switch"><input type="checkbox" data-ct="presentation"> Presentation</label>
           <label class="switch"><input type="checkbox" data-ct="stream" checked> Livestream</label>
@@ -103,6 +122,23 @@
     </div>
   </div>
   <div class="col">
+    <div class="card plan">
+      <div class="row" style="justify-content:space-between"><h2 style="margin:0">Service plan</h2>
+        <div class="row"><button id="pl-prev" title="Previous slide (Page Up)">◀ Prev</button><button id="pl-next" title="Next slide (Page Down or Space)">Next ▶</button><button id="pl-add">+ Add</button></div></div>
+      <div id="plan"></div>
+      <form id="editor" hidden>
+        <div class="grid2">
+          <select id="ed-type" aria-label="Type">
+            <option value="text">Text slide</option><option value="song">Song lyrics</option><option value="notes">Sermon notes</option><option value="image">Picture slide</option><option value="verse">Bible verse</option><option value="ann">Announcement</option>
+          </select>
+          <select id="ed-sec" aria-label="Section"></select>
+        </div>
+        <input type="text" id="ed-title" placeholder="Title" aria-label="Title">
+        <textarea id="ed-text" rows="6" placeholder="Text. For songs, leave a blank line between verses. For sermon notes, one point per line." aria-label="Text"></textarea>
+        <label class="file" id="ed-imgwrap" hidden>Choose a picture<input type="file" id="ed-img" accept="image/*"></label>
+        <div class="row"><button type="submit" class="on">Save</button><button type="button" id="ed-cancel">Cancel</button><button type="button" id="ed-del">Delete</button></div>
+      </form>
+    </div>
     <div class="card">
       <h2>What is being said</h2>
       <div id="transcript"><i>Press “Start listening” and allow the microphone. In sermon mode, references like “Psalm 1 verse 6” go straight to the screen. In announcement mode, AI turns what is said into a slide.</i></div>

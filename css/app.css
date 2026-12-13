@@ -109,3 +109,48 @@ kbd{background:#262833;border:1px solid var(--line);border-radius:5px;padding:0 
 .stage.off{background:#000}.stage.off>*{display:none!important}
 .verse.top{left:4cqw;right:4cqw;width:auto;top:3cqh;bottom:auto;max-height:30cqh;padding:2.4cqh 3cqw;transform:translateY(-130%)}.verse.top.show{transform:none}
 .verse.top .vref{font-size:4cqh;margin-bottom:1cqh}.verse.top .vref::after{display:none}.verse.top .vver{display:none}
+/* ---------- slides, logo, ticker, alert, blackout, stage view ---------- */
+.slide{position:absolute;z-index:3;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:8cqh 8cqw;color:#fff;opacity:0;transition:opacity .45s;pointer-events:none}
+.slide.show{opacity:1}
+.slide .simg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+.slide .stitle{position:relative;font-weight:800;font-size:8cqh;line-height:1.05;margin-bottom:3cqh;text-shadow:0 .4cqh 1.6cqh rgba(0,0,0,.55)}
+.slide .sbody{position:relative;font-family:Lora,Georgia,serif;font-size:6.2cqh;line-height:1.35;text-shadow:0 .3cqh 1.2cqh rgba(0,0,0,.6);white-space:pre-line}
+.slide.lower{inset:auto 4cqw 4cqh 4cqw;max-height:30cqh;padding:2.4cqh 3cqw;border-radius:2cqh;background:rgba(10,10,20,.7)}
+.slide.lower .stitle{font-size:4cqh;margin-bottom:1cqh}.slide.lower .sbody{font-size:4.2cqh}
+.slide.lower .simg{display:none}
+.logo{position:absolute;z-index:6;inset:0;display:none;place-items:center;background:#000}
+.logo.show{display:grid}.logo img{max-width:60%;max-height:60%;object-fit:contain}
+.ticker{position:absolute;z-index:6;left:0;right:0;bottom:0;height:7cqh;background:rgba(0,0,0,.82);color:#fff;overflow:hidden;display:none;align-items:center;font-weight:600;font-size:3.6cqh;border-top:.4cqh solid var(--vacc,#ffd23f)}
+.ticker.show{display:flex}
+.ticker span{white-space:nowrap;padding-left:100%;animation:tick var(--tdur,25s) linear infinite}
+@keyframes tick{to{transform:translateX(-100%)}}
+.alertbar{position:absolute;z-index:8;left:0;right:0;top:0;background:#d6182b;color:#fff;font-weight:800;font-size:4.6cqh;text-align:center;padding:1.6cqh 3cqw;display:none;animation:pulse 1.4s infinite}
+.alertbar.show{display:block}
+.blackout{position:absolute;z-index:7;inset:0;background:#000;display:none}
+.blackout.show{display:block}
+.stageview{position:absolute;z-index:6;inset:0;background:#0b0b0f;color:#fff;display:none;grid-template-rows:auto 1fr auto;padding:4cqh 4cqw;gap:2cqh}
+.stage.stagerole>.stageview{display:grid}
+.stage.stagerole>:not(.stageview):not(.alertbar){visibility:hidden}
+.stageview .clock{display:flex;justify-content:space-between;align-items:baseline;font-weight:800}
+.stageview .now{font-size:9cqh}.stageview .tmr{font-size:12cqh;color:#2ee6c5}.stageview .tmr.over{color:#ff4d5e}
+.stageview .cur{font-family:Lora,Georgia,serif;font-size:5.4cqh;line-height:1.3;overflow:hidden}
+.stageview .cur b{display:block;font-family:Outfit,sans-serif;color:#ffd23f;font-size:4cqh;margin-bottom:1cqh}
+.stageview .nxt{font-size:3.6cqh;color:#9a9caa;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cap small{display:block;font-size:.62em;font-weight:500;opacity:.85;margin-bottom:.4cqh}
+/* console additions */
+.toolbar{display:flex;flex-wrap:wrap;gap:6px;padding:8px 18px;border-bottom:1px solid var(--line);align-items:center}
+.toolbar button{min-height:38px}
+.toolbar input{width:auto;min-height:38px;flex:1 1 160px}
+#tmrshow{font-variant-numeric:tabular-nums;font-weight:700;min-width:70px;text-align:center}
+.plan .sec{margin-top:10px}
+.plan .sec>div:first-child{display:flex;justify-content:space-between;align-items:center;color:var(--dim);font-size:14px;font-weight:600}
+.plan .item{display:flex;gap:4px;margin-top:4px}
+.plan .item>button:first-child{flex:1;text-align:left;min-height:40px;display:flex;justify-content:space-between;gap:8px}
+.plan .item.cur>button:first-child{border-color:var(--acc);background:#1f3a36}
+.plan .item small{color:var(--dim)}
+.plan .item .mini{width:38px;min-height:40px;padding:0}
+.plan .subs{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 0 12px}
+.plan .subs button{min-height:32px;font-size:13px;padding:0 8px;max-width:180px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.plan .subs button.cur{border-color:var(--acc);color:var(--acc)}
+#editor{margin-top:10px;display:grid;gap:8px;border-top:1px solid var(--line);padding-top:10px}
+#editor[hidden]{display:none}

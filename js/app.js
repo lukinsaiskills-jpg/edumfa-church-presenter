@@ -7,7 +7,7 @@ const store = {
 };
 const ROLE = (location.hash.match(/^#(left|main|right|presentation|stream|center)$/) || [])[1] || null;
 const POSITIONS = ['left', 'main', 'right'];
-const SHOWS = {presentation:'Presentation (backdrop + verses)', stream:'Livestream (camera + verses)', center:'Backdrop only', off:'Black (off)'};
+const SHOWS = {presentation:'Presentation (backdrop + verses)', stream:'Livestream (camera + verses)', center:'Backdrop only', stage:'Stage view (clock, timer, now & next)', off:'Black (off)'};
 const status = s => { const el = $('status'); if (el) el.textContent = s; };
 
 const BGS = [
@@ -31,11 +31,13 @@ const S = {
   bg:{kind:'preset',i:store.get('bg',0)}, streamBg:store.get('streamBg','camera'),
   media:{file:null,playing:false,t:0}, mediaOn:store.get('mediaOn',{presentation:true,center:true,stream:true}), mverse:false,
   caps:store.get('caps',false), capsOn:store.get('capsOn',{presentation:false,stream:true}), caption:'',
-  layout:store.get('layout2',{left:'presentation',main:'center',right:'presentation'}), topStrip:store.get('topStrip',true)
+  layout:store.get('layout2',{left:'presentation',main:'center',right:'presentation'}), topStrip:store.get('topStrip',true),
+  slide:null, slideShow:false, black:false, logoShow:false, logo:null, ticker:'', tickerOn:false, alert:'', timer:{end:0, left:30 * 60, running:false}, next:'', captionTr:''
 };
 const chan = 'BroadcastChannel' in window ? new BroadcastChannel('church-presenter') : null;
-const shared = () => ({verse:S.verse,show:S.show,pos:S.pos,ann:S.ann,annShow:S.annShow,bg:S.bg,streamBg:S.streamBg,media:S.media,mediaOn:S.mediaOn,mverse:S.mverse,caps:S.caps,capsOn:S.capsOn,caption:S.caption,layout:S.layout,topStrip:S.topStrip});
-function send() { if (chan && !ROLE) try { chan.postMessage({type:'state', S:shared()}); } catch (e) {} }
+const shared = () => ({verse:S.verse,show:S.show,pos:S.pos,ann:S.ann,annShow:S.annShow,bg:S.bg,streamBg:S.streamBg,media:S.media,mediaOn:S.mediaOn,mverse:S.mverse,caps:S.caps,capsOn:S.capsOn,caption:S.caption,layout:S.layout,topStrip:S.topStrip,slide:S.slide,slideShow:S.slideShow,black:S.black,logoShow:S.logoShow,logo:S.logo,ticker:S.ticker,tickerOn:S.tickerOn,alert:S.alert,timer:S.timer,next:S.next,captionTr:S.captionTr});
+let frozen = false;
+function send(force) { if (frozen && !force) return; if (chan && !ROLE) try { chan.postMessage({type:'state', S:shared()}); } catch (e) {} }
 
 // ---------- a screen ----------
 const fileKey = f => f ? f.name + '|' + f.size + '|' + f.lastModified : '';
@@ -50,10 +52,14 @@ class Stage {
       <video class="media" playsinline></video><div class="mlabel"></div>
       <div class="verse"><div class="vref"></div><div class="vtxt"></div><div class="vver">KJV</div></div>
       <div class="ann"><div class="akick">Announcement</div><div class="atitle"></div><div class="ameta"></div><ul class="adet"></ul></div>
-      <div class="cap"><span></span></div>`;
+      <div class="cap"><span></span></div>
+      <div class="slide"><img class="simg" alt="" hidden><div class="stitle"></div><div class="sbody"></div></div>
+      <div class="logo"><img alt=""></div><div class="ticker"><span></span></div><div class="blackout"></div><div class="alertbar"></div>
+      <div class="stageview"><div class="clock"><span class="now"></span><span class="tmr"></span></div><div class="cur"></div><div class="nxt"></div></div>`;
     const q = s => root.querySelector(s);
     Object.assign(this, {bgEl:q('.bg'), img:q('.bgimg'), vid:q('.bgvid'), cam:q('.cam'), camlabel:q('.camlabel'), media:q('.media'), mlabel:q('.mlabel'), V:q('.verse'), vref:q('.vref'), vtxt:q('.vtxt'), A:q('.ann'), atitle:q('.atitle'), ameta:q('.ameta'), adet:q('.adet'), cap:q('.cap'), capText:q('.cap span')});
-    this.bgKey = ''; this.mediaKey = ''; this.verseKey = ''; this.annKey = '';
+    this.bgKey = ''; this.mediaKey = ''; this.verseKey = ''; this.annKey = ''; this.slideKey = ''; this.logoKey = '';
+    Object.assign(this, {SL:q('.slide'), simg:q('.simg'), stitle:q('.stitle'), sbody:q('.sbody'), LG:q('.logo'), lgimg:q('.logo img'), TK:q('.ticker'), tktext:q('.ticker span'), BO:q('.blackout'), AL:q('.alertbar'), SV:q('.stageview')});
     this.media.muted = true;
     new ResizeObserver(() => this.fit()).observe(root);
   }
@@ -61,6 +67,7 @@ class Stage {
     const role = this.pos ? (S.layout[this.pos] || 'presentation') : this.fixedRole;
     if (role !== this.role) { this.role = role; this.bgKey = this.mediaKey = this.verseKey = this.annKey = ''; if (role !== 'stream' && camStream && !this.preview) { camStream.getTracks().forEach(t => t.stop()); camStream = null; this.cam.srcObject = null; } }
     this.root.classList.toggle('off', role === 'off');
+    this.root.classList.toggle('stagerole', role === 'stage');
     if (role === 'off') { this.media.pause(); return; }
     // background
     let bg = S.bg;
@@ -116,7 +123,36 @@ class Stage {
     this.cap.classList.toggle('show', !!capOn);
     this.capText.textContent = S.caption || '';
     this.cap.style.bottom = role === 'stream' && this.V.classList.contains('show') ? '38cqh' : '';
+    this.extras(role, hideForMedia);
     this.fit();
+  }
+  extras(role, hideForMedia) {
+    // slides (text, song, notes, pictures)
+    const sl = S.slide, sk = sl ? JSON.stringify([sl.title, sl.lines, fileKey(sl.img)]) : '';
+    if (sk !== this.slideKey) {
+      this.slideKey = sk;
+      this.stitle.textContent = sl ? sl.title || '' : '';
+      this.sbody.textContent = sl ? (sl.lines || []).join('\n') : '';
+      if (sl && sl.img) { this.simg.src = urlFor(sl.img); this.simg.hidden = false; } else { this.simg.hidden = true; this.simg.removeAttribute('src'); }
+    }
+    this.SL.className = 'slide' + (role === 'stream' ? ' lower' : '');
+    this.SL.classList.toggle('show', role !== 'center' && role !== 'stage' && !!(S.slideShow && sl && !hideForMedia));
+    // captions with an optional translation underneath
+    this.cap.innerHTML = S.captionTr ? `<span><small>${escH(S.caption)}</small>${escH(S.captionTr)}</span>` : `<span>${escH(S.caption)}</span>`;
+    // logo, ticker, alert, black
+    if ((S.logo ? fileKey(S.logo) : '') !== this.logoKey) { this.logoKey = S.logo ? fileKey(S.logo) : ''; if (S.logo) this.lgimg.src = urlFor(S.logo); }
+    this.LG.classList.toggle('show', !!(S.logoShow && role !== 'stage'));
+    if (this.tktext.textContent !== S.ticker) { this.tktext.textContent = S.ticker; this.TK.style.setProperty('--tdur', Math.max(12, S.ticker.length / 6) + 's'); }
+    this.TK.classList.toggle('show', !!(S.tickerOn && S.ticker && role !== 'stage'));
+    this.AL.textContent = S.alert || ''; this.AL.classList.toggle('show', !!S.alert);
+    this.BO.classList.toggle('show', !!S.black && role !== 'stage');
+    // stage view for the preacher and singers
+    if (role === 'stage') {
+      const cur = S.slideShow && sl ? `<b>${escH(sl.title || 'Slide')}</b>${escH((sl.lines || []).join(' / '))}` : S.annShow && S.ann ? `<b>Announcement</b>${escH(S.ann.title)}` : S.show && S.verse ? `<b>${escH(S.verse.ref)}</b>${escH(S.verse.parts.map(p => p[1]).join(' '))}` : '<b>On screen</b>Backdrop';
+      this.SV.querySelector('.cur').innerHTML = cur;
+      this.SV.querySelector('.nxt').textContent = S.next ? 'Next: ' + S.next : '';
+      tickStage(this);
+    }
   }
   fit() {
     const H = this.root.clientHeight; if (!H) return;
@@ -135,6 +171,17 @@ class Stage {
     }
   }
 }
+// the stage view's clock and countdown keep running between updates
+const stageViews = new Set();
+function tickStage(st) { stageViews.add(st); drawClock(st); }
+function timerLeft() { const t = S.timer; return t.running ? Math.round((t.end - Date.now()) / 1000) : t.left; }
+const fmt = s => (s < 0 ? '+' : '') + Math.floor(Math.abs(s) / 60) + ':' + String(Math.abs(s) % 60).padStart(2, '0');
+function drawClock(st) {
+  const now = st.SV.querySelector('.now'), tm = st.SV.querySelector('.tmr'), left = timerLeft();
+  now.textContent = new Date().toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+  tm.textContent = fmt(left); tm.classList.toggle('over', left < 0);
+}
+setInterval(() => { for (const st of stageViews) if (st.role === 'stage') drawClock(st); }, 1000);
 let camStream = null;
 async function startCamera(video) {
   try {
@@ -229,9 +276,26 @@ async function initConsole() {
     }
   }
   setInterval(drawLinks, 4000); drawLinks();
+  let screenInfo = null;
+  async function findDisplays() {
+    if (!('getScreenDetails' in window)) { status('This browser cannot list displays. Use Google Chrome, or press Windows key + P and choose “Extend”, then drag each screen window onto the projector.'); return; }
+    try {
+      screenInfo = await window.getScreenDetails();
+      const fill = () => {
+        $('disp').innerHTML = '<option value="">Open on this display</option>' + screenInfo.screens.map((s, i) => `<option value="${i}">Open on ${escH(s.label || 'Display ' + (i + 1))}${s.isPrimary ? ' (main)' : ''} ${s.width}×${s.height}</option>`).join('');
+        const other = screenInfo.screens.findIndex(s => s !== screenInfo.currentScreen);
+        if (other >= 0) $('disp').value = String(other);
+        status(screenInfo.screens.length > 1 ? 'Found ' + screenInfo.screens.length + ' displays. Pick one, then open a screen on it and click it once for full screen.' : 'Only one display found. Plug in the projector, press Windows key + P, choose “Extend”, then try again.');
+      };
+      fill(); screenInfo.onscreenschange = fill;
+    } catch (e) { status('Display access was not allowed (' + (e.name || e) + '). Allow “Window management” for this site, or drag the windows onto the projector by hand.'); }
+  }
+  $('finddisp').onclick = findDisplays;
   document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => {
     const r = b.dataset.open;
-    const w = window.open(location.href.split('#')[0] + '#' + r, 'cp-' + r, 'popup,width=1280,height=720');
+    const sc = screenInfo && $('disp').value !== '' ? screenInfo.screens[+$('disp').value] : null;
+    const feat = sc ? `popup,left=${sc.availLeft},top=${sc.availTop},width=${sc.availWidth},height=${sc.availHeight}` : 'popup,width=1280,height=720';
+    const w = window.open(location.href.split('#')[0] + '#' + r, 'cp-' + r, feat);
     if (!w) status('This page cannot open new windows here. Use the “Full screen” button under a screen, or open the website in Chrome to run several screens.');
     else status('Screen opened. Drag it to the right display and click it once for full screen.');
   });
@@ -242,7 +306,7 @@ async function initConsole() {
     for (let v = r.v1; v <= last; v++) parts.push([v, vs[v - 1]]);
     return {b:r.b, ch:r.ch, v1:r.v1, v2:r.v2, ref:P.label(r), parts, key:r.key};
   }
-  function showRef(r, src) { S.verse = makeVerse(r); S.show = true; S.annShow = false; addHistory(S.verse, src); startReading(); changed(); }
+  function showRef(r, src) { S.verse = makeVerse(r); S.show = true; S.annShow = false; S.slideShow = false; addHistory(S.verse, src); startReading(); changed(); }
 
   // ---------- go back to the backdrop once the verse has been read aloud ----------
   let reading = null, readTimer = null;
@@ -303,15 +367,15 @@ async function initConsole() {
     drawAnnList();
   }
   $('history').onclick = e => { const b = e.target.closest('button'); if (!b) return; const h = hist[+b.dataset.i]; if (h.src === 'queued') h.src = 'heard'; S.verse = h.v; S.show = true; S.annShow = false; startReading(); changed(); };
-  $('toggle').onclick = () => { if (!S.verse) { status('No verse yet. Find one, or start listening.'); return; } if (S.annShow) { S.annShow = false; S.show = true; } else S.show = !S.show; if (S.show) startReading(); changed(); };
+  $('toggle').onclick = () => { if (!S.verse) { status('No verse yet. Find one, or start listening.'); return; } if (S.annShow || S.slideShow) { S.annShow = false; S.slideShow = false; S.show = true; } else S.show = !S.show; if (S.show) startReading(); changed(); };
   $('prev').onclick = () => step(-1); $('next').onclick = () => step(1);
   $('pos').onchange = e => { S.pos = e.target.value; store.set('pos', S.pos); changed(); };
-  $('clear').onclick = () => { S.show = false; S.annShow = false; S.caption = ''; changed(); };
+  $('clear').onclick = () => { S.show = false; S.annShow = false; S.slideShow = false; S.caption = ''; changed(); };
   document.addEventListener('keydown', e => {
     if (e.target.matches('input,select,textarea')) return;
     if (e.key === 'ArrowRight') { step(1); e.preventDefault(); }
     else if (e.key === 'ArrowLeft') { step(-1); e.preventDefault(); }
-    else if (e.key === 'Escape') { S.show = false; S.annShow = false; changed(); }
+    else if (e.key === 'Escape') { S.show = false; S.annShow = false; S.slideShow = false; changed(); }
     else if (e.key === '/') { $('q').focus(); e.preventDefault(); }
   });
   // tabs
@@ -375,13 +439,13 @@ async function initConsole() {
   function drawAnnList() {
     $('annlist').innerHTML = saved.map((a, i) => `<li><button data-i="${i}"><span>${escH(a.title || 'Untitled')}</span><small>${escH(a.when || '')}</small></button><button class="x" data-del="${i}" aria-label="Delete">✕</button></li>`).join('');
   }
-  $('annform').onsubmit = e => { e.preventDefault(); const a = form(); if (!a.title) { status('Give the announcement a title first.'); return; } S.ann = a; S.annShow = true; changed(); };
+  $('annform').onsubmit = e => { e.preventDefault(); const a = form(); if (!a.title) { status('Give the announcement a title first.'); return; } S.ann = a; S.annShow = true; S.slideShow = false; changed(); };
   $('a-hide').onclick = () => { S.annShow = false; changed(); };
   $('a-save').onclick = () => { const a = form(); if (!a.title) return; const i = saved.findIndex(x => x.title === a.title); if (i >= 0) saved[i] = a; else saved.unshift(a); store.set('announcements', saved); drawAnnList(); status('Saved “' + a.title + '”.'); };
   $('a-new').onclick = () => { fill({}); annBuf = ''; aiDraft = null; $('aistatus').textContent = ''; };
   $('annlist').onclick = e => {
     const d = e.target.closest('[data-del]'); if (d) { saved.splice(+d.dataset.del, 1); store.set('announcements', saved); drawAnnList(); return; }
-    const b = e.target.closest('button[data-i]'); if (!b) return; const a = saved[+b.dataset.i]; fill(a); S.ann = a; S.annShow = true; changed();
+    const b = e.target.closest('button[data-i]'); if (!b) return; const a = saved[+b.dataset.i]; fill(a); S.ann = a; S.annShow = true; S.slideShow = false; changed();
   };
   // live typing updates the slide while it is showing
   for (const id of ['a-title', 'a-when', 'a-where', 'a-det']) $(id).addEventListener('input', () => { if (S.annShow) { S.ann = form(); changed(); } });
@@ -434,7 +498,7 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
       aiDraft = {title:out.title, when:out.when, where:out.where, details:(out.details || []).slice(0, 4)};
       fill(aiDraft);
       $('aistatus').textContent = 'AI updated the slide at ' + new Date().toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}) + '.';
-      if ($('annauto').checked) { S.ann = aiDraft; S.annShow = true; changed(); }
+      if ($('annauto').checked) { S.ann = aiDraft; S.annShow = true; S.slideShow = false; changed(); }
     } catch (e) {
       const A = Anthropic;
       if (A && e instanceof A.AuthenticationError) $('aistatus').textContent = 'The API key was not accepted. Check it under “AI and settings”.';
@@ -498,19 +562,23 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   const NEXT = /\b(next verse|next one|next please|the next verse|go to the next|move to the next|go next|continue to verse)\b/;
   const PREV = /\b(previous verse|go back a verse|go back one|the verse before|back one verse|last verse again)\b/;
   function command(t, final) {
-    if (!S.verse || cmdFired || Date.now() - cmdAt < 2500) return false;
+    const onPlan = S.slideShow && typeof cur !== 'undefined' && cur;
+    if ((!S.verse && !onPlan) || cmdFired || Date.now() - cmdAt < 2500) return false;
     const s = ' ' + t.toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ') + ' ';
     const bare = s.trim();
     let d = 0;
     if (NEXT.test(s) || (final && /^(next|next next|and next|okay next|ok next)$/.test(bare))) d = 1;
     else if (PREV.test(s) || (final && /^(previous|go back|back)$/.test(bare))) d = -1;
     if (!d) return false;
-    cmdFired = true; cmdAt = Date.now(); step(d); status(d > 0 ? 'Heard “next”. Moved to ' + S.verse.ref + '.' : 'Heard “go back”. Moved to ' + S.verse.ref + '.');
+    cmdFired = true; cmdAt = Date.now();
+    if (onPlan) { planStep(d); status(d > 0 ? 'Heard “next”. Moved to the next slide.' : 'Heard “go back”. Moved to the previous slide.'); }
+    else { step(d); status(d > 0 ? 'Heard “next”. Moved to ' + S.verse.ref + '.' : 'Heard “go back”. Moved to ' + S.verse.ref + '.'); }
     return true;
   }
-  function onPartial(t) { partial = t; drawTranscript(); setCaption(t); if (mode() === 'sermon') { if (!command(t, false)) consider(lastTail + ' ' + t, false); trackReading(t); } }
+  function onPartial(t) { partial = t; drawTranscript(); setCaption(t); if (mode() === 'sermon') { window.__cpHooks && __cpHooks.follow(t); if (!command(t, false)) consider(lastTail + ' ' + t, false); trackReading(t); } }
   function onFinal(t) {
     partial = ''; clearTimeout(pendTimer); finals += (finals ? ' ' : '') + t.trim(); drawTranscript(); setCaption(t);
+    if (window.__cpHooks) { __cpHooks.translateCaption(t); if (mode() === 'sermon') __cpHooks.follow(t); }
     if (mode() === 'sermon') { const was = cmdFired; if (!command(t, true) && !was) consider(lastTail + ' ' + t, true); trackReading(t); } else annHeard(t);
     cmdFired = false;
     lastTail = t.trim().split(/\s+/).slice(-5).join(' ');
@@ -552,6 +620,161 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   };
   $('lang').value = store.get('lang', 'en-US');
   $('lang').onchange = () => { store.set('lang', $('lang').value); offlineReady = false; if (rec && listening) { rec.lang = $('lang').value; try { rec.stop(); } catch (e) {} } };
+
+  // ================= service plan, songs, notes, quick controls =================
+  const idb = {
+    db: null,
+    open() { return this.db || (this.db = new Promise((ok, no) => { const r = indexedDB.open('church-presenter', 1); r.onupgradeneeded = () => r.result.createObjectStore('files'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); })); },
+    async put(k, v) { try { const d = await this.open(); await new Promise((ok, no) => { const t = d.transaction('files', 'readwrite'); t.objectStore('files').put(v, k); t.oncomplete = ok; t.onerror = () => no(t.error); }); } catch (e) {} },
+    async get(k) { try { const d = await this.open(); return await new Promise(ok => { const r = d.transaction('files').objectStore('files').get(k); r.onsuccess = () => ok(r.result || null); r.onerror = () => ok(null); }); } catch (e) { return null; } }
+  };
+  const asFile = (blob, id) => blob ? (blob instanceof File ? blob : new File([blob], id, {type:blob.type, lastModified:0})) : null;
+  const SECTIONS = ['Opening', 'Worship', 'Announcements', 'Scripture', 'Sermon', 'Closing'];
+  const TYPES = {text:'Text', song:'Song', notes:'Notes', image:'Picture', verse:'Verse', ann:'Announcement'};
+  const sample = {sections:[
+    {name:'Opening', items:[{id:'w1', type:'text', title:'Welcome to our service', text:'We are glad you are here'}]},
+    {name:'Worship', items:[{id:'s1', type:'song', title:'Amazing Grace', text:'Amazing grace! How sweet the sound\nThat saved a wretch like me!\nI once was lost, but now am found;\nWas blind, but now I see.\n\n’Twas grace that taught my heart to fear,\nAnd grace my fears relieved;\nHow precious did that grace appear\nThe hour I first believed.'}]},
+    {name:'Announcements', items:[]},
+    {name:'Scripture', items:[{id:'v1', type:'verse', title:'Psalm 23:1-3', text:'Psalm 23:1-3'}]},
+    {name:'Sermon', items:[{id:'n1', type:'notes', title:'Sermon notes', text:'The Lord is my shepherd\nHe leads me beside still waters\nHe restores my soul'}]},
+    {name:'Closing', items:[]}
+  ]};
+  let plan = store.get('plan', null) || sample, cur = null;
+  const savePlan = () => store.set('plan', plan);
+  const lines = t => String(t || '').split('\n').map(s => s.trim()).filter(Boolean);
+  function slidesOf(it) {
+    if (it.type === 'song') return String(it.text || '').split(/\n\s*\n/).map(lines).filter(l => l.length).map(l => ({title:it.title, lines:l}));
+    if (it.type === 'notes') { const blocks = String(it.text || '').split(/\n\s*\n/); const parts = blocks.length > 1 ? blocks.map(lines) : lines(it.text).map(l => [l]); return parts.filter(p => p.length).map(p => ({title:it.title, lines:p})); }
+    if (it.type === 'text') return [{title:it.title, lines:lines(it.text)}];
+    return [{title:it.title, lines:[]}];
+  }
+  const flat = () => { const out = []; plan.sections.forEach((s, si) => s.items.forEach((it, ii) => slidesOf(it).forEach((sl, k) => out.push({si, ii, k, it, sl})))); return out; };
+  const posOf = c => c ? flat().findIndex(x => x.si === c.si && x.ii === c.ii && x.k === c.k) : -1;
+  async function showPlan(si, ii, k = 0) {
+    const it = plan.sections[si] && plan.sections[si].items[ii]; if (!it) return;
+    cur = {si, ii, k};
+    if (it.type === 'verse') { const r = P.detect(it.text || it.title, 'typed', true).refs; if (r.length) showRef(r[r.length - 1], 'typed'); else status('Could not read the reference “' + (it.text || it.title) + '”.'); }
+    else if (it.type === 'ann') { const l = lines(it.text); S.ann = {title:it.title, when:l[0] || '', where:l[1] || '', details:l.slice(2)}; S.annShow = true; S.slideShow = false; S.show = false; }
+    else if (it.type === 'image') { const f = asFile(await idb.get(it.imgId), it.imgId); S.slide = {title:'', lines:[], img:f}; S.slideShow = true; S.show = false; S.annShow = false; if (!f) status('That picture is not saved on this computer. Edit the slide and choose it again.'); }
+    else { S.slide = slidesOf(it)[k]; S.slideShow = true; S.show = false; S.annShow = false; }
+    const f = flat(), n = f[posOf(cur) + 1];
+    S.next = n ? (n.it.title || TYPES[n.it.type]) + (n.sl.lines[0] ? ' · ' + n.sl.lines[0] : '') : '';
+    followArm(); changed(); drawPlan();
+  }
+  function planStep(d) {
+    const f = flat(); if (!f.length) return;
+    let p = posOf(cur); p = p < 0 ? (d > 0 ? 0 : f.length - 1) : p + d;
+    if (p < 0 || p >= f.length) return;
+    showPlan(f[p].si, f[p].ii, f[p].k);
+  }
+  function drawPlan() {
+    $('plan').innerHTML = plan.sections.map((s, si) => `<div class="sec"><div><span>${escH(s.name)}</span><small>${s.items.length || ''}</small></div>` +
+      s.items.map((it, ii) => {
+        const on = cur && cur.si === si && cur.ii === ii && (S.slideShow || S.show || S.annShow);
+        const subs = on && (it.type === 'song' || it.type === 'notes') ? `<div class="subs">${slidesOf(it).map((sl, k) => `<button data-go="${si},${ii},${k}" class="${cur.k === k ? 'cur' : ''}">${k + 1}. ${escH(sl.lines[0] || '')}</button>`).join('')}</div>` : '';
+        return `<div class="item ${on ? 'cur' : ''}"><button data-go="${si},${ii},0"><span>${escH(it.title || 'Untitled')}</span><small>${TYPES[it.type]}</small></button><button class="mini" data-edit="${si},${ii}" aria-label="Edit">✎</button></div>${subs}`;
+      }).join('') + '</div>').join('');
+  }
+  $('plan').onclick = e => {
+    const g = e.target.closest('[data-go]'); if (g) { const [si, ii, k] = g.dataset.go.split(',').map(Number); showPlan(si, ii, k); return; }
+    const ed = e.target.closest('[data-edit]'); if (ed) { const [si, ii] = ed.dataset.edit.split(',').map(Number); openEditor(si, ii); }
+  };
+  $('pl-next').onclick = () => planStep(1); $('pl-prev').onclick = () => planStep(-1);
+  document.addEventListener('keydown', e => {
+    if (e.target.matches('input,select,textarea,button')) return;
+    if (e.key === 'PageDown' || e.key === ' ') { planStep(1); e.preventDefault(); }
+    else if (e.key === 'PageUp') { planStep(-1); e.preventDefault(); }
+    else if (e.key === 'b' || e.key === 'B') $('tb-black').click();
+  });
+  // editor
+  let editing = null;
+  $('ed-sec').innerHTML = SECTIONS.map(s => `<option>${s}</option>`).join('');
+  const edType = () => { $('ed-imgwrap').hidden = $('ed-type').value !== 'image'; $('ed-text').hidden = $('ed-type').value === 'image'; };
+  $('ed-type').onchange = () => { edType(); if ($('ed-type').value === 'verse' && !$('ed-text').value && S.verse) { $('ed-text').value = S.verse.ref; $('ed-title').value = S.verse.ref; } };
+  function openEditor(si, ii) {
+    editing = si == null ? null : {si, ii};
+    const it = editing ? plan.sections[si].items[ii] : {type:'text', title:'', text:''};
+    $('ed-type').value = it.type; $('ed-title').value = it.title || ''; $('ed-text').value = it.text || '';
+    $('ed-sec').value = editing ? plan.sections[si].name : (cur ? plan.sections[cur.si].name : 'Opening');
+    $('ed-del').hidden = !editing; $('ed-img').value = ''; edType();
+    $('editor').hidden = false; $('ed-title').focus();
+  }
+  $('pl-add').onclick = () => openEditor();
+  $('ed-cancel').onclick = () => { $('editor').hidden = true; };
+  $('ed-del').onclick = () => { if (!editing) return; plan.sections[editing.si].items.splice(editing.ii, 1); cur = null; savePlan(); $('editor').hidden = true; drawPlan(); };
+  $('editor').onsubmit = async e => {
+    e.preventDefault();
+    const old = editing ? plan.sections[editing.si].items[editing.ii] : null;
+    const it = {id:old ? old.id : 'i' + Date.now(), type:$('ed-type').value, title:$('ed-title').value.trim(), text:$('ed-text').value, imgId:old && old.imgId};
+    const f = $('ed-img').files[0];
+    if (it.type === 'image' && f) { it.imgId = 'img' + Date.now(); await idb.put(it.imgId, f); if (!it.title) it.title = f.name.replace(/\.[^.]+$/, ''); }
+    if (it.type === 'image' && !it.imgId) { status('Choose a picture for this slide.'); return; }
+    if (!it.title) it.title = lines(it.text)[0] || TYPES[it.type];
+    const sec = plan.sections.find(s => s.name === $('ed-sec').value) || plan.sections[0];
+    if (old && plan.sections[editing.si] === sec) sec.items[editing.ii] = it;
+    else { if (old) plan.sections[editing.si].items.splice(editing.ii, 1); sec.items.push(it); }
+    savePlan(); $('editor').hidden = true; drawPlan(); status('Saved “' + it.title + '” to the service plan.');
+  };
+  drawPlan();
+
+  // following: songs and sermon notes move on when the next part is sung or preached
+  let following = store.get('following', true), heardWords = [];
+  const fwords = t => String(t).toLowerCase().replace(/[^a-z' ]/g, ' ').replace(/'/g, '').split(/\s+/).filter(w => w.length > 2);
+  function followArm() { heardWords = []; }
+  function follow(text) {
+    if (!following || !cur || !S.slideShow) return;
+    const it = plan.sections[cur.si] && plan.sections[cur.si].items[cur.ii];
+    if (!it || (it.type !== 'song' && it.type !== 'notes')) return;
+    heardWords = heardWords.concat(fwords(text)).slice(-30);
+    const f = flat(), n = f[posOf(cur) + 1];
+    if (!n || n.si !== cur.si || n.ii !== cur.ii) return; // stay inside this song or these notes
+    const start = [...new Set(fwords(n.sl.lines.join(' ')))].slice(0, 5); if (!start.length) return;
+    const got = start.filter(w => heardWords.includes(w)).length;
+    if (got >= Math.min(3, start.length)) showPlan(n.si, n.ii, n.k);
+  }
+  const fbtn = () => { $('tb-follow').classList.toggle('on', following); };
+  $('tb-follow').onclick = () => { following = !following; store.set('following', following); fbtn(); status(following ? 'Following on: songs and notes move on as they are sung or preached.' : 'Following off.'); };
+  fbtn();
+
+  // quick controls
+  const tog = (id, on) => $(id).classList.toggle('live', !!on);
+  $('tb-black').onclick = () => { S.black = !S.black; tog('tb-black', S.black); changed(); };
+  $('tb-logo').onclick = () => { if (!S.logo) { status('Choose the church logo under “AI and settings” first.'); return; } S.logoShow = !S.logoShow; tog('tb-logo', S.logoShow); changed(); };
+  $('tb-freeze').onclick = () => { frozen = !frozen; tog('tb-freeze', frozen); status(frozen ? 'Frozen: the screens hold what they show while you prepare. Press Freeze again to send your changes.' : 'Unfrozen.'); if (!frozen) send(true); };
+  $('tb-ticktext').value = store.get('ticker', '');
+  $('tb-ticker').onclick = () => { S.ticker = $('tb-ticktext').value.trim(); store.set('ticker', S.ticker); S.tickerOn = !S.tickerOn && !!S.ticker; tog('tb-ticker', S.tickerOn); changed(); };
+  $('tb-ticktext').oninput = () => { if (S.tickerOn) { S.ticker = $('tb-ticktext').value.trim(); changed(); } };
+  $('tb-alert').onclick = () => { if (S.alert) S.alert = ''; else S.alert = $('tb-alerttext').value.trim(); if (!S.alert && !$('tb-alerttext').value.trim()) status('Type the alert first.'); tog('tb-alert', S.alert); $('tb-alert').textContent = S.alert ? 'Clear alert' : 'Alert'; send(true); render(); };
+  $('logofile').onchange = e => { const f = e.target.files[0]; if (!f) return; S.logo = f; idb.put('logo', f); status('Logo saved. Press Logo to show it.'); changed(); };
+  idb.get('logo').then(b => { if (b) { S.logo = asFile(b, 'logo'); changed(); } });
+  // sermon timer
+  S.timer = {end:0, left:(+$('tb-min').value || 30) * 60, running:false};
+  $('tb-min').onchange = () => { if (!S.timer.running) { S.timer = {end:0, left:(+$('tb-min').value || 30) * 60, running:false}; changed(); } };
+  $('tb-timer').onclick = () => {
+    if (S.timer.running) S.timer = {end:0, left:timerLeft(), running:false};
+    else { const left = S.timer.left > 0 ? S.timer.left : (+$('tb-min').value || 30) * 60; S.timer = {end:Date.now() + left * 1000, left, running:true}; }
+    $('tb-timer').textContent = S.timer.running ? 'Pause timer' : 'Start timer'; tog('tb-timer', S.timer.running); changed();
+  };
+  setInterval(() => { const l = timerLeft(); $('tmrshow').textContent = fmt(l); $('tmrshow').style.color = l < 0 ? 'var(--live)' : ''; }, 500);
+
+  // captions translated by AI
+  $('caplang').value = store.get('caplang', '');
+  $('caplang').onchange = () => { store.set('caplang', $('caplang').value); S.captionTr = ''; changed(); };
+  let trBusy = false, trNext = null;
+  async function translateCaption(text) {
+    const lang = $('caplang').value; if (!lang || !S.caps) return;
+    if (trBusy) { trNext = text; return; }
+    const c = await getClient(); if (!c) { status('Add a Claude API key under “AI and settings” to translate captions.'); return; }
+    trBusy = true;
+    try {
+      const res = await c.beta.messages.create({model:'claude-opus-5-5', max_tokens:2000, betas:['server-side-fallback-2026-07-01'], fallbacks:'default', output_config:{effort:'low'},
+        system:'You translate live church service captions from speech recognition into ' + lang + '. Fix obvious recognition mistakes. Reply with the translation only, no notes.',
+        messages:[{role:'user', content:text}]});
+      if (res.stop_reason !== 'refusal') { S.captionTr = res.content.filter(b => b.type === 'text').map(b => b.text).join('').trim(); changed(); }
+    } catch (e) { status('Caption translation failed: ' + (e.message || e)); }
+    finally { trBusy = false; if (trNext) { const t = trNext; trNext = null; translateCaption(t); } }
+  }
+  window.__cpHooks = {follow, translateCaption};
 
   // start with a verse ready (hidden)
   S.verse = makeVerse({b:NAMES.indexOf('Psalms'), ch:1, v1:6, v2:null, key:'18.1.6'});
