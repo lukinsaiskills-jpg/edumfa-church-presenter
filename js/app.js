@@ -831,3 +831,32 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
 
 // keep the app working without internet once it has been opened (website only)
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.claude) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+// ---------- console layout: big screen picker, live light ----------
+(function consoleChrome() {
+  const scr = document.getElementById('screens'); if (!scr || document.body.classList.contains('out')) return;
+  const setBig = k => {
+    scr.querySelectorAll('figure').forEach(f => f.classList.toggle('big', f.dataset.fig === k));
+    document.querySelectorAll('[data-big]').forEach(b => b.classList.toggle('on', b.dataset.big === k));
+    try { localStorage.setItem('cp.big', k); } catch (e) {}
+  };
+  document.querySelectorAll('[data-big]').forEach(b => b.addEventListener('click', () => setBig(b.dataset.big)));
+  scr.addEventListener('click', e => {
+    const f = e.target.closest('figure'); if (!f || f.classList.contains('big')) return;
+    if (e.target.closest('select,button,input')) return;
+    setBig(f.dataset.fig);
+  });
+  let saved = null; try { saved = localStorage.getItem('cp.big'); } catch (e) {}
+  if (saved && scr.querySelector(`figure[data-fig="${saved}"]`)) setBig(saved);
+  const tick = () => {
+    let any = false;
+    scr.querySelectorAll('figure').forEach(f => {
+      const st = document.getElementById('st-' + f.dataset.fig);
+      const on = !!(st && st.querySelector('.dot')); f.classList.toggle('onair', on); any = any || on;
+    });
+    const st = document.getElementById('st-stream'); if (st && st.querySelector('.dot')) any = true;
+    const mic = document.getElementById('listen'); if (mic && mic.classList.contains('on')) any = true;
+    document.getElementById('livepill').classList.toggle('on', any);
+  };
+  setInterval(tick, 1000); tick();
+})();

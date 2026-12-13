@@ -11,77 +11,99 @@
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-<header>
-  <h1>Church presenter</h1>
-  <select id="lang" aria-label="Speaker's accent" style="width:auto">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-plan" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h10" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 5v16M9 7h6" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"/></symbol>
+  <symbol id="i-mega" viewBox="0 0 24 24"><path d="M3 10v4h4l7 5V5L7 10zM17 9a4 4 0 0 1 0 6" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"/></symbol>
+  <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" stroke="currentColor" stroke-width="2" fill="none"/><path d="M10 9l5 3-5 3z" fill="currentColor"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" stroke="currentColor" stroke-width="2" fill="none"/><path d="M3 16l5-5 5 5 3-3 5 5" stroke="currentColor" stroke-width="2" fill="none"/></symbol>
+  <symbol id="i-cast" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M7.5 7.5a6.5 6.5 0 0 0 0 9M16.5 7.5a6.5 6.5 0 0 1 0 9M4.5 4.5a10.5 10.5 0 0 0 0 15M19.5 4.5a10.5 10.5 0 0 1 0 15" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="2" fill="none"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" stroke="currentColor" stroke-width="2" fill="none"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></symbol>
+  <symbol id="i-screen" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2" stroke="currentColor" stroke-width="2" fill="none"/><path d="M8 21h8M12 17v4" stroke="currentColor" stroke-width="2"/></symbol>
+</svg>
+<div class="app">
+<header class="top">
+  <div class="brand"><span class="mark" aria-hidden="true"></span><span>Church presenter</span></div>
+  <span class="livepill" id="livepill"><i></i>LIVE</span>
+  <div class="grp">
+    <button id="tb-black" title="Make every screen black (B)">Black</button>
+    <button id="tb-logo" title="Show the church logo on every screen">Logo</button>
+    <button id="tb-freeze" title="Hold the screens as they are while you prepare the next thing">Freeze</button>
+    <button id="tb-follow" title="Songs and sermon notes move on by themselves as they are sung or preached">Following</button>
+  </div>
+  <div class="grp timer">
+    <input type="text" id="tb-min" value="30" inputmode="numeric" aria-label="Timer minutes">
+    <button id="tb-timer" title="Start or stop the sermon countdown">Start timer</button>
+    <span id="tmrshow">30:00</span>
+  </div>
+  <div class="grp listen">
+    <select id="lang" aria-label="Speaker's accent" style="width:auto">
     <option value="en-US">English (US)</option><option value="en-GB">English (UK)</option><option value="en-GH">English (Ghana)</option><option value="en-NG">English (Nigeria)</option><option value="en-KE">English (Kenya)</option><option value="en-ZA">English (South Africa)</option><option value="en-IN">English (India)</option><option value="en-AU">English (Australia)</option><option value="en-CA">English (Canada)</option>
   </select>
-  <select id="mode" aria-label="What the microphone is listening for" style="width:auto">
+    <select id="mode" aria-label="What the microphone is listening for" style="width:auto">
     <option value="sermon">Listening for: Bible verses</option>
     <option value="ann">Listening for: announcements (AI)</option>
   </select>
-  <button id="listen" class="mic">Start listening</button>
+    <button id="listen" class="mic">Start listening</button>
+  </div>
 </header>
-<div class="toolbar" aria-label="Quick controls">
-  <button id="tb-black" title="Make every screen black">Black</button>
-  <button id="tb-logo" title="Show the church logo on every screen">Logo</button>
-  <button id="tb-freeze" title="Hold the screens as they are while you prepare the next thing">Freeze</button>
-  <button id="tb-follow" title="Songs and sermon notes move on by themselves as they are sung or preached">Following</button>
-  <input type="text" id="tb-ticktext" placeholder="Ticker text, e.g. Welcome! Offering by MoMo 024 000 0000" aria-label="Ticker text">
+<div class="msgbar">
+  <input type="text" id="tb-ticktext" placeholder="Ticker: Welcome! Offering by MoMo 024 000 0000" aria-label="Ticker text">
   <button id="tb-ticker">Ticker</button>
-  <input type="text" id="tb-alerttext" placeholder="Urgent alert, e.g. Parent of child 12 to the nursery" aria-label="Alert text">
+  <input type="text" id="tb-alerttext" placeholder="Urgent alert: Parent of child 12 to the nursery" aria-label="Alert text">
   <button id="tb-alert">Alert</button>
-  <input type="text" id="tb-min" value="30" inputmode="numeric" aria-label="Timer minutes" style="flex:0 0 64px;text-align:center">
-  <button id="tb-timer" title="Start or stop the sermon countdown">Start timer</button>
-  <span id="tmrshow">30:00</span>
 </div>
-<main>
-  <div class="col">
-    <div class="screens">
-      <figure><div class="stage" id="pv-left"></div><figcaption><span>Left screen</span><span id="st-left"></span></figcaption>
-        <div class="row" style="flex-wrap:nowrap;gap:6px"><select data-lay="left" aria-label="Left screen shows"></select><button data-full="left" title="Show this screen full screen" style="min-height:38px;margin-top:6px">⛶</button></div></figure>
-      <figure><div class="stage" id="pv-main"></div><figcaption><span>Main screen</span><span id="st-main"></span></figcaption>
-        <div class="row" style="flex-wrap:nowrap;gap:6px"><select data-lay="main" aria-label="Main screen shows"></select><button data-full="main" title="Show this screen full screen" style="min-height:38px;margin-top:6px">⛶</button></div></figure>
-      <figure><div class="stage" id="pv-right"></div><figcaption><span>Right screen</span><span id="st-right"></span></figcaption>
-        <div class="row" style="flex-wrap:nowrap;gap:6px"><select data-lay="right" aria-label="Right screen shows"></select><button data-full="right" title="Show this screen full screen" style="min-height:38px;margin-top:6px">⛶</button></div></figure>
-    </div>
-    <div class="row">
-      <button data-open="left">Open left screen</button>
-      <button data-open="main">Open main screen</button>
-      <button data-open="right">Open right screen</button>
-      <button data-open="stream">Open livestream for OBS</button>
-      <button id="finddisp" title="Find the projector or TV plugged into this computer">Find projector</button>
-      <select id="disp" aria-label="Open screens on" style="width:auto"><option value="">Open on this display</option></select>
-      <button id="swap" title="Swap what the left and right screens show">⇄ Swap left and right</button>
-      <span class="hint" id="st-stream" style="margin:0"></span>
-    </div>
-    <div class="row">
-      <button id="toggle">Show verse</button>
-      <button id="prev" title="Previous verse (left arrow)">◀ Prev verse</button>
-      <button id="next" title="Next verse (right arrow)">Next verse ▶</button>
-      <select id="pos" aria-label="Verse position on the presentation screen" style="width:auto">
-        <option value="left">Verse on the left</option><option value="right">Verse on the right</option><option value="lower">Verse along the bottom</option>
-      </select>
-      <button id="clear">Clear all text</button>
-      <select id="ver" aria-label="Bible version" style="width:auto"></select>
-      <select id="ver2" aria-label="Second version side by side" style="width:auto"></select>
-    </div>
-    <p id="status" role="status"></p>
-    <div class="card">
-      <div class="tabs" role="tablist">
-        <button data-tab="bg" class="on">Backdrop</button>
-        <button data-tab="media">Movies and videos</button>
-        <button data-tab="stream">Livestream screen</button>
-        <button data-tab="settings">AI and settings</button>
-      </div>
-      <div class="pane" data-pane="bg">
-        <div class="thumbs" id="bgs"></div>
-        <div class="row" style="margin-top:10px"><label class="file">Add your own pictures or looping videos<input type="file" id="bgfile" accept="image/*,video/*" multiple></label></div>
-        <p class="hint">The backdrop fills the main screen and sits behind the verses on the presentation screens.</p>
-        <label class="switch"><input type="checkbox" id="topstrip" checked> When a verse shows, also put it across the top of the backdrop screen</label>
-      </div>
-      <div class="pane" data-pane="media" hidden>
+<div class="work">
+  <aside class="side">
+    <nav class="rail" role="tablist" aria-label="Library">
+      <button data-tab="plan" class="on" title="Service plan"><svg class="ic" aria-hidden="true"><use href="#i-plan"/></svg><span>Plan</span></button>
+      <button data-tab="bible" title="Find a verse"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg><span>Bible</span></button>
+      <button data-tab="ann" title="Announcements"><svg class="ic" aria-hidden="true"><use href="#i-mega"/></svg><span>Notices</span></button>
+      <button data-tab="media" title="Movies and videos"><svg class="ic" aria-hidden="true"><use href="#i-film"/></svg><span>Media</span></button>
+      <button data-tab="bg" title="Backdrops"><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg><span>Looks</span></button>
+      <button data-tab="stream" title="Livestream screen"><svg class="ic" aria-hidden="true"><use href="#i-cast"/></svg><span>Stream</span></button>
+      <button data-tab="settings" title="AI and settings"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg><span>Settings</span></button>
+    </nav>
+    <div class="panes">
+      <div class="pane plan" data-pane="plan"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Service plan</h2>
+        <div class="row"><button id="pl-prev" title="Previous slide (Page Up)">◀ Prev</button><button id="pl-next" title="Next slide (Page Down or Space)">Next ▶</button><button id="pl-add">+ Add</button></div></div>
+      <div id="plan"></div>
+      <form id="editor" hidden>
+        <div class="grid2">
+          <select id="ed-type" aria-label="Type">
+            <option value="text">Text slide</option><option value="song">Song lyrics</option><option value="notes">Sermon notes</option><option value="image">Picture slide</option><option value="verse">Bible verse</option><option value="ann">Announcement</option>
+          </select>
+          <select id="ed-sec" aria-label="Section"></select>
+        </div>
+        <input type="text" id="ed-title" placeholder="Title" aria-label="Title">
+        <textarea id="ed-text" rows="6" placeholder="Text. For songs, leave a blank line between verses. For sermon notes, one point per line." aria-label="Text"></textarea>
+        <label class="file" id="ed-imgwrap" hidden>Choose a picture<input type="file" id="ed-img" accept="image/*"></label>
+        <div class="row"><button type="submit" class="on">Save</button><button type="button" id="ed-cancel">Cancel</button><button type="button" id="ed-del">Delete</button></div>
+      </form><div id="plan-hint"></div></div>
+      <div class="pane" data-pane="bible" hidden><h2>Find a verse</h2><form id="find" class="row" style="flex-wrap:nowrap">
+        <input type="search" id="q" placeholder="John 3:16, Ps 23:1-3, or words like “still waters”" autocomplete="off">
+        <button type="submit">Find</button>
+      </form>
+      <ul class="list" id="results"></ul>
+      <p class="hint">Shortcuts: <kbd>←</kbd> <kbd>→</kbd> previous and next verse, <kbd>Esc</kbd> clear the screen, <kbd>/</kbd> find a verse.</p></div>
+      <div class="pane" data-pane="ann" hidden><h2>Announcement slide</h2><form id="annform" class="col" style="gap:8px">
+        <input type="text" id="a-title" placeholder="Title, for example Youth Camp 2027" aria-label="Title">
+        <div class="grid2">
+          <input type="text" id="a-when" placeholder="When" aria-label="When">
+          <input type="text" id="a-where" placeholder="Where" aria-label="Where">
+        </div>
+        <textarea id="a-det" placeholder="Details, one per line" aria-label="Details"></textarea>
         <div class="row">
+          <button type="submit" id="a-show">Show announcement</button>
+          <button type="button" id="a-hide">Hide</button>
+          <button type="button" id="a-save">Save to list</button>
+          <button type="button" id="a-new">New</button>
+        </div>
+      </form>
+      <p class="hint" id="aistatus"></p>
+      <ul class="list" id="annlist"></ul></div>
+      <div class="pane" data-pane="media" hidden><h2>Movies and videos</h2><div class="row">
           <label class="file">Add video or audio files<input type="file" id="mfile" accept="video/*,audio/*" multiple></label>
           <button id="mplay">Play</button>
           <button id="mstop">Stop and return to backdrop</button>
@@ -95,19 +117,19 @@
         </div>
         <video id="master" class="mastervid" playsinline controls></video>
         <ul class="list" id="playlist"></ul>
-        <p class="hint">Sound comes from this control window, so connect this computer's audio to the church sound system and to OBS.</p>
-      </div>
-      <div class="pane" data-pane="stream" hidden>
-        <label class="f">Behind the verses on the livestream
+        <p class="hint">Sound comes from this control window, so connect this computer's audio to the church sound system and to OBS.</p></div>
+      <div class="pane" data-pane="bg" hidden><h2>Backdrops</h2><div class="thumbs" id="bgs"></div>
+        <div class="row" style="margin-top:10px"><label class="file">Add your own pictures or looping videos<input type="file" id="bgfile" accept="image/*,video/*" multiple></label></div>
+        <p class="hint">The backdrop fills the main screen and sits behind the verses on the presentation screens.</p>
+        <label class="switch"><input type="checkbox" id="topstrip" checked> When a verse shows, also put it across the top of the backdrop screen</label></div>
+      <div class="pane" data-pane="stream" hidden><h2>Livestream screen</h2><label class="f">Behind the verses on the livestream
           <select id="streambg"><option value="camera">The church camera</option><option value="green">Green screen (OBS puts your camera behind it)</option><option value="backdrop">The colorful backdrop</option></select>
         </label>
         <label class="f">When a verse comes up on the livestream
           <select id="streamverse"><option value="side">Shrink the camera to the left and show the verse beside it (recommended)</option><option value="lower">Show the verse along the bottom, over the camera</option></select>
         </label>
-        <p class="hint">Either way the preacher's face stays clear. Shrinking works with the church camera; with a green screen the verse goes along the bottom. Announcements and slides show along the bottom. Pick the camera inside the livestream window (bottom-right corner, move the mouse to see it).</p>
-      </div>
-      <div class="pane" data-pane="settings" hidden>
-        <label class="f">Claude API key (only needed for AI announcement slides)
+        <p class="hint">Either way the preacher's face stays clear. Shrinking works with the church camera; with a green screen the verse goes along the bottom. Announcements and slides show along the bottom. Pick the camera inside the livestream window (bottom-right corner, move the mouse to see it).</p></div>
+      <div class="pane" data-pane="settings" hidden><h2>AI and settings</h2><label class="f">Claude API key (only needed for AI announcement slides)
           <input type="password" id="apikey" placeholder="sk-ant-..." autocomplete="off">
         </label>
         <p class="hint">Saved only in this browser on this computer, never in the website code. Get a key at console.anthropic.com. Each announcement update costs a fraction of a cent.</p>
@@ -122,30 +144,48 @@
         <div class="row"><span class="hint" style="margin:0">Captions on:</span>
           <label class="switch"><input type="checkbox" data-ct="presentation"> Presentation</label>
           <label class="switch"><input type="checkbox" data-ct="stream" checked> Livestream</label>
-        </div>
+        </div></div>
+    </div>
+  </aside>
+  <section class="center">
+    <div class="canvasbar">
+      <div class="seg" role="tablist" aria-label="Screen to look at">
+        <button data-big="left" class="on">Left</button><button data-big="main">Main</button><button data-big="right">Right</button>
       </div>
+      <span class="hint" id="canvas-note">Click a screen below to make it big</span>
     </div>
-  </div>
-  <div class="col">
-    <div class="card plan">
-      <div class="row" style="justify-content:space-between"><h2 style="margin:0">Service plan</h2>
-        <div class="row"><button id="pl-prev" title="Previous slide (Page Up)">◀ Prev</button><button id="pl-next" title="Next slide (Page Down or Space)">Next ▶</button><button id="pl-add">+ Add</button></div></div>
-      <div id="plan"></div>
-      <form id="editor" hidden>
-        <div class="grid2">
-          <select id="ed-type" aria-label="Type">
-            <option value="text">Text slide</option><option value="song">Song lyrics</option><option value="notes">Sermon notes</option><option value="image">Picture slide</option><option value="verse">Bible verse</option><option value="ann">Announcement</option>
-          </select>
-          <select id="ed-sec" aria-label="Section"></select>
-        </div>
-        <input type="text" id="ed-title" placeholder="Title" aria-label="Title">
-        <textarea id="ed-text" rows="6" placeholder="Text. For songs, leave a blank line between verses. For sermon notes, one point per line." aria-label="Text"></textarea>
-        <label class="file" id="ed-imgwrap" hidden>Choose a picture<input type="file" id="ed-img" accept="image/*"></label>
-        <div class="row"><button type="submit" class="on">Save</button><button type="button" id="ed-cancel">Cancel</button><button type="button" id="ed-del">Delete</button></div>
-      </form>
+    <div class="screens" id="screens">
+      <figure data-fig="left" class="big"><div class="stage" id="pv-left"></div><figcaption><span>Left screen</span><span id="st-left"></span></figcaption>
+        <div class="row figctl"><select data-lay="left" aria-label="Left screen shows"></select><button data-full="left" title="Show this screen full screen">⛶</button><button data-open="left" title="Open the left screen window">Open</button></div></figure>
+      <figure data-fig="main"><div class="stage" id="pv-main"></div><figcaption><span>Main screen</span><span id="st-main"></span></figcaption>
+        <div class="row figctl"><select data-lay="main" aria-label="Main screen shows"></select><button data-full="main" title="Show this screen full screen">⛶</button><button data-open="main" title="Open the main screen window">Open</button></div></figure>
+      <figure data-fig="right"><div class="stage" id="pv-right"></div><figcaption><span>Right screen</span><span id="st-right"></span></figcaption>
+        <div class="row figctl"><select data-lay="right" aria-label="Right screen shows"></select><button data-full="right" title="Show this screen full screen">⛶</button><button data-open="right" title="Open the right screen window">Open</button></div></figure>
     </div>
+    <div class="ctlbar">
+      <button id="prev" title="Previous verse (left arrow)">◀</button>
+      <button id="toggle" class="primary">Show verse</button>
+      <button id="next" title="Next verse (right arrow)">▶</button>
+      <select id="ver" aria-label="Bible version"></select>
+      <select id="ver2" aria-label="Second version side by side"></select>
+      <select id="pos" aria-label="Verse position on the presentation screens">
+        <option value="left">Verse on the left</option><option value="right">Verse on the right</option><option value="lower">Verse along the bottom</option>
+      </select>
+      <button id="clear">Clear text</button>
+    </div>
+    <p id="status" role="status"></p>
+    <div class="outbar">
+      <svg class="ic" aria-hidden="true"><use href="#i-screen"/></svg>
+      <button id="finddisp" title="Find the projector or TV plugged into this computer">Find projector</button>
+      <select id="disp" aria-label="Open screens on"><option value="">Open on this display</option></select>
+      <button data-open="stream">Livestream for OBS</button>
+      <button id="swap" title="Swap what the left and right screens show">⇄ Swap left and right</button>
+      <span class="hint" id="st-stream"></span>
+    </div>
+  </section>
+  <aside class="right">
     <div class="card">
-      <h2>What is being said</h2>
+      <h2><svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg> Transcript</h2>
       <div id="transcript"><i>Press “Start listening” and allow the microphone. In sermon mode, references like “Psalm 1 verse 6” go straight to the screen. In announcement mode, AI turns what is said into a slide.</i></div>
       <label class="switch" style="margin-top:8px"><input type="checkbox" id="auto" checked> Put detected verses on screen automatically</label>
       <label class="switch"><input type="checkbox" id="follow" checked> Follow “verse 7” in the chapter on screen</label>
@@ -161,36 +201,9 @@
       <h2 style="margin-top:12px">Verses this service</h2>
       <ul class="list" id="history"></ul>
     </div>
-    <div class="card">
-      <h2>Announcement slide</h2>
-      <form id="annform" class="col" style="gap:8px">
-        <input type="text" id="a-title" placeholder="Title, for example Youth Camp 2027" aria-label="Title">
-        <div class="grid2">
-          <input type="text" id="a-when" placeholder="When" aria-label="When">
-          <input type="text" id="a-where" placeholder="Where" aria-label="Where">
-        </div>
-        <textarea id="a-det" placeholder="Details, one per line" aria-label="Details"></textarea>
-        <div class="row">
-          <button type="submit" id="a-show">Show announcement</button>
-          <button type="button" id="a-hide">Hide</button>
-          <button type="button" id="a-save">Save to list</button>
-          <button type="button" id="a-new">New</button>
-        </div>
-      </form>
-      <p class="hint" id="aistatus"></p>
-      <ul class="list" id="annlist"></ul>
-    </div>
-    <div class="card">
-      <h2>Find a verse</h2>
-      <form id="find" class="row" style="flex-wrap:nowrap">
-        <input type="search" id="q" placeholder="John 3:16, Ps 23:1-3, or words like “still waters”" autocomplete="off">
-        <button type="submit">Find</button>
-      </form>
-      <ul class="list" id="results"></ul>
-      <p class="hint">Shortcuts: <kbd>←</kbd> <kbd>→</kbd> previous and next verse, <kbd>Esc</kbd> clear the screen, <kbd>/</kbd> find a verse.</p>
-    </div>
-  </div>
-</main>
+  </aside>
+</div>
+</div>
 <div id="outtip"></div>
 <select id="camsel" aria-label="Camera"></select>
 <script src="js/parser.js"></script>
