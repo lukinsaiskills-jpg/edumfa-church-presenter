@@ -7,7 +7,7 @@
 <meta name="claude:search" content="A church presentation console that listens to the preacher and puts any Bible verse they mention on the side screens over a colorful moving backdrop, with the verse also across the top of the main screen. Each screen can be switched between presentation, livestream, backdrop or black. It also makes announcement slides and plays videos, like worship presentation software.">
 <meta name="description" content="Church presentation app: hears Bible references and shows the verse, makes announcement slides from live speech, plays videos, and drives presentation, livestream and backdrop screens.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&family=Lora:wght@500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&family=Lora:ital,wght@0,500;0,600;0,700;1,500&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Playfair+Display:ital,wght@0,500;0,700;1,500&family=Montserrat:ital,wght@0,500;0,700;0,800;1,500&family=Open+Sans:ital,wght@0,500;0,700;1,500&family=Roboto+Slab:wght@500;700&family=Oswald:wght@500;700&family=Poppins:ital,wght@0,500;0,700;0,800;1,500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
@@ -136,7 +136,29 @@
         <label class="f">OBS WebSocket password<input type="password" id="obspass" autocomplete="off" placeholder="From OBS: Tools, WebSocket Server Settings"></label>
         <div class="row"><button id="obstest">Test the OBS connection</button></div>
         <p class="hint">In OBS (version 28 or newer) open Tools, then WebSocket Server Settings, tick “Enable WebSocket server” and copy the password here. Set up your YouTube or Facebook stream key in OBS itself. The password stays on this computer.</p></div>
-      <div class="pane" data-pane="settings" hidden><h2>AI and settings</h2><label class="f">Claude API key (only needed for AI announcement slides)
+      <div class="pane" data-pane="settings" hidden>
+        <h2>Look of the screens</h2>
+        <div class="stage lookpv" id="lookpv"></div>
+        <div class="row"><button id="lk-sample">Show a sample verse</button><button id="lk-reset">Reset to the original look</button></div>
+        <div class="grid2">
+          <label class="f">Font for verses and slides<select id="lk-font" data-lk="font"><option value="">Lora (original)</option><option value="Lora">Lora (book style)</option><option value="Merriweather">Merriweather</option><option value="Playfair Display">Playfair Display (elegant)</option><option value="Georgia">Georgia</option><option value="Roboto Slab">Roboto Slab</option><option value="Outfit">Outfit (clean)</option><option value="Montserrat">Montserrat</option><option value="Poppins">Poppins</option><option value="Open Sans">Open Sans</option><option value="Oswald">Oswald (tall)</option><option value="Arial">Arial</option><option value="Verdana">Verdana (easy to read)</option></select></label>
+          <label class="f">Font for titles<select id="lk-hfont" data-lk="hfont"><option value="">Outfit (original)</option><option value="Lora">Lora (book style)</option><option value="Merriweather">Merriweather</option><option value="Playfair Display">Playfair Display (elegant)</option><option value="Georgia">Georgia</option><option value="Roboto Slab">Roboto Slab</option><option value="Outfit">Outfit (clean)</option><option value="Montserrat">Montserrat</option><option value="Poppins">Poppins</option><option value="Open Sans">Open Sans</option><option value="Oswald">Oswald (tall)</option><option value="Arial">Arial</option><option value="Verdana">Verdana (easy to read)</option></select></label>
+        </div>
+        <div class="row"><label class="switch"><input type="checkbox" data-lk="bold"> Bold</label><label class="switch"><input type="checkbox" data-lk="italic"> Italic</label><label class="switch"><input type="checkbox" data-lk="upper"> ALL CAPITALS</label></div>
+        <div class="grid2">
+          <label class="f">Text color<input type="color" data-lk="color" value="#ffffff"></label>
+          <label class="f">Title and number color<select data-lk="accentMode"><option value="">Match the backdrop</option><option value="pick">My own color →</option></select></label>
+          <label class="f">Your title color<input type="color" data-lk="accent" value="#ffd23f"></label>
+          <label class="f">Text effect<select data-lk="effect"><option value="">Soft shadow</option><option value="strong">Strong shadow</option><option value="outline">Black outline</option><option value="none">None</option></select></label>
+          <label class="f">Verse box color<input type="color" data-lk="box" value="#0a0a14"></label>
+          <label class="f">Verse box see-through <span id="lk-opv"></span><input type="range" data-lk="boxOp" min="0" max="100" step="5" value="58"></label>
+          <label class="f">Verse box corners<select data-lk="corners"><option value="">Rounded</option><option value="square">Square</option><option value="pill">Extra round</option></select></label>
+          <label class="f">Verse text lines up<select data-lk="align"><option value="">On the left</option><option value="center">In the middle</option></select></label>
+          <label class="f">Line spacing<select data-lk="lh"><option value="">Normal</option><option value="1.2">Tight</option><option value="1.6">Wide</option></select></label>
+          <label class="f">Blur behind the verse box<select data-lk="blur"><option value="">On</option><option value="off">Off</option></select></label>
+        </div>
+        <p class="hint">Changes show straight away on every screen and are kept for next time.</p>
+        <h2 style="margin-top:14px">AI and settings</h2><label class="f">Claude API key (only needed for AI announcement slides)
           <input type="password" id="apikey" placeholder="sk-ant-..." autocomplete="off">
         </label>
         <p class="hint">Saved only in this browser on this computer, never in the website code. Get a key at console.anthropic.com. Each announcement update costs a fraction of a cent.</p>

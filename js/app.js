@@ -38,11 +38,11 @@ const S = {
   media:{file:null,playing:false,t:0}, mediaOn:store.get('mediaOn',{presentation:true,center:true,stream:true}), mverse:false,
   caps:store.get('caps',false), capsOn:store.get('capsOn',{presentation:false,stream:true}), caption:'',
   streamVerse:store.get('streamVerse','side'), ver:store.get('ver','KJV'), ver2:store.get('ver2',''),
-  textSize:store.get('textSize', 100), outSize:store.get('outSize', {}), outputs:store.get('outputs', DEFAULT_OUTPUTS.map(({id, name}) => ({id, name}))), layout:store.get('layout3', Object.fromEntries(DEFAULT_OUTPUTS.map(o => [o.id, o.show]))), topStrip:store.get('topStrip',true),
+  look:store.get('look', {}), textSize:store.get('textSize', 100), outSize:store.get('outSize', {}), outputs:store.get('outputs', DEFAULT_OUTPUTS.map(({id, name}) => ({id, name}))), layout:store.get('layout3', Object.fromEntries(DEFAULT_OUTPUTS.map(o => [o.id, o.show]))), topStrip:store.get('topStrip',true),
   slide:null, slideShow:false, black:false, logoShow:false, logo:null, ticker:'', tickerOn:false, alert:'', timer:{end:0, left:30 * 60, running:false}, next:'', captionTr:''
 };
 const chan = 'BroadcastChannel' in window ? new BroadcastChannel('church-presenter') : null;
-const shared = () => ({verse:S.verse,show:S.show,pos:S.pos,ann:S.ann,annShow:S.annShow,bg:S.bg,streamBg:S.streamBg,media:S.media,mediaOn:S.mediaOn,mverse:S.mverse,caps:S.caps,capsOn:S.capsOn,caption:S.caption,layout:S.layout,outputs:S.outputs,textSize:S.textSize,outSize:S.outSize,topStrip:S.topStrip,streamVerse:S.streamVerse,slide:S.slide,slideShow:S.slideShow,black:S.black,logoShow:S.logoShow,logo:S.logo,ticker:S.ticker,tickerOn:S.tickerOn,alert:S.alert,timer:S.timer,next:S.next,captionTr:S.captionTr});
+const shared = () => ({verse:S.verse,show:S.show,pos:S.pos,ann:S.ann,annShow:S.annShow,bg:S.bg,streamBg:S.streamBg,media:S.media,mediaOn:S.mediaOn,mverse:S.mverse,caps:S.caps,capsOn:S.capsOn,caption:S.caption,layout:S.layout,outputs:S.outputs,look:S.look,textSize:S.textSize,outSize:S.outSize,topStrip:S.topStrip,streamVerse:S.streamVerse,slide:S.slide,slideShow:S.slideShow,black:S.black,logoShow:S.logoShow,logo:S.logo,ticker:S.ticker,tickerOn:S.tickerOn,alert:S.alert,timer:S.timer,next:S.next,captionTr:S.captionTr});
 let frozen = false;
 function send(force) { if (frozen && !force) return; if (chan && !ROLE) try { chan.postMessage({type:'state', S:shared()}); } catch (e) {} }
 
@@ -79,6 +79,20 @@ class Stage {
     this.root.classList.toggle('off', role === 'off');
     // text size: the size for every output times this output's own size
     const ts = ((S.textSize || 100) / 100) * (((this.pos && S.outSize && S.outSize[this.pos]) || 100) / 100);
+    // look chosen in Settings: fonts, colors, verse box
+    const L = S.look || {}, lk = JSON.stringify(L);
+    if (lk !== this.lookKey) { this.lookKey = lk; const st = this.root.style, set = (k, v) => v ? st.setProperty(k, v) : st.removeProperty(k);
+      const q = f => f ? `"${f}", ${/Outfit|Montserrat|Poppins|Open Sans|Oswald|Arial|Verdana/.test(f) ? 'sans-serif' : 'serif'}` : '';
+      set('--tfont', q(L.font)); set('--hfont', q(L.hfont)); set('--tweight', L.bold ? '700' : ''); set('--tstyle', L.italic ? 'italic' : ''); set('--ttrans', L.upper ? 'uppercase' : '');
+      set('--tcolor', L.color && L.color !== '#ffffff' ? L.color : '');
+      set('--tshadow', {strong:'0 .4cqh 1.4cqh rgba(0,0,0,.9), 0 0 .4cqh rgba(0,0,0,.8)', outline:'-.15cqh -.15cqh 0 #000, .15cqh -.15cqh 0 #000, -.15cqh .15cqh 0 #000, .15cqh .15cqh 0 #000, 0 .3cqh .8cqh rgba(0,0,0,.6)', none:'none'}[L.effect] || '');
+      const hex = L.box || '#0a0a14', op = L.boxOp == null ? 58 : +L.boxOp;
+      set('--boxbg', (L.box || L.boxOp != null) ? `rgba(${parseInt(hex.slice(1, 3), 16)},${parseInt(hex.slice(3, 5), 16)},${parseInt(hex.slice(5, 7), 16)},${op / 100})` : '');
+      set('--boxr', {square:'0', pill:'5cqh'}[L.corners] || ''); set('--talign', L.align || ''); set('--tlh', L.lh || ''); set('--boxblur', L.blur === 'off' ? 'none' : ''); this.root.classList.toggle('lk-center', L.align === 'center');
+      this.verseKey = ''; requestAnimationFrame(() => this.fit()); }
+    if (L.accentMode === 'pick' && L.accent) this.root.style.setProperty('--vacc', L.accent);
+    else if (this.accentSet) this.bgKey = '';
+    this.accentSet = L.accentMode === 'pick';
     if (ts !== this.ts) { this.ts = ts; this.root.style.setProperty('--ts', ts); this.verseKey = ''; requestAnimationFrame(() => this.fit()); }
     this.root.classList.toggle('stagerole', role === 'stage');
     if (role === 'off') { this.media.pause(); return; }
@@ -147,6 +161,7 @@ class Stage {
     this.capText.textContent = S.caption || '';
     this.cap.style.bottom = role === 'stream' && this.V.classList.contains('show') ? '38cqh' : '';
     this.extras(role, hideForMedia);
+    if (L.accentMode === 'pick' && L.accent) this.root.style.setProperty('--vacc', L.accent);
     this.fit();
   }
   extras(role, hideForMedia) {
@@ -270,7 +285,7 @@ async function initConsole() {
   const showOpts = Object.entries(SHOWS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
   function buildOutputs() {
     if (!S.outputs.some(o => o.id === big)) big = S.outputs[0] && S.outputs[0].id;
-    for (const k of Object.keys(stages)) delete stages[k];
+    for (const k of Object.keys(stages)) if (k !== '_look') delete stages[k];
     $('screens').innerHTML = S.outputs.map(o => `<figure data-fig="${o.id}" class="${o.id === big ? 'big' : ''}"><div class="stage" id="pv-${o.id}"></div><figcaption><span>${escH(o.name)}</span><span id="st-${o.id}"></span></figcaption></figure>`).join('');
     $('screens').style.setProperty('--n', Math.max(1, S.outputs.length - 1));
     for (const o of S.outputs) stages[o.id] = new Stage($('pv-' + o.id), null, {preview:true, pos:o.id});
@@ -976,6 +991,23 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   $('ts-dn').onclick = () => setTS(S.textSize - 10); $('ts-up').onclick = () => setTS(S.textSize + 10);
   $('ts-val').ondblclick = () => setTS(100); $('ts-val').title = 'Double-click to reset to 100%';
   drawTS();
+
+  // ---------- look of the screens (Settings) ----------
+  const lookStage = new Stage($('lookpv'), 'presentation', {preview:true});
+  stages._look = lookStage;
+  const drawLook = () => { const L = S.look || {};
+    document.querySelectorAll('[data-lk]').forEach(el => { const k = el.dataset.lk, v = L[k];
+      if (el.type === 'checkbox') el.checked = !!v; else if (el.type === 'color') el.value = v || ({color:'#ffffff', accent:'#ffd23f', box:'#0a0a14'})[k]; else if (el.type === 'range') el.value = v == null ? 58 : v; else el.value = v || ''; });
+    $('lk-opv').textContent = '(' + (L.boxOp == null ? 58 : L.boxOp) + '% solid)'; };
+  const lookChanged = e => { const el = e.target.closest('[data-lk]'); if (!el) return; const k = el.dataset.lk;
+    const v = el.type === 'checkbox' ? el.checked : el.type === 'range' ? +el.value : el.value;
+    S.look = {...S.look, [k]:v}; if (k === 'accent') S.look.accentMode = 'pick';
+    store.set('look', S.look); drawLook(); changed(); };
+  document.querySelector('[data-pane="settings"]').addEventListener('input', lookChanged);
+  document.querySelector('[data-pane="settings"]').addEventListener('change', lookChanged);
+  $('lk-reset').onclick = () => { S.look = {}; store.set('look', S.look); drawLook(); changed(); status('Back to the original look.'); };
+  $('lk-sample').onclick = () => { const r = P.detect('John 3:16', 'typed', true).refs[0]; if (r) showRef(r, 'typed'); };
+  drawLook(); lookStage.render();
   // sermon timer
   S.timer = {end:0, left:(+$('tb-min').value || 30) * 60, running:false};
   $('tb-min').onchange = () => { if (!S.timer.running) { S.timer = {end:0, left:(+$('tb-min').value || 30) * 60, running:false}; changed(); } };
