@@ -13,6 +13,7 @@ For a see-through livestream overlay, set an output to *Lower thirds only* and a
 
 ## What it does
 
+- **Text size:** A− / A+ under the previews changes the text on every output; each output in the Outputs list also has its own size.
 - **GO LIVE button:** one click opens every output, starts listening and, if OBS is set up (Stream tab), starts the OBS stream to YouTube or Facebook. Click again to end.
 - **Sermon points:** say “my topic today is…”, “my first point is…”, “secondly…”, “point number three…” and each point goes on screen as it is said. “In summary” or “let me recap” shows all the points. Works without AI or internet; you can also type or edit points.
 - **Videos and audio:** add, play and remove them. The list is kept on this computer for next time.

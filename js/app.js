@@ -38,11 +38,11 @@ const S = {
   media:{file:null,playing:false,t:0}, mediaOn:store.get('mediaOn',{presentation:true,center:true,stream:true}), mverse:false,
   caps:store.get('caps',false), capsOn:store.get('capsOn',{presentation:false,stream:true}), caption:'',
   streamVerse:store.get('streamVerse','side'), ver:store.get('ver','KJV'), ver2:store.get('ver2',''),
-  outputs:store.get('outputs', DEFAULT_OUTPUTS.map(({id, name}) => ({id, name}))), layout:store.get('layout3', Object.fromEntries(DEFAULT_OUTPUTS.map(o => [o.id, o.show]))), topStrip:store.get('topStrip',true),
+  textSize:store.get('textSize', 100), outSize:store.get('outSize', {}), outputs:store.get('outputs', DEFAULT_OUTPUTS.map(({id, name}) => ({id, name}))), layout:store.get('layout3', Object.fromEntries(DEFAULT_OUTPUTS.map(o => [o.id, o.show]))), topStrip:store.get('topStrip',true),
   slide:null, slideShow:false, black:false, logoShow:false, logo:null, ticker:'', tickerOn:false, alert:'', timer:{end:0, left:30 * 60, running:false}, next:'', captionTr:''
 };
 const chan = 'BroadcastChannel' in window ? new BroadcastChannel('church-presenter') : null;
-const shared = () => ({verse:S.verse,show:S.show,pos:S.pos,ann:S.ann,annShow:S.annShow,bg:S.bg,streamBg:S.streamBg,media:S.media,mediaOn:S.mediaOn,mverse:S.mverse,caps:S.caps,capsOn:S.capsOn,caption:S.caption,layout:S.layout,outputs:S.outputs,topStrip:S.topStrip,streamVerse:S.streamVerse,slide:S.slide,slideShow:S.slideShow,black:S.black,logoShow:S.logoShow,logo:S.logo,ticker:S.ticker,tickerOn:S.tickerOn,alert:S.alert,timer:S.timer,next:S.next,captionTr:S.captionTr});
+const shared = () => ({verse:S.verse,show:S.show,pos:S.pos,ann:S.ann,annShow:S.annShow,bg:S.bg,streamBg:S.streamBg,media:S.media,mediaOn:S.mediaOn,mverse:S.mverse,caps:S.caps,capsOn:S.capsOn,caption:S.caption,layout:S.layout,outputs:S.outputs,textSize:S.textSize,outSize:S.outSize,topStrip:S.topStrip,streamVerse:S.streamVerse,slide:S.slide,slideShow:S.slideShow,black:S.black,logoShow:S.logoShow,logo:S.logo,ticker:S.ticker,tickerOn:S.tickerOn,alert:S.alert,timer:S.timer,next:S.next,captionTr:S.captionTr});
 let frozen = false;
 function send(force) { if (frozen && !force) return; if (chan && !ROLE) try { chan.postMessage({type:'state', S:shared()}); } catch (e) {} }
 
@@ -77,6 +77,9 @@ class Stage {
     this.root.classList.toggle('alpha', alpha); if (!this.preview && ROLE) document.body.classList.toggle('alpha', alpha);
     if (role !== this.role) { this.role = role; this.bgKey = this.mediaKey = this.verseKey = this.annKey = ''; if (role !== 'stream' && camStream && !this.preview) { camStream.getTracks().forEach(t => t.stop()); camStream = null; this.cam.srcObject = null; } }
     this.root.classList.toggle('off', role === 'off');
+    // text size: the size for every output times this output's own size
+    const ts = ((S.textSize || 100) / 100) * (((this.pos && S.outSize && S.outSize[this.pos]) || 100) / 100);
+    if (ts !== this.ts) { this.ts = ts; this.root.style.setProperty('--ts', ts); this.verseKey = ''; requestAnimationFrame(() => this.fit()); }
     this.root.classList.toggle('stagerole', role === 'stage');
     if (role === 'off') { this.media.pause(); return; }
     // background
@@ -178,7 +181,7 @@ class Stage {
   fit() {
     const H = this.root.clientHeight; if (!H) return;
     if (S.verse) {
-      const t = this.vtxt, V = this.V; const strip = V.classList.contains('lower') || V.classList.contains('top'); let hi = H * (strip ? .055 : .085), lo = H * .022;
+      const t = this.vtxt, V = this.V; const strip = V.classList.contains('lower') || V.classList.contains('top'); const ts = this.ts || 1; let hi = H * (strip ? .055 : .085) * ts, lo = H * .022 * ts;
       t.style.fontSize = hi + 'px';
       if (V.scrollHeight > V.clientHeight + 1) {
         for (let i = 0; i < 12; i++) { const m = (hi + lo) / 2; t.style.fontSize = m + 'px'; if (V.scrollHeight > V.clientHeight + 1) hi = m; else lo = m; }
@@ -277,6 +280,7 @@ async function initConsole() {
       <input type="text" value="${escH(o.name)}" data-name aria-label="Output name">
       <select data-lay="${o.id}" aria-label="What ${escH(o.name)} shows">${showOpts}</select>
       <select data-disp aria-label="Display for ${escH(o.name)}"><option value="">${screenInfo ? 'This display' : 'Any display'}</option>${screenInfo ? screenInfo.screens.map((s, j) => `<option value="${j}">${escH(s.label || 'Display ' + (j + 1))}${s.isPrimary ? ' (main)' : ''}</option>`).join('') : ''}</select>
+      <select data-ts aria-label="Text size on ${escH(o.name)}">${[60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 175, 200].map(v => `<option value="${v}"${((S.outSize || {})[o.id] || 100) === v ? ' selected' : ''}>Aa ${v}%</option>`).join('')}</select>
       <button data-open="${o.id}" class="go" title="Open this output in its own window">Open</button>
       <button data-full="${o.id}" title="Show this preview full screen">⛶</button>
       <button data-del title="Remove this output">✕</button>
@@ -291,6 +295,7 @@ async function initConsole() {
   $('outlist').onchange = e => {
     const o = outOf(e.target);
     if (e.target.matches('[data-lay]')) { S.layout = {...S.layout, [o.id]:e.target.value}; saveOutputs(); changed(); }
+    if (e.target.matches('[data-ts]')) { S.outSize = {...S.outSize, [o.id]:+e.target.value}; store.set('outSize', S.outSize); changed(); status('Text on ' + o.name + ' set to ' + e.target.value + '%.'); }
     if (e.target.matches('[data-disp]')) { o.disp = e.target.value === '' ? null : +e.target.value; saveOutputs(); }
   };
   $('outlist').oninput = e => { if (!e.target.matches('[data-name]')) return; const o = outOf(e.target); o.name = e.target.value || 'Output'; saveOutputs();
@@ -964,6 +969,13 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     }
   };
   drawLive();
+
+  // ---------- text size for every output ----------
+  const drawTS = () => { $('ts-val').textContent = S.textSize + '%'; };
+  const setTS = v => { S.textSize = Math.max(50, Math.min(250, v)); store.set('textSize', S.textSize); drawTS(); changed(); };
+  $('ts-dn').onclick = () => setTS(S.textSize - 10); $('ts-up').onclick = () => setTS(S.textSize + 10);
+  $('ts-val').ondblclick = () => setTS(100); $('ts-val').title = 'Double-click to reset to 100%';
+  drawTS();
   // sermon timer
   S.timer = {end:0, left:(+$('tb-min').value || 30) * 60, running:false};
   $('tb-min').onchange = () => { if (!S.timer.running) { S.timer = {end:0, left:(+$('tb-min').value || 30) * 60, running:false}; changed(); } };
