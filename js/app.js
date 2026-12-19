@@ -3,8 +3,8 @@
 // version actually loaded (browsers and the service worker can cache the old one).
 // Bump ASSET_V with every release: it cache-busts css/js/data URLs in index.html,
 // loadBibleData() and the service worker precache list (keep all three in step).
-const BUILD = 'Build 2026-12-19 · themes';
-const ASSET_V = '20261219-themes';
+const BUILD = 'Build 2026-12-19 · media controls';
+const ASSET_V = '20261219-media-controls';
 const $ = id => document.getElementById(id);
 const escH = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store = {
@@ -152,7 +152,8 @@ function send(force) {
 }
 
 // ---------- a screen ----------
-const fileKey = f => f ? f.name + '|' + f.size + '|' + f.lastModified : '';
+const fileKey = f => f ? (f._id ? f._id + '|' + (f._rev || 0) + '|' : '') + f.name + '|' + f.size + '|' + f.lastModified : '';
+const revokeUrl = f => { const k = fileKey(f); if (urls[k]) { try { URL.revokeObjectURL(urls[k]); } catch (e) {} delete urls[k]; } };
 const urls = {};
 const urlFor = f => urls[fileKey(f)] || (urls[fileKey(f)] = URL.createObjectURL(f));
 
@@ -734,7 +735,7 @@ async function initConsole() {
     $('master').classList.toggle('show', !!S.media.file);
     $('mplay').textContent = S.media.playing ? 'Pause' : 'Play';
     const bk = S.bg.kind === 'preset' ? 'p' + S.bg.i : 'f' + fileKey(S.bg.file);
-    document.querySelectorAll('#bgs button').forEach(b => b.classList.toggle('on', b.dataset.k === bk));
+    document.querySelectorAll('#bgs [data-k]').forEach(b => b.classList.toggle('on', b.dataset.k === bk));
     document.querySelectorAll('#playlist li').forEach((li, i) => li.classList.toggle('cur', playlist[i] === S.media.file));
     drawAnnList();
   }
@@ -758,17 +759,97 @@ async function initConsole() {
     document.querySelectorAll('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== b.dataset.tab);
   });
 
+  // Files kept on this computer (backdrops, media list, logo, plan pictures)
+  // live in IndexedDB; their names/order live in localStorage via store.
+  const idb = {
+    db: null,
+    open() { return this.db || (this.db = new Promise((ok, no) => { const r = indexedDB.open('church-presenter', 1); r.onupgradeneeded = () => r.result.createObjectStore('files'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); })); },
+    async put(k, v) { try { const d = await this.open(); await new Promise((ok, no) => { const t = d.transaction('files', 'readwrite'); t.objectStore('files').put(v, k); t.oncomplete = ok; t.onerror = () => no(t.error); t.onabort = () => no(t.error); }); return true; } catch (e) { return false; } },
+    async del(k) { try { const d = await this.open(); d.transaction('files', 'readwrite').objectStore('files').delete(k); } catch (e) {} },
+    async get(k) { try { const d = await this.open(); return await new Promise(ok => { const r = d.transaction('files').objectStore('files').get(k); r.onsuccess = () => ok(r.result || null); r.onerror = () => ok(null); }); } catch (e) { return null; } }
+  };
+  const asFile = (blob, id) => blob ? (blob instanceof File ? blob : new File([blob], id, {type:blob.type, lastModified:0})) : null;
+
   // ---------- backdrops ----------
+  // The operator's own backdrop pictures/videos are kept on this computer
+  // (file in IndexedDB under 'bg:<id>', list in localStorage), like the media
+  // playlist, so they are still here next time — and delete/replace stick.
+  let bgTouched = false; // operator picked a backdrop this session
+  const saveUserBgs = () => store.set('userBgs', userBgs.map(f => ({id:f._id, name:f.name, type:f.type, lastModified:f.lastModified || 0})));
+  const bgId = () => 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const isBgFile = f => !!f && /^(image|video)\//.test(f.type || '');
   function drawBgs() {
     $('bgs').innerHTML = BGS.map((b, i) => `<button data-k="p${i}" style="background:${b.c}" aria-label="${escH(b.n)}"><span>${escH(b.n)}</span></button>`).join('') +
-      userBgs.map((f, i) => `<button data-k="f${escH(fileKey(f))}" data-u="${i}" ${f.type.startsWith('image') ? `style="background-image:url('${urlFor(f)}')"` : ''} aria-label="${escH(f.name)}"><span>${f.type.startsWith('video') ? 'Video: ' : ''}${escH(f.name)}</span></button>`).join('');
+      userBgs.map((f, i) => `<div class="thumb"><button data-k="f${escH(fileKey(f))}" data-u="${i}" ${f.type.startsWith('image') ? `style="background-image:url('${urlFor(f)}')"` : ''} aria-label="Use backdrop ${escH(f.name)}"><span>${f.type.startsWith('video') ? 'Video: ' : ''}${escH(f.name)}</span></button><span class="thumbtools"><button type="button" class="bgt" data-bgreplace="${i}" title="Replace ${escH(f.name)} with another picture or video" aria-label="Replace ${escH(f.name)}">⇄</button><button type="button" class="bgt bgdel" data-bgdel="${i}" title="Delete ${escH(f.name)}" aria-label="Delete ${escH(f.name)}">✕</button></span></div>`).join('');
     drawConsole();
   }
-  $('bgs').onclick = e => { const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.u != null) S.bg = {kind:'file', file:userBgs[+b.dataset.u]}; else { S.bg = {kind:'preset', i:+b.dataset.k.slice(1)}; store.set('bg', S.bg.i); }
-    changed(); };
-  $('bgfile').onchange = e => { const fs = [...e.target.files]; if (!fs.length) return; userBgs.push(...fs); S.bg = {kind:'file', file:fs[0]}; drawBgs(); changed(); e.target.value = ''; };
+  const setBgFile = f => { bgTouched = true; S.bg = {kind:'file', file:f}; store.set('bgFile', f._id || ''); };
+  const setBgPreset = i => { bgTouched = true; S.bg = {kind:'preset', i}; store.set('bg', i); store.set('bgFile', ''); };
+  async function deleteUserBg(i) {
+    const f = userBgs[i]; if (!f) return;
+    const active = S.bg.kind === 'file' && S.bg.file === f;
+    // Deleting what is on the screens right now is the one case worth a
+    // confirm; anything else goes straight away with a status message.
+    if (active && !confirm('Delete "' + f.name + '"? It is on the screens now, so they will switch to a preset backdrop.')) return;
+    userBgs.splice(i, 1);
+    if (f._id) idb.del('bg:' + f._id);
+    saveUserBgs();
+    if (active) { const i0 = store.get('bg', 0); setBgPreset(BGS[i0] ? i0 : 0); }
+    drawBgs(); changed(); revokeUrl(f);
+    status('Deleted backdrop ' + f.name + (active ? '. The screens now show a preset backdrop.' : '.'));
+  }
+  let replaceAt = -1;
+  $('bgs').onclick = e => {
+    const del = e.target.closest('[data-bgdel]');
+    if (del) { deleteUserBg(+del.dataset.bgdel); return; }
+    const rep = e.target.closest('[data-bgreplace]');
+    if (rep) { replaceAt = +rep.dataset.bgreplace; const f = userBgs[replaceAt];
+      if (f) { status('Choose a picture or video to replace ' + f.name + '.'); $('bgreplace').click(); } return; }
+    const b = e.target.closest('button'); if (!b || b.dataset.k == null) return;
+    if (b.dataset.u != null) setBgFile(userBgs[+b.dataset.u]); else setBgPreset(+b.dataset.k.slice(1));
+    changed();
+  };
+  $('bgreplace').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = '';
+    const i = replaceAt; replaceAt = -1;
+    if (!f || i < 0 || !userBgs[i]) return; // picker cancelled: nothing changes
+    if (!isBgFile(f)) { status('That file is not a picture or video, so ' + userBgs[i].name + ' was not replaced.'); return; }
+    const old = userBgs[i], active = S.bg.kind === 'file' && S.bg.file === old;
+    f._id = old._id || bgId(); f._rev = (old._rev || 0) + 1; // same slot, fresh identity for the screens
+    userBgs[i] = f;
+    if (active) setBgFile(f);
+    drawBgs(); changed(); revokeUrl(old);
+    const kept = await idb.put('bg:' + f._id, f); saveUserBgs();
+    status('Replaced ' + old.name + ' with ' + f.name + '.' + (kept ? '' : ' It is too big to keep for next time, so add it again after closing the app.'));
+  };
+  $('bgfile').onchange = async e => {
+    const all = [...e.target.files]; e.target.value = '';
+    const fs = all.filter(isBgFile);
+    if (!fs.length) { if (all.length) status('Those files are not pictures or videos, so no backdrop was added.'); return; }
+    for (const f of fs) { f._id = bgId(); userBgs.push(f); }
+    setBgFile(fs[0]); drawBgs(); changed();
+    let lost = 0; for (const f of fs) if (!(await idb.put('bg:' + f._id, f))) lost++;
+    saveUserBgs();
+    status('Added backdrop ' + fs.map(f => f.name).join(', ') + '. Use ⇄ on its tile to replace it or ✕ to delete it.' +
+      (all.length > fs.length ? ' ' + (all.length - fs.length) + ' file(s) were skipped — not pictures or videos.' : '') +
+      (lost ? ' ' + lost + ' file(s) are too big to keep for next time.' : ''));
+  };
   drawBgs();
+  // Bring back the backdrops added last time, and the one that was on screen.
+  Promise.all((store.get('userBgs', []) || []).map(async x => {
+    if (!x || !x.id) return null;
+    const b = await idb.get('bg:' + x.id); if (!b) return null;
+    const f = b instanceof File ? b : new File([b], x.name || 'backdrop', {type:x.type || b.type, lastModified:x.lastModified || 0});
+    f._id = x.id; return f;
+  })).then(fs => {
+    const ok = fs.filter(Boolean);
+    if (!ok.length) { saveUserBgs(); return; }
+    userBgs.unshift(...ok); // saved order first, anything just added stays after
+    const want = store.get('bgFile', '');
+    const active = !bgTouched && want && ok.find(f => f._id === want);
+    if (active) S.bg = {kind:'file', file:active};
+    drawBgs(); changed(); saveUserBgs();
+  });
 
   // ---------- media ----------
   const m = $('master');
@@ -1031,14 +1112,6 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   $('lang').onchange = () => { store.set('lang', $('lang').value); offlineReady = false; if (rec && listening) { rec.lang = $('lang').value; try { rec.stop(); } catch (e) {} } };
 
   // ================= service plan, songs, notes, quick controls =================
-  const idb = {
-    db: null,
-    open() { return this.db || (this.db = new Promise((ok, no) => { const r = indexedDB.open('church-presenter', 1); r.onupgradeneeded = () => r.result.createObjectStore('files'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); })); },
-    async put(k, v) { try { const d = await this.open(); await new Promise((ok, no) => { const t = d.transaction('files', 'readwrite'); t.objectStore('files').put(v, k); t.oncomplete = ok; t.onerror = () => no(t.error); t.onabort = () => no(t.error); }); return true; } catch (e) { return false; } },
-    async del(k) { try { const d = await this.open(); d.transaction('files', 'readwrite').objectStore('files').delete(k); } catch (e) {} },
-    async get(k) { try { const d = await this.open(); return await new Promise(ok => { const r = d.transaction('files').objectStore('files').get(k); r.onsuccess = () => ok(r.result || null); r.onerror = () => ok(null); }); } catch (e) { return null; } }
-  };
-  const asFile = (blob, id) => blob ? (blob instanceof File ? blob : new File([blob], id, {type:blob.type, lastModified:0})) : null;
   const SECTIONS = ['Opening', 'Worship', 'Announcements', 'Scripture', 'Sermon', 'Closing'];
   const TYPES = {text:'Text', song:'Song', notes:'Notes', image:'Picture', verse:'Verse', ann:'Announcement'};
   const sample = {sections:[

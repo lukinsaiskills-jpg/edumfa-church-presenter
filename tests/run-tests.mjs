@@ -240,7 +240,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   for (const f of ['css/app.css','js/app.js','js/parser.js','data/kjv.js'])
     ok('sw precaches versioned ' + f, sw.includes("'" + f + "' + V"));
   ok('Bible data load cache-busted off file://', app.includes("IS_FILE ? '' : '?v=' + ASSET_V"));
-  ok('SW cache bumped past v15', /church-presenter-v(1[6-9]|[2-9]\d)/.test(sw));
+  ok('SW cache bumped past v16', /church-presenter-v(1[7-9]|[2-9]\d)/.test(sw));
   ok('SW precache bypasses HTTP cache', sw.includes("cache:'reload'"));
   ok('SW revalidates app files', sw.includes("cache:'no-cache'"));
   ok('SW skipWaiting + clients.claim', sw.includes('skipWaiting') && sw.includes('clients.claim'));
@@ -274,6 +274,25 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   for (const [name, verse, box] of [['default','#ffffff','#0a0a14'],['light','#1d2433','#ffffff'],['midnight','#ffffff','#081226'],['purple','#ffffff','#1c0b33'],['gold','#fff7e0','#241703']])
     ok('verse contrast > 7:1 (' + name + ')', ratio(verse, box) > 7, ratio(verse,box).toFixed(1));
   ok('docs mention theme + hard refresh', readme.includes('Themes (Settings)') && readme.includes('Ctrl+Shift+R') && startHere.includes('"Theme"'));
+}
+
+// ---------- backdrop media delete/replace ----------
+{
+  const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
+  ok('replace picker in HTML, same accept as Add', html.includes('id="bgreplace" accept="image/*,video/*"') && html.includes('id="bgfile" accept="image/*,video/*"'));
+  ok('user tiles get replace + delete controls', app.includes('data-bgreplace') && app.includes('data-bgdel') && app.includes('class="thumbtools"'));
+  ok('controls labelled with file name', app.includes('aria-label="Replace ${escH(f.name)}"') && app.includes('aria-label="Delete ${escH(f.name)}"'));
+  ok('preset tiles have no delete/replace (only userBgs map emits them)', (app.match(/data-bgdel/g) || []).length >= 2 && app.includes("userBgs.map((f, i) => `<div class=\"thumb\">"));
+  ok('controls always visible, touch-sized', css.includes('.thumbs .thumbtools') && css.includes('.thumbs .bgt{width:30px;height:30px'));
+  ok('delete cleans IndexedDB + list + object URL', app.includes("idb.del('bg:' + f._id)") && app.includes('saveUserBgs()') && app.includes('revokeUrl(f)'));
+  ok('delete active confirms + falls back to preset', app.includes('It is on the screens now') && app.includes('setBgPreset(BGS[i0] ? i0 : 0)'));
+  ok('replace keeps slot/id, bumps revision', app.includes('userBgs[i] = f') && app.includes('f._id = old._id') && app.includes('f._rev = (old._rev || 0) + 1'));
+  ok('replace cancel is a no-op', app.includes('picker cancelled: nothing changes'));
+  ok('invalid backdrop files rejected on add + replace', app.includes('isBgFile') && app.includes('was not replaced'));
+  ok('user backdrops persisted + restored', app.includes("store.set('userBgs'") && app.includes("store.get('userBgs', [])") && app.includes("idb.put('bg:' + f._id, f)") && app.includes("store.set('bgFile'"));
+  ok('media playlist remove persists', app.includes('const removeMedia') && app.includes("idb.del('m:' + f._id)") && app.includes('saveMedia()'));
+  ok('build stamp is media-controls build', html.includes('media controls') && app.includes("const BUILD = 'Build 2026-12-19 · media controls'"));
+  ok('docs mention backdrop replace/delete', readme.includes('⇄') && startHere.includes('replace it'));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

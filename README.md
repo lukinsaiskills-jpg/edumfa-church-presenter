@@ -20,6 +20,7 @@ For a see-through livestream overlay, set an output to *Lower thirds only* and a
 - **Text size:** A− / A+ under the previews changes the text on every output (including the livestream); each output in the Outputs list also has its own size.
 - **GO LIVE button:** one click opens every output, starts listening and, if OBS is set up (Stream tab), starts the OBS stream to YouTube or Facebook. Click again to end.
 - **Sermon points:** say “my topic today is…”, “my first point is…”, “secondly…”, “point number three…” and each point goes on screen as it is said. “In summary” or “let me recap” shows all the points. Works without AI or internet; you can also type or edit points.
+- **Your own backdrops (Looks):** add pictures or looping videos as backdrops; they are kept on this computer for next time, including which one was on screen. Each of your tiles has **⇄** to replace it with another picture/video (same place in the grid; if it is on screen, the screens update straight away) and **✕** to delete it (deleting the one on screen asks first, then falls back to a preset backdrop). Preset backdrops cannot be deleted.
 - **Videos and audio:** add, play and remove them. The list is kept on this computer for next time.
 - **Bible versions:** KJV, New Heart English Bible (NHEB), ASV, Bible in Basic English (BBE) and Young's Literal (YLT), all public domain. Switch from the menu or by voice ("read it in the ASV"), or show two side by side. Copyrighted versions such as NIV, NKJV and ESV cannot be bundled.
 - **Livestream verses that never cover the preacher:** the camera shrinks to the left and the verse appears beside it (or along the bottom, if you prefer).
@@ -39,7 +40,7 @@ For a see-through livestream overlay, set an output to *Lower thirds only* and a
 
 **From the website (also the full app):** open it in **Google Chrome or Microsoft Edge** (speech recognition needs one of them and an internet connection). Allow the microphone, and pop-ups so the screen windows can open.
 
-**Updates:** the control window shows its build (for example “Build 2026-12-19 · themes”) next to the title and at the bottom of Settings, so you can confirm the latest version loaded. The app checks for a new version on load and shows an “update ready — refresh” notice instead of reloading mid-service. If a feature still looks missing, press **Ctrl+Shift+R** once to reload past the browser's saved copy.
+**Updates:** the control window shows its build (for example “Build 2026-12-19 · media controls”) next to the title and at the bottom of Settings, so you can confirm the latest version loaded. The app checks for a new version on load and shows an “update ready — refresh” notice instead of reloading mid-service. If a feature still looks missing, press **Ctrl+Shift+R** once to reload past the browser's saved copy.
 
 1. Click **Find displays**, choose a display for each output, and press **Open** next to that output.
 2. Click each window once for full screen. Use the menu under each preview to change what it shows.

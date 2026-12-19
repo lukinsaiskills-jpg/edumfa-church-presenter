@@ -54,6 +54,12 @@ position". Drag the size slider, choose left/middle/right and
 top/middle/bottom, and nudge with the move sliders. The preview
 updates as you drag. "Reset" puts it back to big in the middle.
 
+Your own backdrop pictures/videos (Looks tab) are kept on this
+computer for next time. On each of your tiles, tap the ⇄ button to
+replace it with another picture or video, or the ✕ button to delete
+it. If you delete the one showing on the screens, it asks first,
+then switches to a preset backdrop.
+
 To change the colours: Settings tab, "Theme" at the top. Pick
 Original dark, Light morning, Midnight blue, Royal purple or Warm
 gold. The control window and the screens change together, with a

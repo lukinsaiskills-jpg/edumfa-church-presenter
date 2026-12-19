@@ -4,6 +4,39 @@ Fixes for the top issues in `edumfa-church-presenter-review.md` (2026-12-19).
 The original clone was not modified and nothing was pushed to GitHub.
 No licence was added — that decision is still the owner's to make (see below).
 
+## Update — backdrop media delete/replace (Build 2026-12-19 · media controls)
+
+User request (screenshot of the Looks tab, arrow on their added
+"The secret place.jpg" tile): when media is added, be able to remove
+or delete it at will, or replace it.
+
+- **Controls on every user-added backdrop tile** (picture or looping
+  video): always-visible **⇄ Replace** and **✕ Delete** buttons
+  (top-right of the tile, touch-sized, keyboard accessible, labelled
+  with the file name). Preset gradient tiles get no such controls,
+  and the buttons never trigger backdrop selection.
+- **Delete** removes the tile, its IndexedDB file and its saved-list
+  entry, and revokes its object URL. Deleting the backdrop currently
+  on screen asks for confirmation first, then falls back to a preset
+  backdrop and syncs that to the outputs; deleting any other tile is
+  immediate with a status message.
+- **Replace** opens a picture/video picker and swaps the file in the
+  same grid slot (same saved id, revision bumped so screens refresh
+  even for a same-name file); if it was on screen, outputs update
+  immediately. Cancelling changes nothing; a non-picture/video file
+  is rejected with a status message (Add now validates the same way
+  and reports skipped/too-big files like the media playlist does).
+- **Persistence fixed along the way:** user backdrops were previously
+  in-memory only and vanished on reload. They are now kept on the
+  computer like the media playlist (IndexedDB `bg:<id>` + localStorage
+  list), restored on load, and the backdrop that was on screen comes
+  back too — so delete/replace genuinely stick across reloads.
+- Media-tab playlist remove (✕) verified working and persistent; no
+  change needed there.
+- Asset version `20261219-media-controls`, service worker cache
+  `church-presenter-v17`, build stamp "Build 2026-12-19 · media
+  controls".
+
 ## Update — reliable updates (cache fix) + themes (Build 2026-12-19 · themes)
 
 User report: the latest features were not showing on the published site
