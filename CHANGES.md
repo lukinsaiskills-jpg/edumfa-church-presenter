@@ -4,6 +4,35 @@ Fixes for the top issues in `edumfa-church-presenter-review.md` (2026-12-19).
 The original clone was not modified and nothing was pushed to GitHub.
 No licence was added — that decision is still the owner's to make (see below).
 
+## Update — overlays + announcement templates (Build 2026-12-19 · overlays + templates)
+
+FreeShow-inspired features chosen by the user. Default behaviour is
+unchanged: every overlay starts off and announcements without a design
+render exactly as before.
+
+- **Overlays (Looks tab):** Vignette, Clock (optional date, corner and
+  size choices), Bottom shade, Top shade and Soft glow, each toggleable
+  with a strength slider, drawn above the backdrop/media but below
+  verse/slide text (pointer-events none, so previews stay clickable).
+  Screen choices: presentation + center wall by default, livestream and
+  stage view optional; the clock is not duplicated on stage view. The
+  see-through lower-thirds output never gets overlays, and blackout
+  still blacks out. Persisted (`cp.overlays`) and synced to outputs via
+  BroadcastChannel + storage fallback; works from file:// and localhost.
+- **Announcement templates (Notices tab):** Welcome, Offering, Prayer,
+  Bible study, Youth service, Thanksgiving, Special programme,
+  Birthday/celebration and blank/classic designs. Tapping one fills the
+  form and selects the design (accent bar, glow, kicker, meta pills);
+  saved announcements remember their design (`tpl`), AI announcements
+  keep the selected design, plan announcement items can carry one, and
+  slide-grid thumbnails show the template accent. **Save as my
+  template** stores the operator's own design + wording
+  (`cp.annTemplates`, deletable from the grid). Accents checked for
+  contrast against the announcement panel in every theme.
+- Asset version `20261219-overlays-templates`, service worker cache
+  `church-presenter-v21`, build stamp "Build 2026-12-19 · overlays +
+  templates".
+
 ## Update — presentation bundle (Build 2026-12-19 · presentation bundle)
 
 User chose the full FreeShow-inspired presentation bundle: visual slide

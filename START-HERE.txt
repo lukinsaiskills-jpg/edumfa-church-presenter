@@ -94,6 +94,16 @@ website. Pick one way of running it (option A is best locally) and
 stick to it, or you will think your settings have disappeared.
 They have not — you are just looking at a different address.
 
+Overlays and announcement designs
+---------------------------------
+In Looks, the Overlays section adds finishing touches over the
+backdrop: a vignette, a clock (with date), top/bottom shades and a
+soft glow. They are all off until you switch them on, and you choose
+which screens they show on.
+In Notices, tap an announcement template (Welcome, Offering, Prayer
+and more) to fill in the words and design, edit them, then Show or
+Save. "Save as my template" keeps your own design for next time.
+
 If something looks wrong
 ------------------------
 - Buttons do nothing / Bible will not load: you are probably opening
@@ -108,7 +118,7 @@ If something looks wrong
   and check the internet connection.
 - Old version keeps showing on the website: check the build label
   next to the "Church presenter" title (for example "Build
-  2026-12-19 - presentation bundle"). If it is not the newest, press Ctrl+Shift+R
+  2026-12-19 - overlays + templates"). If it is not the newest, press Ctrl+Shift+R
   once to reload past the saved offline copy. The app also checks
   for updates by itself and shows an "update ready" message with a
   Refresh button when a new version has arrived.

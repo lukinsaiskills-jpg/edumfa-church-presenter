@@ -8,7 +8,7 @@
 <meta name="description" content="Church presentation app: hears Bible references and shows the verse, makes announcement slides from live speech, plays videos, and drives presentation, livestream and backdrop screens.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&family=Lora:ital,wght@0,500;0,600;0,700;1,500&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Playfair+Display:ital,wght@0,500;0,700;1,500&family=Montserrat:ital,wght@0,500;0,700;0,800;1,500&family=Open+Sans:ital,wght@0,500;0,700;1,500&family=Roboto+Slab:wght@500;700&family=Oswald:wght@500;700&family=Poppins:ital,wght@0,500;0,700;0,800;1,500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=20261219-presentation-bundle">
+<link rel="stylesheet" href="css/app.css?v=20261219-overlays-templates">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -24,7 +24,7 @@
 </svg>
 <div class="app">
 <header class="top">
-  <div class="brand"><span class="mark" aria-hidden="true"></span><span>Church presenter</span><span class="build-stamp" title="App version — if this is not the latest build, hard-refresh with Ctrl+Shift+R">Build 2026-12-19 · presentation bundle</span></div>
+  <div class="brand"><span class="mark" aria-hidden="true"></span><span>Church presenter</span><span class="build-stamp" title="App version — if this is not the latest build, hard-refresh with Ctrl+Shift+R">Build 2026-12-19 · overlays + templates</span></div>
   <button class="livepill" id="livepill" title="Go live: open every output, start listening and start the OBS stream. Click again to end."><i></i><span id="livetxt">GO LIVE</span></button>
   <div class="grp">
     <button id="tb-black" title="Make every screen black (B)">Black</button>
@@ -107,7 +107,10 @@
       </form>
       <ul class="list" id="results"></ul>
       <p class="hint">A range like Romans 2:3-6 shows two verses at a time and moves on as it is read aloud. Shortcuts: <kbd>←</kbd> <kbd>→</kbd> previous and next verses, <kbd>Page Up</kbd> <kbd>Page Down</kbd> verse pages, <kbd>Esc</kbd> clear the screen, <kbd>/</kbd> find a verse.</p></div>
-      <div class="pane" data-pane="ann" role="tabpanel" id="pane-ann" aria-labelledby="tab-ann" hidden><h2>Announcement slide</h2><form id="annform" class="col" style="gap:8px">
+      <div class="pane" data-pane="ann" role="tabpanel" id="pane-ann" aria-labelledby="tab-ann" hidden><h2>Announcement templates</h2>
+      <p class="hint" style="margin:0">Tap a design to fill in the announcement below, edit the words, then Show or Save. The design is remembered with the announcement.</p>
+      <div class="tplgrid" id="anntpl" role="group" aria-label="Announcement templates"></div>
+      <h2 style="margin-top:6px">Announcement slide</h2><form id="annform" class="col" style="gap:8px">
         <input type="text" id="a-title" placeholder="Title, for example Youth Camp 2027" aria-label="Title">
         <div class="grid2">
           <input type="text" id="a-when" placeholder="When" aria-label="When">
@@ -118,6 +121,7 @@
           <button type="submit" id="a-show">Show announcement</button>
           <button type="button" id="a-hide">Hide</button>
           <button type="button" id="a-save">Save to list</button>
+          <button type="button" id="a-savetpl" title="Keep this design and wording as your own template">Save as my template</button>
           <button type="button" id="a-new">New</button>
         </div>
       </form>
@@ -143,7 +147,32 @@
         <div class="row" style="margin-top:10px"><label class="file">Add your own pictures or looping videos<input type="file" id="bgfile" accept="image/*,video/*" multiple></label></div>
         <input type="file" id="bgreplace" accept="image/*,video/*" hidden aria-hidden="true" tabindex="-1">
         <p class="hint">The backdrop fills the main screen and sits behind the verses on the presentation screens. Your own pictures and videos are kept on this computer for next time: use <b>⇄</b> on a tile to replace it, or <b>✕</b> to delete it.</p>
-        <label class="switch"><input type="checkbox" id="topstrip" checked> When a verse shows, also show it big on the backdrop (center) screen</label></div>
+        <label class="switch"><input type="checkbox" id="topstrip" checked> When a verse shows, also show it big on the backdrop (center) screen</label>
+        <h2 style="margin-top:14px">Overlays</h2>
+        <p class="hint" style="margin:0">Finishing touches over the backdrop, under the verse and slide text. All off until you switch them on. They never appear on the see-through lower-thirds output, so OBS transparency stays clean.</p>
+        <div class="ovlctl">
+          <div class="ovlrow"><label class="switch"><input type="checkbox" id="ov-vignette"> Vignette (darkened edges)</label>
+            <input type="range" id="ov-vignette-i" min="0" max="100" step="5" value="55" aria-label="Vignette strength"></div>
+          <div class="ovlrow"><label class="switch"><input type="checkbox" id="ov-clock"> Clock</label>
+            <select id="ov-clock-pos" aria-label="Clock position">
+              <option value="top-right">Top right</option><option value="top-left">Top left</option>
+              <option value="bottom-right">Bottom right</option><option value="bottom-left">Bottom left</option></select>
+            <label class="switch"><input type="checkbox" id="ov-clock-date" checked> Show the date under the clock</label>
+            <input type="range" id="ov-clock-size" min="60" max="200" step="10" value="100" aria-label="Clock size"></div>
+          <div class="ovlrow"><label class="switch"><input type="checkbox" id="ov-scrimb"> Bottom shade (helps lower text read)</label>
+            <input type="range" id="ov-scrimb-i" min="0" max="100" step="5" value="55" aria-label="Bottom shade strength"></div>
+          <div class="ovlrow"><label class="switch"><input type="checkbox" id="ov-scrimt"> Top shade</label>
+            <input type="range" id="ov-scrimt-i" min="0" max="100" step="5" value="40" aria-label="Top shade strength"></div>
+          <div class="ovlrow"><label class="switch"><input type="checkbox" id="ov-glow"> Soft glow</label>
+            <input type="range" id="ov-glow-i" min="0" max="100" step="5" value="40" aria-label="Soft glow strength"></div>
+        </div>
+        <div class="row"><span class="hint" style="margin:0">Show overlays on:</span>
+          <label class="switch"><input type="checkbox" data-ovscreen="presentation" checked> Presentation</label>
+          <label class="switch"><input type="checkbox" data-ovscreen="center" checked> Center wall</label>
+          <label class="switch"><input type="checkbox" data-ovscreen="stream"> Livestream</label>
+          <label class="switch"><input type="checkbox" data-ovscreen="stage"> Stage view</label>
+        </div>
+        <p class="hint" style="margin:0">Stage view already has its own clock, so the clock overlay is not repeated there.</p></div>
       <div class="pane" data-pane="stream" role="tabpanel" id="pane-stream" aria-labelledby="tab-stream" hidden><h2>Livestream screen</h2><label class="f">Behind the verses on the livestream
           <select id="streambg"><option value="camera">The church camera</option><option value="green">Green screen (OBS puts your camera behind it)</option><option value="backdrop">The colorful backdrop</option></select>
         </label>
@@ -220,7 +249,7 @@
           <label class="switch"><input type="checkbox" data-ct="presentation"> Presentation</label>
           <label class="switch"><input type="checkbox" data-ct="stream" checked> Livestream</label>
         </div>
-        <p class="hint build-line">Church presenter · <span class="build-stamp">Build 2026-12-19 · presentation bundle</span>. If a new feature is missing, press Ctrl+Shift+R once to load the latest version.</p></div>
+        <p class="hint build-line">Church presenter · <span class="build-stamp">Build 2026-12-19 · overlays + templates</span>. If a new feature is missing, press Ctrl+Shift+R once to load the latest version.</p></div>
     </div>
   </aside>
   <section class="center">
@@ -284,7 +313,7 @@
 <select id="camsel" aria-label="Camera"></select>
 <!-- Classic scripts (not module scripts) so the app also runs when index.html
      is opened by double-clicking it from a local folder (file://). -->
-<script defer src="js/parser.js?v=20261219-presentation-bundle"></script>
-<script defer src="js/app.js?v=20261219-presentation-bundle"></script>
+<script defer src="js/parser.js?v=20261219-overlays-templates"></script>
+<script defer src="js/app.js?v=20261219-overlays-templates"></script>
 </body>
 </html>

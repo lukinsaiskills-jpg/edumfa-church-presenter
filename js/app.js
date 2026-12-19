@@ -3,8 +3,8 @@
 // version actually loaded (browsers and the service worker can cache the old one).
 // Bump ASSET_V with every release: it cache-busts css/js/data URLs in index.html,
 // loadBibleData() and the service worker precache list (keep all three in step).
-const BUILD = 'Build 2026-12-19 · presentation bundle';
-const ASSET_V = '20261219-presentation-bundle';
+const BUILD = 'Build 2026-12-19 · overlays + templates';
+const ASSET_V = '20261219-overlays-templates';
 const $ = id => document.getElementById(id);
 const escH = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store = {
@@ -61,6 +61,72 @@ const THEMES = {
 };
 function cleanTheme(v) { return Object.prototype.hasOwnProperty.call(THEMES, v) ? v : 'default'; }
 const themeOf = v => THEMES[cleanTheme(v)];
+
+// Overlays (Looks): finishing touches drawn above the backdrop/media but
+// below verse/slide text. Everything is OFF by default, so existing users
+// see no change until they switch something on. The see-through overlay
+// output never gets them (it must stay transparent for OBS).
+const OVL_DEFAULT = {
+  vignette:{on:false, intensity:55},
+  clock:{on:false, date:true, pos:'top-right', size:100},
+  scrimBottom:{on:false, intensity:55},
+  scrimTop:{on:false, intensity:40},
+  glow:{on:false, intensity:40},
+  screens:{presentation:true, center:true, stream:false, stage:false}
+};
+function cleanOverlays(v) {
+  const src = v && typeof v === 'object' ? v : {};
+  const layer = (d, x) => ({on:!!(x && x.on), intensity:Math.max(0, Math.min(100, x && x.intensity != null ? +x.intensity || 0 : d.intensity))});
+  const c = src.clock && typeof src.clock === 'object' ? src.clock : {};
+  const sc = src.screens && typeof src.screens === 'object' ? src.screens : {};
+  return {
+    vignette:layer(OVL_DEFAULT.vignette, src.vignette),
+    clock:{on:!!c.on, date:c.date !== false,
+      pos:['top-left','top-right','bottom-left','bottom-right'].includes(c.pos) ? c.pos : 'top-right',
+      size:Math.max(60, Math.min(200, +c.size || 100))},
+    scrimBottom:layer(OVL_DEFAULT.scrimBottom, src.scrimBottom),
+    scrimTop:layer(OVL_DEFAULT.scrimTop, src.scrimTop),
+    glow:layer(OVL_DEFAULT.glow, src.glow),
+    screens:{presentation:sc.presentation !== false, center:sc.center !== false, stream:!!sc.stream, stage:!!sc.stage}
+  };
+}
+// Which screens an overlay layer may appear on. The see-through overlay
+// output (alpha) is always excluded; Stage view has its own clock, so the
+// clock overlay is never duplicated there.
+function overlayApplies(ovl, role, alpha) {
+  if (alpha || role === 'off') return false;
+  const o = cleanOverlays(ovl);
+  return !!o.screens[role];
+}
+
+// Announcement templates (Notices): ready-made designs. Picking one fills
+// the form with sensible starting words and selects its design; the
+// operator edits, then shows/saves as usual. Saved announcements remember
+// their design id in `tpl`; old ones without it render exactly as before.
+// Accents are chosen dark/light enough to stay readable on the verse-box
+// background in every theme (checked in tests).
+const ANN_TEMPLATES = [
+  {id:'classic', name:'Blank / classic', kick:'Announcement', accent:'#ffd23f', accent2:'#f59e0b', title:'', when:'', where:'', details:[]},
+  {id:'welcome', name:'Welcome', kick:'You are welcome', accent:'#2ee6c5', accent2:'#20b9e6', title:'Welcome to church!', when:'Today', where:'Main auditorium', details:['We are glad you are here','Please see an usher if you need anything']},
+  {id:'offering', name:'Offering', kick:'Giving', accent:'#fbbf24', accent2:'#b45309', title:'Offering time', when:'', where:'', details:['Give as the Lord has blessed you','Thank you for your generosity']},
+  {id:'prayer', name:'Prayer', kick:'Let us pray', accent:'#a78bfa', accent2:'#6d28d9', title:'Prayer meeting', when:'Wednesday, 6:30 pm', where:'Main auditorium', details:['Come and let us seek God together','Bring a friend']},
+  {id:'biblestudy', name:'Bible study', kick:'Digging deep', accent:'#38bdf8', accent2:'#2563eb', title:'Bible study', when:'Tuesday, 6:30 pm', where:'', details:['Bring your Bible and a notebook','Questions are welcome']},
+  {id:'youth', name:'Youth service', kick:'Young and on fire', accent:'#fb7185', accent2:'#e11d48', title:'Youth service', when:'Friday, 5:00 pm', where:'Youth hall', details:['Music, word and fellowship','Invite a friend']},
+  {id:'thanksgiving', name:'Thanksgiving', kick:'With grateful hearts', accent:'#f59e0b', accent2:'#92400e', title:'Thanksgiving service', when:'', where:'', details:['Come with your thanksgiving offering','Testimonies are welcome']},
+  {id:'event', name:'Special programme', kick:'Special programme', accent:'#34d399', accent2:'#047857', title:'Special programme', when:'', where:'', details:['Ministering: ','Do not miss it']},
+  {id:'birthday', name:'Birthday / celebration', kick:'Celebration', accent:'#f472b6', accent2:'#be185d', title:'Happy birthday!', when:'', where:'', details:['We celebrate you today','May God bless your new year']}
+];
+const annTemplate = (id, custom) => ANN_TEMPLATES.find(t => t.id === id) ||
+  (Array.isArray(custom) ? custom.find(t => t && t.id === id) : null) || null;
+function cleanAnn(a, custom) {
+  if (!a || typeof a !== 'object') return null;
+  const out = {title:String(a.title || '').slice(0, 200), when:String(a.when || '').slice(0, 120),
+    where:String(a.where || '').slice(0, 120),
+    details:(Array.isArray(a.details) ? a.details : []).map(x => String(x).slice(0, 200)).filter(Boolean).slice(0, 8)};
+  const t = annTemplate(a.tpl, custom);
+  if (t && t.id !== 'classic') out.tpl = t.id;
+  return out;
+}
 // Pure decision for the "update ready" notice, kept separate so it is testable:
 // never announce the very first install, and never announce twice in a session
 // (which is what would turn an auto-reload into a reload loop).
@@ -139,6 +205,7 @@ function cleanPlanData(raw) {
         type, title:String(it.title || '').slice(0, 200), text:String(it.text || '').slice(0, 20000)};
       if (typeof it.imgId === 'string' && /^[\w-]+$/.test(it.imgId)) out.imgId = it.imgId;
       if (typeof it.songId === 'string' && /^[\w-]+$/.test(it.songId)) out.songId = it.songId;
+      if (typeof it.tpl === 'string' && /^[\w-]+$/.test(it.tpl)) out.tpl = it.tpl;
       return out;
     }).filter(Boolean)
   }));
@@ -159,12 +226,12 @@ function ensurePlanIds(plan) {
 // ---------- shared state: the control window owns it, screens mirror it ----------
 const S = {
   verse:null, show:false, pos:store.get('pos','left'),
-  ann:null, annShow:false,
+  ann:null, annShow:false, annCustom:store.get('annTemplates', []),
   bg:{kind:'preset',i:store.get('bg',0)}, streamBg:store.get('streamBg','camera'),
   media:{file:null,playing:false,t:0}, mediaOn:store.get('mediaOn',{presentation:true,center:true,stream:true}), mverse:false,
   caps:store.get('caps',false), capsOn:store.get('capsOn',{presentation:false,stream:true}), caption:'',
   streamVerse:store.get('streamVerse','side'), ver:store.get('ver','KJV'), ver2:store.get('ver2',''),
-  look:store.get('look', {}), theme:cleanTheme(store.get('theme', 'default')), scr:scrStart, textSize:store.get('textSize', 100), outSize:store.get('outSize', {}), outputs:store.get('outputs', DEFAULT_OUTPUTS.map(({id, name}) => ({id, name}))), layout:store.get('layout3', Object.fromEntries(DEFAULT_OUTPUTS.map(o => [o.id, o.show]))), topStrip:store.get('topStrip',true),
+  look:store.get('look', {}), theme:cleanTheme(store.get('theme', 'default')), overlays:cleanOverlays(store.get('overlays', null)), scr:scrStart, textSize:store.get('textSize', 100), outSize:store.get('outSize', {}), outputs:store.get('outputs', DEFAULT_OUTPUTS.map(({id, name}) => ({id, name}))), layout:store.get('layout3', Object.fromEntries(DEFAULT_OUTPUTS.map(o => [o.id, o.show]))), topStrip:store.get('topStrip',true),
   slide:null, slideShow:false, black:false, logoShow:false, logo:null, ticker:'', tickerOn:false, alert:'', timer:{end:0, left:30 * 60, running:false}, next:'', captionTr:''
 };
 // Stored output ids are interpolated into HTML attributes and element ids, so keep
@@ -194,7 +261,7 @@ if (!Array.isArray(S.outputs) || !S.outputs.length) S.outputs = DEFAULT_OUTPUTS.
   try { localStorage.removeItem('cp.timerPrev'); } catch (e) {} }
 document.documentElement.dataset.theme = cleanTheme(S.theme);
 let chan = null; try { chan = 'BroadcastChannel' in window ? new BroadcastChannel('church-presenter') : null; } catch (e) {} // may be unavailable on file://
-const shared = () => ({verse:S.verse,show:S.show,pos:S.pos,ann:S.ann,annShow:S.annShow,bg:S.bg,streamBg:S.streamBg,media:S.media,mediaOn:S.mediaOn,mverse:S.mverse,caps:S.caps,capsOn:S.capsOn,caption:S.caption,layout:S.layout,outputs:S.outputs,look:S.look,theme:cleanTheme(S.theme),scr:S.scr,textSize:S.textSize,outSize:S.outSize,topStrip:S.topStrip,streamVerse:S.streamVerse,slide:S.slide,slideShow:S.slideShow,black:S.black,logoShow:S.logoShow,logo:S.logo,ticker:S.ticker,tickerOn:S.tickerOn,alert:S.alert,timer:S.timer,next:S.next,captionTr:S.captionTr});
+const shared = () => ({verse:S.verse,show:S.show,pos:S.pos,ann:S.ann,annShow:S.annShow,annCustom:S.annCustom,bg:S.bg,streamBg:S.streamBg,media:S.media,mediaOn:S.mediaOn,mverse:S.mverse,caps:S.caps,capsOn:S.capsOn,caption:S.caption,layout:S.layout,outputs:S.outputs,look:S.look,theme:cleanTheme(S.theme),overlays:cleanOverlays(S.overlays),scr:S.scr,textSize:S.textSize,outSize:S.outSize,topStrip:S.topStrip,streamVerse:S.streamVerse,slide:S.slide,slideShow:S.slideShow,black:S.black,logoShow:S.logoShow,logo:S.logo,ticker:S.ticker,tickerOn:S.tickerOn,alert:S.alert,timer:S.timer,next:S.next,captionTr:S.captionTr});
 let frozen = false;
 // Output sync has two paths. BroadcastChannel is primary (https/localhost, and
 // it can carry File objects for videos/backgrounds/logo). As a fallback — the
@@ -239,16 +306,17 @@ class Stage {
     root.innerHTML = `<div class="bg"></div><img class="bgimg" alt="" hidden><video class="bgvid" muted loop playsinline hidden></video>
       <video class="cam" muted playsinline autoplay hidden></video><div class="camlabel">Church camera</div>
       <video class="media" playsinline></video><div class="mlabel"></div>
+      <div class="ovl" aria-hidden="true"><div class="ovl-glow"></div><div class="ovl-scrim-top"></div><div class="ovl-scrim-bottom"></div><div class="ovl-vignette"></div><div class="ovl-clock"><span class="ovl-time"></span><span class="ovl-date"></span></div></div>
       <div class="verse"><div class="vref"></div><div class="vtxt"></div><div class="vver">KJV</div><div class="vpage"></div></div>
-      <div class="ann"><div class="akick">Announcement</div><div class="atitle"></div><div class="ameta"></div><ul class="adet"></ul></div>
+      <div class="ann"><div class="adeco" aria-hidden="true"></div><div class="akick">Announcement</div><div class="atitle"></div><div class="ameta"></div><ul class="adet"></ul></div>
       <div class="cap"><span></span></div>
       <div class="slide"><img class="simg" alt="" hidden><div class="stitle"></div><div class="sbody"></div></div>
       <div class="logo"><img alt=""></div><div class="ticker"><span></span></div><div class="blackout"></div><div class="alertbar"></div>
       <div class="stageview"><div class="clock"><span class="now"></span><span class="tmr"></span></div><div class="cur"></div><div class="nxt"></div></div>`;
     const q = s => root.querySelector(s);
-    Object.assign(this, {bgEl:q('.bg'), img:q('.bgimg'), vid:q('.bgvid'), cam:q('.cam'), camlabel:q('.camlabel'), media:q('.media'), mlabel:q('.mlabel'), V:q('.verse'), vref:q('.vref'), vtxt:q('.vtxt'), vpage:q('.vpage'), A:q('.ann'), atitle:q('.atitle'), ameta:q('.ameta'), adet:q('.adet'), cap:q('.cap'), capText:q('.cap span')});
+    Object.assign(this, {bgEl:q('.bg'), img:q('.bgimg'), vid:q('.bgvid'), cam:q('.cam'), camlabel:q('.camlabel'), media:q('.media'), mlabel:q('.mlabel'), V:q('.verse'), vref:q('.vref'), vtxt:q('.vtxt'), vpage:q('.vpage'), A:q('.ann'), atitle:q('.atitle'), ameta:q('.ameta'), adet:q('.adet'), cap:q('.cap'), capText:q('.cap span'), ovl:q('.ovl'), ovlClock:q('.ovl-clock'), ovlTime:q('.ovl-time'), ovlDate:q('.ovl-date')});
     this.bgKey = ''; this.mediaKey = ''; this.verseKey = ''; this.annKey = ''; this.slideKey = ''; this.logoKey = '';
-    Object.assign(this, {SL:q('.slide'), simg:q('.simg'), stitle:q('.stitle'), sbody:q('.sbody'), LG:q('.logo'), lgimg:q('.logo img'), TK:q('.ticker'), tktext:q('.ticker span'), BO:q('.blackout'), AL:q('.alertbar'), SV:q('.stageview')});
+    Object.assign(this, {akick:q('.akick'), SL:q('.slide'), simg:q('.simg'), stitle:q('.stitle'), sbody:q('.sbody'), LG:q('.logo'), lgimg:q('.logo img'), TK:q('.ticker'), tktext:q('.ticker span'), BO:q('.blackout'), AL:q('.alertbar'), SV:q('.stageview')});
     this.media.muted = true;
     new ResizeObserver(() => this.fit()).observe(root);
   }
@@ -321,6 +389,20 @@ class Stage {
       if (S.media.playing && this.media.paused) this.media.play().catch(() => {});
       if (!S.media.playing && !this.media.paused) this.media.pause();
     }
+    // overlays: above backdrop/media, below verse/slide text; never on the
+    // see-through overlay output, and blackout (z-index above) still wins.
+    { const ovl = cleanOverlays(S.overlays), on = overlayApplies(ovl, role, alpha);
+      this.root.classList.toggle('ovl-on', on);
+      const st = this.root.style;
+      const setO = (cls, layer) => this.ovl.querySelector(cls).style.opacity = on && layer.on ? layer.intensity / 100 : 0;
+      setO('.ovl-vignette', ovl.vignette); setO('.ovl-scrim-bottom', ovl.scrimBottom);
+      setO('.ovl-scrim-top', ovl.scrimTop); setO('.ovl-glow', ovl.glow);
+      const clockOn = on && ovl.clock.on && role !== 'stage'; // stage has its own clock
+      this.ovlClock.className = 'ovl-clock pos-' + ovl.clock.pos + (clockOn ? ' show' : '');
+      this.ovlClock.style.fontSize = 'calc(' + (4.6 * ovl.clock.size / 100) + 'cqh * var(--ts,1))';
+      this.ovlDate.style.display = ovl.clock.date ? '' : 'none';
+      if (clockOn) { overlayViews.add(this); drawOverlayClock(this); } else overlayViews.delete(this);
+    }
     // verse (the livestream and the middle screen have their own rules)
     const hideForMedia = here && !S.mverse;
     const verseOn = !!(S.show && S.verse && !S.annShow && !hideForMedia);
@@ -342,10 +424,14 @@ class Stage {
     }
     this.V.classList.toggle('show', (role !== 'center' || S.topStrip) && verseOn);
     // announcement
-    this.A.className = 'ann' + (role === 'stream' ? ' lower' : '');
+    const atpl = S.ann ? annTemplate(S.ann.tpl, S.annCustom) : null;
+    this.A.className = 'ann' + (role === 'stream' ? ' lower' : '') + (atpl && atpl.id !== 'classic' ? ' tpl tpl-' + atpl.id : '');
+    if (atpl) { this.A.style.setProperty('--ann-acc', atpl.accent); this.A.style.setProperty('--ann-acc2', atpl.accent2 || atpl.accent); }
+    else { this.A.style.removeProperty('--ann-acc'); this.A.style.removeProperty('--ann-acc2'); }
     const ak = JSON.stringify(S.ann);
     if (S.ann && ak !== this.annKey) {
       this.annKey = ak;
+      this.akick.textContent = atpl ? atpl.kick : 'Announcement';
       this.atitle.textContent = S.ann.title || '';
       this.ameta.innerHTML = [S.ann.when, S.ann.where].filter(Boolean).map(x => `<span>${escH(x)}</span>`).join('');
       this.adet.innerHTML = (S.ann.details || []).filter(Boolean).slice(0, 5).map(x => `<li>${escH(x)}</li>`).join('');
@@ -428,6 +514,13 @@ function drawClock(st) {
   tm.textContent = fmt(left); tm.classList.toggle('over', left < 0);
 }
 setInterval(() => { for (const st of stageViews) if (st.role === 'stage') drawClock(st); }, 1000);
+const overlayViews = new Set();
+function drawOverlayClock(st) {
+  const now = new Date();
+  st.ovlTime.textContent = now.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+  st.ovlDate.textContent = now.toLocaleDateString([], {weekday:'short', day:'numeric', month:'short'});
+}
+setInterval(() => { for (const st of overlayViews) drawOverlayClock(st); }, 1000);
 let camStream = null;
 async function startCamera(video) {
   try {
@@ -585,9 +678,42 @@ async function initConsole() {
   document.addEventListener('fullscreenchange', () => { for (const st of Object.values(stages)) { const full = document.fullscreenElement === st.root; if (st.preview === full) { st.preview = !full; st.bgKey = st.mediaKey = ''; st.render(); } } });
   $('topstrip').checked = S.topStrip;
   $('topstrip').onchange = e => { S.topStrip = e.target.checked; store.set('topStrip', S.topStrip); changed(); };
+  // ---------- overlays (Looks) ----------
+  const drawOverlays = () => { const o = cleanOverlays(S.overlays);
+    $('ov-vignette').checked = o.vignette.on; $('ov-vignette-i').value = o.vignette.intensity;
+    $('ov-clock').checked = o.clock.on; $('ov-clock-date').checked = o.clock.date;
+    $('ov-clock-pos').value = o.clock.pos; $('ov-clock-size').value = o.clock.size;
+    $('ov-scrimb').checked = o.scrimBottom.on; $('ov-scrimb-i').value = o.scrimBottom.intensity;
+    $('ov-scrimt').checked = o.scrimTop.on; $('ov-scrimt-i').value = o.scrimTop.intensity;
+    $('ov-glow').checked = o.glow.on; $('ov-glow-i').value = o.glow.intensity;
+    document.querySelectorAll('[data-ovscreen]').forEach(c => c.checked = !!o.screens[c.dataset.ovscreen]); };
+  const setOverlays = patch => { const o = cleanOverlays(S.overlays);
+    for (const k of Object.keys(patch)) o[k] = {...o[k], ...patch[k]};
+    S.overlays = cleanOverlays(o); store.set('overlays', S.overlays); drawOverlays(); changed(); };
+  $('ov-vignette').onchange = e => setOverlays({vignette:{on:e.target.checked}});
+  $('ov-vignette-i').oninput = e => setOverlays({vignette:{intensity:+e.target.value}});
+  $('ov-clock').onchange = e => setOverlays({clock:{on:e.target.checked}});
+  $('ov-clock-date').onchange = e => setOverlays({clock:{date:e.target.checked}});
+  $('ov-clock-pos').onchange = e => setOverlays({clock:{pos:e.target.value}});
+  $('ov-clock-size').oninput = e => setOverlays({clock:{size:+e.target.value}});
+  $('ov-scrimb').onchange = e => setOverlays({scrimBottom:{on:e.target.checked}});
+  $('ov-scrimb-i').oninput = e => setOverlays({scrimBottom:{intensity:+e.target.value}});
+  $('ov-scrimt').onchange = e => setOverlays({scrimTop:{on:e.target.checked}});
+  $('ov-scrimt-i').oninput = e => setOverlays({scrimTop:{intensity:+e.target.value}});
+  $('ov-glow').onchange = e => setOverlays({glow:{on:e.target.checked}});
+  $('ov-glow-i').oninput = e => setOverlays({glow:{intensity:+e.target.value}});
+  document.querySelectorAll('[data-ovscreen]').forEach(c => c.onchange = () => setOverlays({screens:{[c.dataset.ovscreen]:c.checked}}));
+  drawOverlays();
   const hist = [], playlist = [], userBgs = [];
   let planReady = false;
-  let saved = store.get('announcements', []);
+  S.annCustom = (Array.isArray(S.annCustom) ? S.annCustom : []).filter(t => t && t.custom && typeof t.id === 'string' && /^[\w-]+$/.test(t.id) && t.name)
+    .map(t => ({...t, name:String(t.name).slice(0, 40), kick:String(t.kick || 'Announcement').slice(0, 60),
+      accent:/^#[0-9a-f]{6}$/i.test(t.accent || '') ? t.accent : '#ffd23f',
+      accent2:/^#[0-9a-f]{6}$/i.test(t.accent2 || '') ? t.accent2 : '#f59e0b',
+      title:String(t.title || ''), when:String(t.when || ''), where:String(t.where || ''),
+      details:(Array.isArray(t.details) ? t.details : []).map(String).slice(0, 8)}));
+  let saved = (Array.isArray(store.get('announcements', [])) ? store.get('announcements', []) : [])
+    .map(a => cleanAnn(a, S.annCustom)).filter(a => a && a.title);
   const render = () => { for (const s of Object.values(stages)) s.render(); drawConsole(); };
   let changed = () => { render(); send(); };
   buildOutputs();
@@ -990,10 +1116,42 @@ async function initConsole() {
   $('results').onclick = e => { const b = e.target.closest('button'); if (b) showRef(found[+b.dataset.i], 'typed'); };
 
   // ---------- announcements ----------
-  const form = () => ({title:$('a-title').value.trim(), when:$('a-when').value.trim(), where:$('a-where').value.trim(), details:$('a-det').value.split('\n').map(s => s.trim()).filter(Boolean)});
-  const fill = a => { $('a-title').value = a.title || ''; $('a-when').value = a.when || ''; $('a-where').value = a.where || ''; $('a-det').value = (a.details || []).join('\n'); };
+  let annTpl = ''; // design selected in the template picker ('' = classic)
+  const form = () => cleanAnn({title:$('a-title').value.trim(), when:$('a-when').value.trim(), where:$('a-where').value.trim(), details:$('a-det').value.split('\n').map(s => s.trim()).filter(Boolean), tpl:annTpl}, S.annCustom);
+  const fill = a => { $('a-title').value = a.title || ''; $('a-when').value = a.when || ''; $('a-where').value = a.where || ''; $('a-det').value = (a.details || []).join('\n'); annTpl = a.tpl || ''; drawAnnTpl(); };
+  function drawAnnTpl() {
+    const all = [...ANN_TEMPLATES, ...(Array.isArray(S.annCustom) ? S.annCustom : [])];
+    $('anntpl').innerHTML = all.map(t => `<span class="tplwrap"><button type="button" data-anntpl="${escH(t.id)}" aria-pressed="${(annTpl || 'classic') === t.id}" style="--ta:${escH(t.accent2 || t.accent)};--tb:${escH(t.accent)}" title="Use the ${escH(t.name)} design"><span class="tpl-kick">${escH(t.kick)}</span><span class="tpl-name">${escH(t.name)}</span></button>${t.custom ? `<button type="button" class="tpl-del" data-anntpl-del="${escH(t.id)}" aria-label="Delete my ${escH(t.name)} template" title="Delete this template">✕</button>` : ''}</span>`).join('');
+  }
+  $('anntpl').onclick = e => {
+    const del = e.target.closest('[data-anntpl-del]');
+    if (del) { const t = annTemplate(del.dataset.anntplDel, S.annCustom);
+      if (t && confirm('Delete your “' + t.name + '” template?')) {
+        S.annCustom = S.annCustom.filter(x => x.id !== t.id); store.set('annTemplates', S.annCustom);
+        if (annTpl === t.id) annTpl = ''; drawAnnTpl(); changed(); status('Deleted template “' + t.name + '”.'); }
+      return; }
+    const b = e.target.closest('[data-anntpl]'); if (!b) return;
+    const t = annTemplate(b.dataset.anntpl, S.annCustom); if (!t) return;
+    fill({title:t.title, when:t.when, where:t.where, details:t.details, tpl:t.id === 'classic' ? '' : t.id});
+    if (S.annShow) { S.ann = form(); changed(); }
+    status(t.id === 'classic' ? 'Classic announcement design. Fill in the words below.' : t.name + ' design chosen. Edit the words below, then Show announcement.');
+    $('a-title').focus();
+  };
+  $('a-savetpl').onclick = () => {
+    const a = form(); if (!a.title) { status('Give the announcement a title first, then save it as your template.'); return; }
+    const base = annTemplate(annTpl, S.annCustom) || ANN_TEMPLATES[0];
+    const t = {id:'custom-' + Date.now().toString(36), custom:true, name:a.title.slice(0, 40),
+      kick:base.kick, accent:base.accent, accent2:base.accent2 || base.accent,
+      title:a.title, when:a.when, where:a.where, details:a.details};
+    S.annCustom = [...(Array.isArray(S.annCustom) ? S.annCustom : []), t];
+    try { localStorage.setItem('cp.annTemplates', JSON.stringify(S.annCustom)); }
+    catch (e) { S.annCustom.pop(); status('That template could not be kept — browser storage is full.'); return; }
+    annTpl = t.id; drawAnnTpl(); changed();
+    status('Saved “' + t.name + '” as your template. It is in the template grid above.');
+  };
+  drawAnnTpl();
   function drawAnnList() {
-    $('annlist').innerHTML = saved.map((a, i) => `<li><button data-i="${i}"><span>${escH(a.title || 'Untitled')}</span><small>${escH(a.when || '')}</small></button><button class="x" data-del="${i}" aria-label="Delete">✕</button></li>`).join('');
+    $('annlist').innerHTML = saved.map((a, i) => { const t = annTemplate(a.tpl, S.annCustom); return `<li><button data-i="${i}"><span>${escH(a.title || 'Untitled')}</span><small>${escH([t && t.id !== 'classic' ? t.name : '', a.when].filter(Boolean).join(' · '))}</small></button><button class="x" data-del="${i}" aria-label="Delete">✕</button></li>`; }).join('');
   }
   $('annform').onsubmit = e => { e.preventDefault(); const a = form(); if (!a.title) { status('Give the announcement a title first.'); return; } S.ann = a; S.annShow = true; S.slideShow = false; changed(); };
   $('a-hide').onclick = () => { S.annShow = false; changed(); };
@@ -1066,7 +1224,7 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
       aiDraft = {title:out.title, when:out.when, where:out.where, details:(out.details || []).slice(0, 4)};
       fill(aiDraft);
       $('aistatus').textContent = 'AI updated the slide at ' + new Date().toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}) + '.';
-      if ($('annauto').checked) { S.ann = aiDraft; S.annShow = true; S.slideShow = false; changed(); }
+      if ($('annauto').checked) { S.ann = cleanAnn({...aiDraft, tpl:annTpl}, S.annCustom); S.annShow = true; S.slideShow = false; changed(); }
     } catch (e) {
       const A = Anthropic;
       if (A && e instanceof A.AuthenticationError) $('aistatus').textContent = 'The API key was not accepted. Check it under “AI and settings”.';
@@ -1237,7 +1395,7 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     const it = plan.sections[si] && plan.sections[si].items[ii]; if (!it) return;
     cur = {si, ii, k};
     if (it.type === 'verse') { if (!P) { status(bibleMissingMsg()); } const r = P ? P.detect(it.text || it.title, 'typed', true).refs : []; if (r.length) showRef(r[r.length - 1], 'typed'); else status('Could not read the reference “' + (it.text || it.title) + '”.'); }
-    else if (it.type === 'ann') { const l = lines(it.text); S.ann = {title:it.title, when:l[0] || '', where:l[1] || '', details:l.slice(2)}; S.annShow = true; S.slideShow = false; S.show = false; }
+    else if (it.type === 'ann') { const l = lines(it.text); S.ann = cleanAnn({title:it.title, when:l[0] || '', where:l[1] || '', details:l.slice(2), tpl:it.tpl}, S.annCustom); S.annShow = true; S.slideShow = false; S.show = false; }
     else if (it.type === 'image') { const f = asFile(await idb.get(it.imgId), it.imgId); S.slide = {title:'', lines:[], img:f}; S.slideShow = true; S.show = false; S.annShow = false; if (!f) status('That picture is not saved on this computer. Edit the slide and choose it again.'); }
     else { S.slide = slidesOf(it)[k]; S.slideShow = true; S.show = false; S.annShow = false; }
     const f = flat(), n = f[posOf(cur) + 1];
@@ -1285,7 +1443,8 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
       }
       const on = cur && cur.si === x.si && cur.ii === x.ii && cur.k === x.k && (S.slideShow || S.show || S.annShow);
       const imgAttr = x.it.type === 'image' && x.it.imgId ? ` data-thumb-img="${escH(x.it.imgId)}"` : '';
-      html += `<button type="button" class="slide-thumb${on ? ' cur' : ''}" data-grid="${x.si},${x.ii},${x.k}" aria-label="Show slide ${n}: ${escH(x.it.title || 'Untitled')}${x.sl.label ? ', ' + escH(x.sl.label) : ''}"${on ? ' aria-current="true"' : ''}>` +
+      const tpl = x.it.type === 'ann' ? annTemplate(x.it.tpl, S.annCustom) : null;
+      html += `<button type="button" class="slide-thumb${on ? ' cur' : ''}${tpl ? ' tpl-thumb' : ''}"${tpl ? ` style="--ta:${escH(tpl.accent)}"` : ''} data-grid="${x.si},${x.ii},${x.k}" aria-label="Show slide ${n}: ${escH(x.it.title || 'Untitled')}${x.sl.label ? ', ' + escH(x.sl.label) : ''}"${on ? ' aria-current="true"' : ''}>` +
         `<span class="thumb-bg" style="${thumbBg(x.it)}"${imgAttr}></span><span class="thumb-shade"></span>` +
         `<span class="thumb-body">${x.sl.label ? `<span class="thumb-label">${escH(x.sl.label)}</span>` : ''}<span class="thumb-title">${escH(x.sl.title || x.it.title || '')}</span><span class="thumb-lines">${escH(thumbLines(x.it, x.sl))}</span></span>` +
         `<span class="thumb-num">${n}</span></button>`;

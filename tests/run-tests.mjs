@@ -309,7 +309,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   ok('unknown show types fall back safely in render', app.includes('const cleanShow = (v, id) => SHOWS[v] ? v : defaultShowFor(id);') && app.includes('let role = cleanShow('));
   ok('sermon timer itself kept (stage view + top bar)', app.includes("timer:S.timer") && html.includes('id="tb-timer"') && app.includes("st.role === 'stage') drawClock(st)"));
   ok('overtime counts up with + (existing fmt)', app.includes("const fmt = s => (s < 0 ? '+' : '')"));
-  ok('build stamp moved on from media-controls (2)', !html.includes('media controls (2)') && !app.includes('20261219-media-controls-2'));
+  ok('build stamp moved on from media-controls (2)', !html.includes('media controls (2)'));
   ok('SW cache bumped, no timer-screen assets', /church-presenter-v(2\d|[3-9]\d)/.test(sw) && !sw.includes('timer-screen') && !html.includes('timer-screen'));
   ok('docs no longer mention Timer only feature', !readme.includes('Timer only') && !readme.includes('Show timer on') && !startHere.includes('Timer only'));
   // migration logic, exercised for real with the functions from app.js
@@ -328,8 +328,8 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
 {
   const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  ok('build stamp is presentation bundle', html.includes('Build 2026-12-19 · presentation bundle') && app.includes("const BUILD = 'Build 2026-12-19 · presentation bundle'") && app.includes("const ASSET_V = '20261219-presentation-bundle'"));
-  ok('SW v20 + presentation-bundle assets', sw.includes('church-presenter-v20') && sw.includes('?v=20261219-presentation-bundle') && html.includes('css/app.css?v=20261219-presentation-bundle'));
+  ok('build stamp moved on from presentation bundle', !html.includes('presentation bundle') && html.includes('Build 2026-12-19'));
+  ok('SW cache + assets versioned (see overlays section)', /church-presenter-v2\d/.test(sw));
   // song lyric splitting, exercised for real
   const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
   const sb = {}; vm.createContext(sb);
@@ -381,6 +381,65 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   ok('show export/import JSON validated', app.includes("kind:'church-presenter-show'") && app.includes('cleanPlanData(data && data.plan ? data.plan : data)'));
   ok('existing plan data migrated, not discarded', app.includes("cleanPlanData(store.get('plan', null)) || clone(sample)"));
   ok('docs mention presentation bundle', readme.includes('Slide grid') && readme.includes('Song library') && startHere.includes('Song library'));
+}
+
+// ---------- overlays + announcement templates ----------
+{
+  const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
+  const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  ok('build stamp is overlays + templates', html.includes('Build 2026-12-19 · overlays + templates') && app.includes("const BUILD = 'Build 2026-12-19 · overlays + templates'") && app.includes("const ASSET_V = '20261219-overlays-templates'"));
+  ok('SW v21 + overlays-templates assets', sw.includes('church-presenter-v21') && sw.includes('?v=20261219-overlays-templates') && html.includes('css/app.css?v=20261219-overlays-templates'));
+  // pure helpers exercised for real
+  const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
+  const grabConst = name => { const i = app.indexOf('const ' + name); const j = app.indexOf('\n];', i); return app.slice(i, j + 3); };
+  const sb = {}; vm.createContext(sb);
+  const ovlDefault = app.slice(app.indexOf('const OVL_DEFAULT'), app.indexOf('};', app.indexOf('const OVL_DEFAULT')) + 2);
+  const annTplFn = app.slice(app.indexOf('const annTemplate'), app.indexOf('function cleanAnn'));
+  vm.runInContext(ovlDefault + '\n' + grab('cleanOverlays') + '\n' + grab('overlayApplies') + '\n' + grabConst('ANN_TEMPLATES') + '\n' + annTplFn + grab('cleanAnn') + '\nglobalThis.cleanOverlays=cleanOverlays;globalThis.overlayApplies=overlayApplies;globalThis.ANN_TEMPLATES=ANN_TEMPLATES;globalThis.cleanAnn=cleanAnn;', sb);
+  const dflt = sb.cleanOverlays(null);
+  ok('overlays all off by default', !dflt.vignette.on && !dflt.clock.on && !dflt.scrimBottom.on && !dflt.scrimTop.on && !dflt.glow.on);
+  eq('overlay screens default presentation+center', JSON.stringify(dflt.screens), JSON.stringify({presentation:true,center:true,stream:false,stage:false}));
+  eq('overlay intensity clamped', sb.cleanOverlays({vignette:{on:true,intensity:999}}).vignette.intensity, 100);
+  eq('overlay clock pos repaired', sb.cleanOverlays({clock:{pos:'middle'}}).clock.pos, 'top-right');
+  eq('overlay clock size clamped', sb.cleanOverlays({clock:{size:999}}).clock.size, 200);
+  ok('overlays apply to presentation/center by default', sb.overlayApplies(null,'presentation',false) && sb.overlayApplies(null,'center',false));
+  ok('overlays off livestream/stage by default', !sb.overlayApplies(null,'stream',false) && !sb.overlayApplies(null,'stage',false));
+  ok('overlays never on see-through output', !sb.overlayApplies({screens:{stream:true}},'stream',true));
+  ok('overlays never on black output', !sb.overlayApplies(null,'off',false));
+  ok('livestream opt-in works', sb.overlayApplies({screens:{stream:true}},'stream',false));
+  // UI + wiring
+  for (const id of ['ov-vignette','ov-vignette-i','ov-clock','ov-clock-date','ov-clock-pos','ov-clock-size','ov-scrimb','ov-scrimb-i','ov-scrimt','ov-scrimt-i','ov-glow','ov-glow-i'])
+    ok('overlay control in Looks: ' + id, html.includes('id="' + id + '"'));
+  ok('overlay screen picker', html.includes('data-ovscreen="presentation"') && html.includes('data-ovscreen="center"') && html.includes('data-ovscreen="stream"') && html.includes('data-ovscreen="stage"'));
+  ok('overlay hint: lower-thirds excluded', html.includes('never appear on the see-through lower-thirds output'));
+  ok('overlays persisted + synced', app.includes("store.set('overlays', S.overlays)") && app.includes('overlays:cleanOverlays(S.overlays)'));
+  ok('overlay layer below verse text, pointer-events none', css.includes('.ovl{position:absolute;inset:0;z-index:2;pointer-events:none') && app.indexOf('class="ovl"') < app.indexOf('class="verse"'));
+  ok('blackout above overlays, off hides overlays', css.includes('.blackout{position:absolute;z-index:7') && css.includes('.stage.off .ovl{display:none}'));
+  ok('clock overlay positions + date', css.includes('.ovl-clock.pos-top-right') && css.includes('.ovl-clock.pos-bottom-left') && app.includes('drawOverlayClock') && app.includes("role !== 'stage'"));
+  ok('vignette/scrims/glow CSS', css.includes('.ovl-vignette') && css.includes('.ovl-scrim-bottom') && css.includes('.ovl-scrim-top') && css.includes('.ovl-glow'));
+  // templates
+  const ids = sb.ANN_TEMPLATES.map(t => t.id);
+  eq('template set', ids.join(','), 'classic,welcome,offering,prayer,biblestudy,youth,thanksgiving,event,birthday');
+  ok('every template has design + starting words', sb.ANN_TEMPLATES.every(t => t.name && t.kick && /^#[0-9a-f]{6}$/i.test(t.accent) && (t.id === 'classic' || (t.title && t.details.length))));
+  eq('cleanAnn keeps known template', sb.cleanAnn({title:'Hi', tpl:'welcome'}).tpl, 'welcome');
+  ok('cleanAnn drops classic/unknown template (old rendering)', !('tpl' in sb.cleanAnn({title:'Hi', tpl:'classic'})) && !('tpl' in sb.cleanAnn({title:'Hi', tpl:'bogus'})) && !('tpl' in sb.cleanAnn({title:'Hi'})));
+  eq('cleanAnn keeps custom template', sb.cleanAnn({title:'Hi', tpl:'custom-1'}, [{id:'custom-1', custom:true}]).tpl, 'custom-1');
+  ok('template picker in Notices', html.includes('id="anntpl"') && html.includes('Announcement templates') && html.includes('id="a-savetpl"'));
+  ok('template click fills form + design', app.includes('data-anntpl') && app.includes('fill({title:t.title') && app.includes('drawAnnTpl()'));
+  ok('saved announcements remember design', app.includes('const form = () => cleanAnn(') && app.includes('annTpl = a.tpl'));
+  ok('custom templates persisted + deletable', app.includes("localStorage.setItem('cp.annTemplates'") && app.includes('data-anntpl-del'));
+  ok('template design renders on outputs', app.includes("' tpl tpl-' + atpl.id") && app.includes("setProperty('--ann-acc'") && css.includes('.ann.tpl .adeco') && css.includes('.ann.tpl .akick'));
+  ok('template kicker replaces Announcement label', app.includes('this.akick.textContent = atpl ? atpl.kick'));
+  ok('livestream lower-third template variant', css.includes('.ann.tpl.lower'));
+  ok('plan announcements carry template', app.includes('tpl:it.tpl') && app.includes('out.tpl = it.tpl'));
+  ok('slide grid thumbnail template accent', app.includes('tpl-thumb') && css.includes('.slide-thumb.tpl-thumb'));
+  ok('AI announcement keeps selected design', app.includes('cleanAnn({...aiDraft, tpl:annTpl}'));
+  // template accent contrast vs dark + light announcement panels
+  const lum = hex => { const c = [1,3,5].map(i => parseInt(hex.slice(i,i+2),16)/255).map(v => v <= .03928 ? v/12.92 : Math.pow((v+.055)/1.055,2.4)); return .2126*c[0]+.7152*c[1]+.0722*c[2]; };
+  const ratio = (a,b) => { const [x,y] = [lum(a),lum(b)].sort((m,n)=>n-m); return (x+.05)/(y+.05); };
+  for (const t of sb.ANN_TEMPLATES)
+    ok('template accent readable on dark panel: ' + t.id, ratio(t.accent, '#0a0a14') > 3.5, ratio(t.accent,'#0a0a14').toFixed(1));
+  ok('docs mention overlays + templates', readme.includes('Overlays (Looks)') && readme.includes('Announcement templates (Notices)') && startHere.includes('Overlays and announcement designs'));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
