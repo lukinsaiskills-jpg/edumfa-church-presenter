@@ -65,6 +65,16 @@ Original dark, Light morning, Midnight blue, Royal purple or Warm
 gold. The control window and the screens change together, with a
 matching backdrop. Your own verse colours still win over the theme.
 
+Timer only on a screen
+----------------------
+To put JUST the countdown on a screen — nothing else, no clock or
+verse — tick that screen next to "Show timer on" at the top, beside
+the timer minutes and Start timer button. The countdown shows huge
+in the middle, turns amber under 5 minutes and red when time is up.
+Untick the screen and it goes back to whatever it showed before.
+You can also choose "Timer only" in the Outputs list. Stage view
+(clock, timer and what is on screen) still works as before.
+
 IMPORTANT — settings are remembered per address
 -----------------------------------------------
 The browser remembers settings, announcements, the service plan,

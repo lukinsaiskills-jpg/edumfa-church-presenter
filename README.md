@@ -7,6 +7,8 @@ A church presentation website. One control window drives any number of **outputs
 | **Presentation** | Colorful backdrop, big Bible verses (two at a time), announcement slides, videos |
 | **Livestream** | Church camera (or green screen for OBS) with verses and announcements along the bottom |
 | **Backdrop only** | The backdrop, with the verse shown big on it while it is on screen |
+| **Stage view** | Clock, countdown, and what is on screen now / next (for the preacher and singers) |
+| **Timer only** | Just the countdown, huge — no clock, verse, ticker or anything else |
 | **Black** | Nothing |
 
 For a see-through livestream overlay, set an output to *Lower thirds only* and add its address (ending in `#out-o2`, for example) to OBS as a Browser source.
@@ -17,6 +19,7 @@ For a see-through livestream overlay, set an output to *Lower thirds only* and a
 - **Look of the screens (Settings):** fonts for verses and titles, bold, italic, all capitals, text and title colors, shadow or outline, verse box color, see-through, corners, alignment, line spacing and blur, with a live preview.
 - **Big scripture, two verses at a time:** on the center and presentation screens verses show large in a wide panel (position adjustable, see below) so the congregation can read them; the livestream keeps its smaller verse. A range like Romans 2:3-6 is split into pages of at most two verses (3–4, then 5–6, with the reference and a small 1/2 indicator updating per page). While listening, the page advances by itself as the preacher reads to the end of the verses on screen, and the backdrop only returns after the final page. By hand: the **Verses ◀ ▶** buttons under the previews, Page Up / Page Down, the arrow keys (which page through the range first), clicking the verse in the big preview, or saying “next verse”.
 - **Scripture size and position (Settings):** a 60–200% scripture size slider plus left/middle/right, top/middle/bottom and fine move sliders for the center/presentation verse panel, with live preview and a reset button. These multiply with the overall A− / A+ text size and each output's own Aa size, and do not affect the livestream verse.
+- **Timer only screen:** tick a screen next to **“Show timer on”** in the top bar (or choose *Timer only* in an output's “What it shows” menu) and that screen shows only the countdown, huge and centred — no clock, verse, announcement, backdrop, ticker, alert or logo. It turns amber under 5 minutes and red in overtime. Untick it and the screen goes back to whatever it showed before. Stage view (clock + timer + now & next) is unchanged.
 - **Text size:** A− / A+ under the previews changes the text on every output (including the livestream); each output in the Outputs list also has its own size.
 - **GO LIVE button:** one click opens every output, starts listening and, if OBS is set up (Stream tab), starts the OBS stream to YouTube or Facebook. Click again to end.
 - **Sermon points:** say “my topic today is…”, “my first point is…”, “secondly…”, “point number three…” and each point goes on screen as it is said. “In summary” or “let me recap” shows all the points. Works without AI or internet; you can also type or edit points.
@@ -40,7 +43,7 @@ For a see-through livestream overlay, set an output to *Lower thirds only* and a
 
 **From the website (also the full app):** open it in **Google Chrome or Microsoft Edge** (speech recognition needs one of them and an internet connection). Allow the microphone, and pop-ups so the screen windows can open.
 
-**Updates:** the control window shows its build (for example “Build 2026-12-19 · media controls”) next to the title and at the bottom of Settings, so you can confirm the latest version loaded. The app checks for a new version on load and shows an “update ready — refresh” notice instead of reloading mid-service. If a feature still looks missing, press **Ctrl+Shift+R** once to reload past the browser's saved copy.
+**Updates:** the control window shows its build (for example “Build 2026-12-19 · timer screen”) next to the title and at the bottom of Settings, so you can confirm the latest version loaded. The app checks for a new version on load and shows an “update ready — refresh” notice instead of reloading mid-service. If a feature still looks missing, press **Ctrl+Shift+R** once to reload past the browser's saved copy.
 
 1. Click **Find displays**, choose a display for each output, and press **Open** next to that output.
 2. Click each window once for full screen. Use the menu under each preview to change what it shows.

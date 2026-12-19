@@ -291,8 +291,43 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   ok('invalid backdrop files rejected on add + replace', app.includes('isBgFile') && app.includes('was not replaced'));
   ok('user backdrops persisted + restored', app.includes("store.set('userBgs'") && app.includes("store.get('userBgs', [])") && app.includes("idb.put('bg:' + f._id, f)") && app.includes("store.set('bgFile'"));
   ok('media playlist remove persists', app.includes('const removeMedia') && app.includes("idb.del('m:' + f._id)") && app.includes('saveMedia()'));
-  ok('build stamp is media-controls build', html.includes('media controls') && app.includes("const BUILD = 'Build 2026-12-19 · media controls'"));
+  ok('build stamp moved past media-controls build', !html.includes('media controls'));
   ok('docs mention backdrop replace/delete', readme.includes('⇄') && startHere.includes('replace it'));
+}
+
+// ---------- Timer only screen + screen picker ----------
+{
+  const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
+  const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  ok('Timer only in SHOWS (dropdown choice)', app.includes("timer:'Timer only (countdown only)'"));
+  ok('stage view choice unchanged', app.includes("stage:'Stage view (clock, timer, now & next)'"));
+  ok('timer-only layer in stage DOM', app.includes('class="timeronly"') && app.includes('class="big-tmr"'));
+  ok('timer role hides every other layer', css.includes('.stage.timerrole>:not(.timeronly){display:none!important}') && css.includes('.stage.timerrole>.timeronly{display:grid}'));
+  ok('timer countdown huge + centred', css.includes('.timeronly .big-tmr') && css.includes('place-items:center') && css.includes('min(46cqh,25cqw)'));
+  ok('timer render pauses media/video, nothing behind', app.includes("if (role === 'timer')") && app.includes('this.media.pause(); this.vid.pause();'));
+  ok('picker next to timer controls', html.includes('Show timer on') && html.includes('id="timer-screens"') && html.indexOf('id="tb-timer"') < html.indexOf('id="timer-screens"'));
+  ok('picker chips per output with names', app.includes('data-timer-screen="${o.id}"') && app.includes('escH(o.name)'));
+  ok('picker remembers previous show per output, persisted', app.includes("store.get('timerPrev', {})") && app.includes("store.set('timerPrev', timerPrev)") && app.includes('timerPrev[o.id] = cleanPrevShow(cur, o)'));
+  ok('untick restores previous show', app.includes('cleanPrevShow(timerPrev[o.id], o)'));
+  ok('dropdown + picker sync both ways', app.includes("if (e.target.matches('[data-lay]')) setOutputShow(o, e.target.value);") && app.includes("c.checked = S.layout[c.dataset.timerScreen] === 'timer'"));
+  ok('picker redrawn on build/rename', (app.match(/drawTimerScreens\(\)/g) || []).length >= 3);
+  ok('sync state carries layout + timer', app.includes('layout:S.layout') && app.includes('timer:S.timer'));
+  ok('timer ticks every second for stage + timer roles', app.includes("st.role === 'stage' || st.role === 'timer'"));
+  // colour thresholds + formatting (real functions from app.js)
+  const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
+  const sb = {}; vm.createContext(sb);
+  vm.runInContext(grab('timerClass'), sb);
+  eq('timer colour: normal at 30:00', sb.timerClass(1800), '');
+  eq('timer colour: normal at 5:00', sb.timerClass(300), '');
+  eq('timer colour: amber under 5 minutes', sb.timerClass(299), 'low');
+  eq('timer colour: amber at 0:01', sb.timerClass(1), 'low');
+  eq('timer colour: red at zero', sb.timerClass(0), 'over');
+  eq('timer colour: red in overtime', sb.timerClass(-83), 'over');
+  ok('overtime counts up with + (existing fmt)', app.includes("const fmt = s => (s < 0 ? '+' : '')"));
+  ok('low/over colours in CSS', css.includes('.timeronly .big-tmr.low') && css.includes('.timeronly .big-tmr.over'));
+  ok('build stamp is timer-screen build', html.includes('timer screen') && app.includes("const BUILD = 'Build 2026-12-19 · timer screen'") && app.includes("const ASSET_V = '20261219-timer-screen'"));
+  ok('SW cache v18 + versioned assets', sw.includes("church-presenter-v18") && sw.includes("?v=20261219-timer-screen") && html.includes('css/app.css?v=20261219-timer-screen'));
+  ok('docs mention Timer only picker', readme.includes('Timer only') && readme.includes('Show timer on') && startHere.includes('Timer only on a screen'));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -4,6 +4,30 @@ Fixes for the top issues in `edumfa-church-presenter-review.md` (2026-12-19).
 The original clone was not modified and nothing was pushed to GitHub.
 No licence was added — that decision is still the owner's to make (see below).
 
+## Update — Timer only screen (Build 2026-12-19 · timer screen)
+
+User request (screenshot of Center wall in Stage view): the timer
+should only show, with no other text or info, and the operator
+should be able to pick which screen it goes on.
+
+- **New "Timer only" output type** in every output's "What it shows"
+  menu. That screen renders ONLY the countdown, huge and centred on
+  a plain theme background — no clock, "On screen" text, verse,
+  slide, announcement, backdrop, ticker, alert, logo or captions,
+  whatever else is live. Amber under 5 minutes, red at/under zero
+  with overtime counting up (+1:23). Works in preview and output
+  windows, synced by BroadcastChannel + storage fallback, from
+  file:// and localhost. Stage view is unchanged.
+- **"Show timer on" picker** next to the timer minutes / Start
+  timer controls: a tick-chip per output (updates on add, rename
+  and remove). Ticking switches that screen to Timer only;
+  unticking restores what it showed before (remembered per output,
+  kept across reloads). The Outputs dropdown and the picker stay in
+  sync both ways.
+- Asset version `20261219-timer-screen`, service worker cache
+  `church-presenter-v18`, build stamp "Build 2026-12-19 · timer
+  screen".
+
 ## Update — backdrop media delete/replace (Build 2026-12-19 · media controls)
 
 User request (screenshot of the Looks tab, arrow on their added
