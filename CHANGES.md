@@ -1,0 +1,292 @@
+# Changes in this fixed copy
+
+Fixes for the top issues in `edumfa-church-presenter-review.md` (2026-12-19).
+The original clone was not modified and nothing was pushed to GitHub.
+No licence was added — that decision is still the owner's to make (see below).
+
+## Update — bigger scripture, verse-by-verse paging, size/position controls
+
+User request: verses bigger and readable on the center and other screens
+(except the livestream); a range like Romans 2:3-6 should show verse by
+verse (at most 2 on screen) advancing as the preacher reads, instead of
+squeezing all verses on at once; controls to increase/reduce scripture
+size and to position the scripture.
+
+- **Paging:** every range is split into pages of at most 2 verses
+  (`versePageOf`, page references precomputed in `makeVerse` so output
+  windows need no Bible data). The on-screen reference shows the verses
+  currently displayed (e.g. "Romans 2:3–4" then "Romans 2:5–6") with a
+  discreet "1 / 2" indicator; the control bar shows the same plus
+  **Verses ◀ ▶** buttons. New references and history items start at
+  page 1; dual-version side-by-side pages both versions together and
+  "(not in the ASV)" labelling is kept per page.
+- **Advancing:** while listening, the reading tracker now works per page
+  with tolerant matching (stemming, thee/thou/hath synonyms, one-letter
+  recognition slips, progress-to-end-of-page), so reaching the end of a
+  page advances to the next after a short pause; unrelated speech does
+  not advance, and the backdrop only returns after the final page is
+  read. The "go back after" timer likewise moves an unread page on
+  instead of clearing mid-range. Manual control needs no mic/internet:
+  Verses buttons, Page Up/Page Down, arrow keys (page through the range
+  first, then neighbouring verses), clicking the verse in the big
+  preview, and the spoken "next verse"/"go back" commands. No
+  timer-based page advance by default.
+- **Bigger text:** center/presentation scripture now uses a wide panel
+  (86% of screen width when centred, 92% dual-version) with a much
+  larger base size (11.5% of screen height vs 8.5% before, before
+  auto-fit), shrinking only as far as a long verse needs — a wrap
+  simulation at 1920×1080 estimates ~116px for John 3:16 (was ~73px),
+  ~83px for Romans 2:3-4 (was ~50px) and ~58px even for Esther 8:9,
+  the longest verse (was ~36px). The center screen shows the verse in
+  the same big panel instead of the old top strip (the backdrop-screen
+  toggle still controls whether it shows there). Livestream/overlay
+  sizing and placement are unchanged. Stage view verse text is bigger
+  and shows the current page.
+- **Size/position controls (Settings → "Scripture size and
+  position"):** 60–200% scripture size slider, left/middle/right,
+  top/middle/bottom, fine move left/right and up/down sliders, and a
+  reset button — plain-language labels, keyboard accessible, live
+  preview, persisted (`cp.scripture`) and synced to outputs via
+  BroadcastChannel and the storage fallback. They multiply with the
+  overall A−/A+ size and each output's Aa size (stated in the UI) and
+  never affect the livestream. The old left/right/bottom verse-position
+  setting is migrated into the new controls; the old position dropdown
+  in the control bar is replaced by the verse-page controls.
+- Service worker cache bumped to `church-presenter-v15`. Docs updated
+  (`START-HERE.txt`, README).
+- Tests: `node tests/run-tests.mjs` **132 passed, 0 failed** (new paging/
+  settings unit checks using the real functions from app.js). Functional
+  jsdom tests: **39 passed, 0 failed** — Romans 2:3-6 paging/labels/
+  indicator, manual buttons, PageUp/PageDown, arrows paging then
+  neighbouring verse, 5 verses = 3 pages, single verse, reset on new
+  reference, simulated reading auto-advancing page 1→2 (unrelated
+  speech does not), final page returning to backdrop, size/position
+  persistence + CSS vars/classes + synced state, livestream `--vts`
+  unchanged, reset, dual-version paging with honest ASV labelling, and
+  an output window receiving page 2 + position via storage sync.
+  Layout itself cannot be visually verified here (jsdom has no layout);
+  computed classes/CSS variables and the wrap simulation above are the
+  evidence for size/fit — worth a look on the real projector.
+
+## Update — microphone and output sync work locally (launchers + storage sync)
+
+Goal: run the full app on the church computer without depending on the
+published website.
+
+- **One-click local launchers** serve the folder at `http://localhost:8765`
+  (localhost only, never the network) and open the browser, where microphone
+  listening, output-window sync, camera, OBS and AI all work:
+  `START-WINDOWS.bat` (Python if installed — avoiding the Microsoft Store
+  stub — otherwise the bundled `server.ps1`), `START-MAC.command` and
+  `START-LINUX.sh` (both `python3`, executable bit set). Port 8765 is checked
+  first; if it is already in use the launcher says so plainly and suggests
+  opening the address in case another copy is already running. The console
+  window stays open with instructions to close it when finished.
+- **`server.ps1`** is a bundled PowerShell static-file server: `HttpListener`
+  bound to `http://localhost:8765/` only, correct MIME types
+  (html/css/js/mjs/json/txt/images/video/audio/fonts), path-traversal
+  protection, no directory listing (folders map to `index.html`), and a
+  `TcpListener` fallback on 127.0.0.1 if http.sys refuses (some Windows
+  setups need an admin URL reservation for HttpListener). The `.bat` invokes
+  it with `-ExecutionPolicy Bypass` for that one run only.
+- **Output sync fallback:** besides BroadcastChannel (still primary on
+  https/localhost, and the only path that can carry video/background/logo
+  Files), the control window now also writes a JSON copy of the shared state
+  to `localStorage` (`cp.sync.state`) and output windows apply it on
+  `storage` events; output hellos/presence likewise go through
+  `cp.sync.hello`. This gives output windows opened from the same local
+  folder the best chance of following the control window on `file://`.
+  The stored copy drops File/Blob objects (preset backdrop, no media/logo/
+  slide picture), a per-send nonce stops it overwriting the richer
+  BroadcastChannel state, stored state older than 2 minutes is ignored on
+  load (hello fetches a fresh copy), and all storage access is guarded.
+- **Microphone UX:** pressing Start listening on `file://` now explains
+  plainly and names the launcher instead of failing cryptically;
+  `not-allowed`/`service-not-allowed`, `network` and `audio-capture`
+  errors each get a clear, actionable message, and listening stops instead
+  of restart-looping. The `file://` status note, output-window tip, GO LIVE
+  note and AI error all point to the launcher by name.
+- **Docs:** `START-HERE.txt` rewritten around three ways to run it
+  (launcher = full local app, double-click `index.html` = core,
+  https = full), with a clear warning that settings/keys/plan are
+  remembered **per address** (localhost vs file vs website). README updated
+  to match.
+- Tests: syntax checks pass; `node tests/run-tests.mjs` **110 passed,
+  0 failed** (new static checks for sync fallback, mic messages and
+  launchers). Functional jsdom tests with two windows sharing storage
+  events and BroadcastChannel removed: **16 passed, 0 failed** — file://
+  boot + launcher status, mic-on-file message without starting recognition,
+  output picking up stored state, hello/presence via storage, live verse
+  and blackout changes following via storage events, no echo loop, stale
+  state ignored, and localhost mic start with mocked `network` /
+  `not-allowed` errors. The Linux launcher was run for real: browser-open
+  invoked, index/app.js/kjv.js/css served 200 with correct MIME types,
+  bound to 127.0.0.1 only (LAN address refused), `../../etc/passwd`
+  returns 404, and a second instance exits with the plain port-in-use
+  message. `server.ps1` could not be executed here (no PowerShell in this
+  environment); it was carefully reviewed instead — see limitations.
+
+## Update — works when double-clicked from a local folder (file://)
+
+The first fixed zip still left every button dead if `index.html` was opened
+from the unzipped folder: browsers block module scripts and `fetch()` on
+`file://` pages, so `js/app.js` never ran and the Bible JSON never loaded.
+Fixed without breaking the https version:
+
+- `index.html` now loads `js/parser.js` and `js/app.js` as classic deferred
+  scripts (app.js had no module-only syntax; the dynamic `import()` of the
+  Anthropic SDK remains and is handled — see below).
+- Bible data moved from `data/<version>.json` to `data/<version>.js`, each
+  assigning the same text to `window.CP_BIBLE_DATA.<VERSION>`, loaded on
+  demand with a plain script tag (`loadBibleData()`), which works identically
+  from a local folder and from https. The `.json` files were removed rather
+  than duplicated, so the download stays the same size (~21 MB / ~6 MB zip)
+  instead of doubling. Service worker cache bumped to `church-presenter-v14`,
+  precaching `data/kjv.js`; other versions still runtime-cache after first
+  online use on the website.
+- If the Bible text fails to load, init no longer returns early: every button
+  is wired, verse actions explain the problem in the status line (on
+  `file://`: keep the unzipped folder together), and switching to a version
+  that does load recovers verse search.
+- `file://` limits are stated in the app instead of failing silently: a
+  status note on open, output windows warn they may not follow the control
+  window (each local file is an opaque origin, so BroadcastChannel sync is
+  not guaranteed), AI features explain they need https/localhost (the SDK is
+  a module and cannot load from `file://`), microphone/camera errors point
+  to the website, and OBS auth fails with a clear message if
+  `crypto.subtle` is unavailable. Service workers cannot register on
+  `file://` at all (the local copy does not need one — the files are
+  already on disk). Settings storage on `file://` is browser-dependent
+  (Chrome/Edge keep it per file path; moving the folder can reset it).
+- New `START-HERE.txt`: unzip first, double-click `index.html` for core use,
+  what still needs the https site, and brief optional local-server
+  instructions for Windows/Mac. README updated to match.
+
+Tests for this update: `node --check` on `js/app.js`, `js/parser.js`,
+`sw.js`, `data/kjv.js`, `data/asv.js` — pass. `node tests/run-tests.mjs` —
+**92 passed, 0 failed** (data integrity from the new `.js` wrappers, no
+duplicate `.json`, parser, service-worker simulation with `.js` data files,
+classic-script/file:// static checks). Functional DOM tests (jsdom 24,
+`file://` URL, subresources served from disk, `fetch` blocked, no module
+execution): **32 passed, 0 failed, zero page errors** — file:// boot with
+limits status, tab buttons, "2nd Timothy 3:16" / John 3:16 / word search,
+ASV switch with "(not in the ASV)", announcement + inert XSS, output
+add/rename/delete, text-size setting, Black button; missing-KJV scenario
+(buttons still wired, clear status, announcement works, version switch
+recovers search); file:// output window renders with sync warning; and an
+http-served regression run (search, YLT switch, settings persistence).
+Not tested in a real browser: actual Chrome/Edge `file://` behaviour
+(localStorage per file path, microphone/camera permissions, BroadcastChannel
+between local-file windows) is browser-dependent as noted above; jsdom
+blocks localStorage on `file://`, so persistence was asserted on http.
+
+## Fixes
+
+### M2 — Ordinal numbered books misparsed (`js/parser.js`)
+- `normalize()` now strips `1st/2nd/3rd` ordinals **before** splitting digit/letter,
+  so "2nd Timothy" and "3rd John" keep their number in both spoken and typed paths
+  (previously spoken detected nothing and typed silently showed the wrong book,
+  e.g. 1 Timothy).
+- "first/second/third" now also work before common abbreviations
+  (e.g. "second Tim", "third Jn").
+- A number before a non-numbered book ("2nd Genesis", "3rd Timothy") no longer
+  guesses: it produces no reference instead of the wrong book.
+
+### M3 — Empty verses silently replaced with KJV (`js/app.js`)
+- Verses genuinely absent from ASV/BBE/NHEB now display `(not in the ASV)`
+  (etc.) under that version's label, in both single and side-by-side modes.
+  No other version's words are substituted.
+
+### M4 — Offline / service worker (`sw.js`, `js/app.js`, `index.html`, `README.md`)
+- Cache bumped to `church-presenter-v13` (later v14, see update above); install caches files individually so one
+  missing file cannot kill the whole install.
+- Offline fallback to `index.html` now applies only to page navigations. An
+  uncached data file returns a clear 503 instead of HTML that failed JSON parsing.
+- Other Bible versions are still not precached (they are ~4 MB each), but are
+  runtime-cached the first time they are opened online, as before.
+- `loadVersion()` checks HTTP status and data shape, and the error message is
+  accurate: offline it says the version is not saved on this computer yet and to
+  open it once while online; the on-screen version is named as still showing.
+- The in-app offline hint and README now state this honestly (app + KJV offline;
+  each other version after first online use; AI features need internet).
+- `loadBible()` checks `r.ok`, uses the real content length for progress, and
+  falls back if streaming reads are unavailable.
+
+### M1 — Secrets / test hooks (`js/app.js`, `index.html`, `README.md`)
+- Removed all production `window.__cp`, `window.__cpVer` and `window.__cpHooks`
+  hooks; internal callers now call `versionRequest` / `follow` /
+  `translateCaption` directly.
+- Storage keys are unchanged, so existing saved settings, API key and OBS
+  password carry over with no migration.
+- In-app hints and a new README "Keys and passwords" section document the
+  residual risk plainly: key/password are in unencrypted browser local storage,
+  AI calls go directly from the browser, so use a restricted low-spend key and a
+  dedicated OBS password on shared computers, keep OBS on localhost, and host on
+  a dedicated origin.
+- Stored output IDs are sanitised on load (they are interpolated into HTML
+  attributes/element IDs), repairing anything unexpected from storage.
+
+### M5 — AI announcement robustness (`js/app.js`)
+- If an AI update is requested while one is in flight, it is rescheduled and run
+  afterwards (forced, if new words arrived) instead of being dropped.
+- SDK-load failure is caught in both announcement slides and caption translation
+  and shown as a user-visible status instead of an unhandled rejection.
+- Model and beta names are centralised in `CLAUDE_MODEL` / `CLAUDE_BETAS`
+  constants (one place to update if Anthropic renames them).
+- Announcement transcript buffer is capped (last 8,000 characters).
+
+### Low fixes (`js/app.js`, `index.html`, `README.md`)
+- Sermon points preserve the speaker's capitalisation ("Trust God", not
+  "Trust god"); God/Jesus/Christ/Bible are capitalised even if recognition
+  lowercases them.
+- `/` shortcut switches to the Bible tab before focusing the search box.
+- OBS WebSocket messages are parsed defensively (bad JSON/shape ignored, auth
+  fields type-checked), request timeouts clean up their waiter, and the OBS
+  address must be a `ws:`/`wss:` URL.
+- Output-window click-to-fullscreen no longer fires when clicking the camera
+  picker or other controls.
+- Accessibility: library tabs and output picker have `role="tab"` /
+  `aria-selected` with tabpanel wiring; verse search, previous/next, and
+  output Open/full-screen/remove buttons have labels.
+- README: fixed the stale "Open livestream for OBS" step, completed the file
+  list, added offline and keys/passwords sections, and noted that no licence
+  has been chosen yet.
+
+## Files changed
+- `js/parser.js`, `js/app.js`, `sw.js`, `index.html`, `README.md` (edited)
+- `tests/run-tests.mjs` (new, dependency-free), `CHANGES.md` (new)
+- Bible data, CSS and the vendored SDK are untouched.
+
+## Tests run
+- `node --check` on `js/app.js`, `js/parser.js`, `sw.js` — pass.
+- `node tests/run-tests.mjs` — **74 passed, 0 failed**: Bible data integrity for
+  all five versions (66 books / 1,189 chapters, known empty-verse counts, spot
+  checks), 29 parser cases (ordinal books spoken+typed, wrong-book guards,
+  ordinary references, everyday-speech false positives), a service-worker
+  simulation (precache contents, runtime caching, offline 503 for uncached
+  version JSON, navigation fallback, offline KJV), and static regression checks
+  (no `__cp` hooks, single model constant, honest verse labelling, ARIA, docs).
+- Functional DOM tests (jsdom, app injected as a classic script, fetch served
+  from disk, simulated SpeechRecognition): **25 passed, 0 failed, zero page
+  errors** — console load, typed "2nd Timothy"/"3rd John", John 3:16, `/`
+  shortcut tab switching, ASV switch with "(not in the ASV)" and no KJV text,
+  announcement display with inert XSS payload, output add/rename/delete,
+  settings persistence across a simulated reload, sermon-point capitalisation
+  from simulated speech, spoken "2nd Timothy chapter 3 verse 16", and an
+  output window rendering.
+
+## Remaining known limitations
+- **Secrets storage:** with no backend, the Claude API key and OBS password
+  remain in unencrypted browser local storage and AI calls are made directly
+  from the browser. This is documented, not eliminated; a backend proxy would
+  be needed to remove the risk.
+- **Licence:** none added, deliberately. The owner should choose one before
+  other churches reuse/fork the code.
+- **Not tested live:** real microphone speech recognition, multi-display
+  placement, real camera, real OBS/YouTube/Facebook, and real AI calls (no real
+  keys/accounts used). Layout/painting could not be visually verified in this
+  environment (jsdom does not lay out); CSS was not changed.
+- Other review lows were left alone to avoid large refactors: re-render churn /
+  object-URL and ResizeObserver leaks, 21 MB repo weight and web fonts,
+  BroadcastChannel same-origin trust, and NHEB's extra verses (3 John 15,
+  Revelation 12:18) remaining unreachable via the KJV-bounded parser.

@@ -4,9 +4,9 @@ A church presentation website. One control window drives any number of **outputs
 
 | Choice | Shows |
 |---|---|
-| **Presentation** | Colorful backdrop, Bible verses on the left, announcement slides, videos |
+| **Presentation** | Colorful backdrop, big Bible verses (two at a time), announcement slides, videos |
 | **Livestream** | Church camera (or green screen for OBS) with verses and announcements along the bottom |
-| **Backdrop only** | The backdrop, with the verse as a strip across the top while it is on screen |
+| **Backdrop only** | The backdrop, with the verse shown big on it while it is on screen |
 | **Black** | Nothing |
 
 For a see-through livestream overlay, set an output to *Lower thirds only* and add its address (ending in `#out-o2`, for example) to OBS as a Browser source.
@@ -14,31 +14,61 @@ For a see-through livestream overlay, set an output to *Lower thirds only* and a
 ## What it does
 
 - **Look of the screens (Settings):** fonts for verses and titles, bold, italic, all capitals, text and title colors, shadow or outline, verse box color, see-through, corners, alignment, line spacing and blur, with a live preview.
-- **Text size:** A− / A+ under the previews changes the text on every output; each output in the Outputs list also has its own size.
+- **Big scripture, two verses at a time:** on the center and presentation screens verses show large in a wide panel (position adjustable, see below) so the congregation can read them; the livestream keeps its smaller verse. A range like Romans 2:3-6 is split into pages of at most two verses (3–4, then 5–6, with the reference and a small 1/2 indicator updating per page). While listening, the page advances by itself as the preacher reads to the end of the verses on screen, and the backdrop only returns after the final page. By hand: the **Verses ◀ ▶** buttons under the previews, Page Up / Page Down, the arrow keys (which page through the range first), clicking the verse in the big preview, or saying “next verse”.
+- **Scripture size and position (Settings):** a 60–200% scripture size slider plus left/middle/right, top/middle/bottom and fine move sliders for the center/presentation verse panel, with live preview and a reset button. These multiply with the overall A− / A+ text size and each output's own Aa size, and do not affect the livestream verse.
+- **Text size:** A− / A+ under the previews changes the text on every output (including the livestream); each output in the Outputs list also has its own size.
 - **GO LIVE button:** one click opens every output, starts listening and, if OBS is set up (Stream tab), starts the OBS stream to YouTube or Facebook. Click again to end.
 - **Sermon points:** say “my topic today is…”, “my first point is…”, “secondly…”, “point number three…” and each point goes on screen as it is said. “In summary” or “let me recap” shows all the points. Works without AI or internet; you can also type or edit points.
 - **Videos and audio:** add, play and remove them. The list is kept on this computer for next time.
 - **Bible versions:** KJV, New Heart English Bible (NHEB), ASV, Bible in Basic English (BBE) and Young's Literal (YLT), all public domain. Switch from the menu or by voice ("read it in the ASV"), or show two side by side. Copyrighted versions such as NIV, NKJV and ESV cannot be bundled.
 - **Livestream verses that never cover the preacher:** the camera shrinks to the left and the verse appears beside it (or along the bottom, if you prefer).
 - **Hears Bible references.** Press *Start listening*. When the preacher says "Psalm 1 verse 6" or "John chapter three, sixteen", the verse appears on screen (King James Version, built in).
-- **Goes back to the backdrop by itself** once the verse has been read aloud, or after a set time if nobody reads it.
-- **Announcement slides.** Type them, save them for next week, or switch the listening mode to *announcements* and AI (Claude) writes the slide from what the clerk says. This needs a Claude API key, entered under *AI and settings* and kept only in that browser.
+- **Goes back to the backdrop by itself** once the final page of the verse has been read aloud, or after a set time if nobody reads it (an unread page moves on to the next page instead of clearing mid-range).
+- **Announcement slides.** Type them, save them for next week, or switch the listening mode to *announcements* and AI (Claude) writes the slide from what the clerk says. This needs a Claude API key, entered under *AI and settings* and kept only in that browser (see “Keys and passwords” below).
 - **Movies and videos** from the computer, on any of the screens.
 - **Live captions** of what is being said, for the livestream or the hall.
 
 ## Running it
 
-Open the website in **Google Chrome or Microsoft Edge** (speech recognition needs one of them and an internet connection). Allow the microphone, and pop-ups so the screen windows can open.
+**From a downloaded copy — full app locally (recommended):** unzip the whole folder first (do not open anything from inside the zip), then double-click the launcher for your computer: `START-WINDOWS.bat` (Windows), `START-MAC.command` (Mac) or `START-LINUX.sh` (Linux). It serves the folder only to this computer at `http://localhost:8765` and opens it in your browser — microphone listening, output windows that follow the control window, camera, OBS control and AI help all work there. Nothing is installed (Windows uses Python if present, otherwise the bundled `server.ps1` PowerShell server; Mac/Linux use `python3`). Keep the launcher window open while you use the app; close it when you are finished. See `START-HERE.txt`.
 
-1. Click **Find displays**, choose a display for each output, and press **Open**.
+**From a downloaded copy — quick core use:** double-click `index.html`. Verses, versions, announcements, the service plan, backdrops, videos and previews work from the local folder with no internet, and output windows try to follow the control window through browser storage (best effort — browsers do not guarantee it for local files). The microphone does not work from a local file; use the launcher above.
+
+**Settings are per address:** the browser remembers settings, announcements, plan, keys and passwords separately for `http://localhost:8765`, for the double-clicked file, and for the website. Pick one way of running it and stick to it.
+
+**From the website (also the full app):** open it in **Google Chrome or Microsoft Edge** (speech recognition needs one of them and an internet connection). Allow the microphone, and pop-ups so the screen windows can open.
+
+1. Click **Find displays**, choose a display for each output, and press **Open** next to that output.
 2. Click each window once for full screen. Use the menu under each preview to change what it shows.
-3. Click **Open livestream for OBS**. In OBS Studio add a *Window Capture* of it, then stream to YouTube or Facebook as usual. If you choose *Green screen*, add a *Chroma Key* filter in OBS and put your camera behind it.
+3. For the livestream, press **Open** next to the Livestream output, then in OBS Studio add a *Window Capture* of that window and stream to YouTube or Facebook as usual. If you choose *Green screen*, add a *Chroma Key* filter in OBS and put your camera behind it. For a see-through overlay instead, set an output to *Lower thirds only* and add its address (ending in `#out-o2`, for example) to OBS as a Browser source.
 
 Sound from videos plays from the control window, so send this computer's audio to the sound desk and to OBS.
 
+## Offline use
+
+On the website, after the app has opened once with internet, the app itself and the King James Version are saved on the computer and keep working offline. A downloaded copy opened from its folder already works offline for the core features above. The other Bible versions are large, so each one is saved only after you open it once while online — open every version you plan to use before the service if the venue connection is unreliable. AI announcement slides and caption translation always need internet.
+
+## Keys and passwords
+
+There is no server or account behind this app, so the Claude API key and the OBS WebSocket password are saved in the browser's local storage on the computer running the control window. They are never in the website code, but they are **not encrypted**: anyone who can use that browser profile could extract them, and the AI features call Anthropic directly from the browser. On a shared church computer:
+
+- use a separate, low-spend Claude API key that you can revoke if needed;
+- use a dedicated OBS WebSocket password, and keep the OBS address as `ws://localhost:4455` unless OBS runs on another machine you trust;
+- host the app on its own site/subdomain rather than a shared domain, since other pages on the same origin could read the saved key;
+- clear the key and password fields when the computer changes hands.
+
 ## Files
 
-- `index.html`, `css/app.css`, `js/app.js`: the app
+- `START-HERE.txt`: plain-language instructions for the downloaded copy
+- `START-WINDOWS.bat`, `START-MAC.command`, `START-LINUX.sh`: one-click local launchers (serve the folder at `http://localhost:8765`, localhost only, and open the browser)
+- `server.ps1`: bundled PowerShell static-file server used by the Windows launcher when Python is not installed (HttpListener on localhost, with a TcpListener fallback)
+- `index.html`, `css/app.css`, `js/app.js`: the app (loaded as a classic script, not a module, so it also runs from a local folder)
 - `js/parser.js`: turns spoken words into Bible references
-- `data/kjv.json`: King James Version (public domain)
+- `sw.js`: saves the app and the KJV for offline use; other versions are saved after first use online
+- `data/kjv.js`, `data/nheb.js`, `data/asv.js`, `data/bbe.js`, `data/ylt.js`: the five Bible versions (public domain). They are `.js` files assigning the text to `window.CP_BIBLE_DATA`, loaded with plain script tags, because browsers block `fetch()` of `.json` files when the app is opened from a local folder. Keeping only the `.js` copies avoids doubling the download size.
 - `vendor/anthropic-sdk.mjs`: the Anthropic JavaScript SDK (v1.17.0), bundled so the site has no build step
+- `tests/run-tests.mjs`: dependency-free checks (`node tests/run-tests.mjs`)
+
+## Licence
+
+No licence has been chosen yet. Until one is added, other churches should ask before reusing or redistributing the code.

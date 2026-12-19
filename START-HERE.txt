@@ -1,0 +1,80 @@
+Church presenter — start here
+=============================
+
+1. Unzip the whole folder first.
+   Do not open anything from inside the zip file — the app needs all
+   its folders (data, js, css) sitting together.
+
+2. Choose how to run it:
+
+   A. FULL APP ON THIS COMPUTER (recommended for a service)
+      - Windows: double-click  START-WINDOWS.bat
+      - Mac:     double-click  START-MAC.command
+        (the first time, macOS may ask you to right-click it and
+        choose Open, to confirm you trust it)
+      - Linux:   run  START-LINUX.sh
+      A small window opens and your browser opens the app at
+      http://localhost:8765 . Everything works there: microphone
+      listening, output windows that follow the control window,
+      camera, OBS control and AI help. Keep the small window open
+      while you use the app; close it when you are finished.
+      Nothing is installed and nothing is shared on the network —
+      the app is served only to this computer.
+      Microphone listening uses Chrome or Edge and needs internet
+      for the speech service, unless offline listening is set up.
+
+   B. QUICK CORE USE (no microphone)
+      Double-click index.html. Verses, Bible versions, announcements,
+      the service plan, backdrops, videos and the on-screen previews
+      work this way, with no internet needed. Output windows try to
+      follow the control window through the browser storage, but
+      browsers do not guarantee that for local files — if a screen
+      does not follow, use option A instead. The microphone does not
+      work this way; the app will remind you to use the launcher.
+
+   C. PUBLISHED WEBSITE
+      The https website address also gives the full app, same as A.
+
+Verses on screen — bigger, two at a time
+----------------------------------------
+On the center and presentation screens the scripture now shows BIG,
+in the middle of the screen, so everyone can read it. (The
+livestream screen keeps its smaller verse, as before.)
+
+If a range is mentioned, like Romans 2:3-6, it shows two verses at
+a time — first verses 3-4, then 5-6 — instead of squeezing them all
+on at once. As the preacher reads to the end of the verses on
+screen, the next ones come up by themselves (microphone listening
+must be on). You can also move by hand with the "Verses" buttons
+under the previews, the Page Up / Page Down keys, or by clicking
+the verse in the big preview.
+
+To change the size or position: Settings tab, "Scripture size and
+position". Drag the size slider, choose left/middle/right and
+top/middle/bottom, and nudge with the move sliders. The preview
+updates as you drag. "Reset" puts it back to big in the middle.
+
+IMPORTANT — settings are remembered per address
+-----------------------------------------------
+The browser remembers settings, announcements, the service plan,
+keys and passwords separately for each address. So the settings you
+save at http://localhost:8765 are different from the ones saved
+when double-clicking index.html, and different again from the
+website. Pick one way of running it (option A is best locally) and
+stick to it, or you will think your settings have disappeared.
+They have not — you are just looking at a different address.
+
+If something looks wrong
+------------------------
+- Buttons do nothing / Bible will not load: you are probably opening
+  the file from inside the zip, or index.html was moved away from its
+  folders. Unzip everything into one folder and try again.
+- "Port 8765 is already in use": another copy is probably already
+  running. Open http://localhost:8765 in Chrome or Edge — if the
+  Church presenter appears, just use that tab. Otherwise close the
+  other program and double-click the launcher again.
+- Microphone does not start: use option A or C (not index.html),
+  in Chrome or Edge, allow the microphone when the browser asks,
+  and check the internet connection.
+- Old version keeps showing on the website: press Ctrl+Shift+R once
+  to reload past the saved offline copy.

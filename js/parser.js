@@ -96,13 +96,18 @@ Revelation:revelation,revelations:rev,re,rv`;
     }
     flush();return out.join(' ');
   }
-  const NUMBASE='samuel|kings|chronicles|corinthians|thessalonians|timothy|peter|john';
+  const NUMBASE='samuel|sam|kings|kgs|chronicles|chron|corinthians|cor|thessalonians|thess|timothy|tim|peter|pet|john|jn';
   function normalize(t){
     t=' '+String(t).toLowerCase()+' ';
     t=t.replace(/[’'`]/g,'').replace(/([a-z])-(?=[a-z])/g,'$1 ');
     t=t.replace(/(\d)\s*[-–—]\s*(\d)/g,'$1 to $2');
     t=t.replace(/(\d)\s*[:.]\s*(\d)/g,'$1 verse $2');
-    t=t.replace(/[^a-z0-9 ]/g,' ').replace(/\b([123])([a-z])/g,'$1 $2');
+    t=t.replace(/[^a-z0-9 ]/g,' ');
+    // Ordinals first: "2nd Timothy" / "3rd John" (also "2ndTim") must keep their number,
+    // otherwise splitting digit/letter first turns them into "2 nd" and the book is lost
+    // (typed input then silently fell back to the wrong book, e.g. 1 Timothy).
+    t=t.replace(/\b([123])(?:st|nd|rd|th)(?=[a-z ])/g,'$1 ');
+    t=t.replace(/\b([123])([a-z])/g,'$1 $2');
     t=t.replace(/(\d+)(st|nd|rd|th)\b/g,'$1');
     t=t.replace(/\b(verses|vs|vv|versus|vers|v|vss)\b/g,'verse').replace(/\b(chapters|chap|ch)\b/g,'chapter');
     t=t.replace(/\b(the book of|book of|the gospel of|gospel of|gospel according to|saint|st)\b/g,' ');
@@ -127,6 +132,7 @@ Revelation:revelation,revelations:rev,re,rv`;
     const t=normalize(raw),res=[];const rx=RX[mode];rx.lastIndex=0;let m;
     while((m=rx.exec(t))){
       const [all,pre,bk,c,v,v2]=m;const info=(mode==='typed'?typed:spoken)[bk];
+      if(pre&&info.kind==='plain')continue; // "2nd Genesis" is not a book: never guess
       let b=bookIndex(info,pre,mode);
       let preUsed=!!pre&&(info.kind!=='plain');
       if(b<0)continue;

@@ -14,6 +14,8 @@ const ROLE = !HASH ? null : HASH.startsWith('out-') ? HASH.slice(4) : OLD_HASH[H
 const FIXED = ['presentation', 'stream', 'center'];
 const SHOWS = {presentation:'Presentation (backdrop + verses)', stream:'Livestream (camera + verses)', overlay:'Lower thirds only, see-through (OBS browser source)', center:'Backdrop + verse strip on top', stage:'Stage view (clock, timer, now & next)', off:'Black (off)'};
 // status line: flashes so a message after a button press is easy to notice
+const IS_FILE = location.protocol === 'file:'; // opened by double-clicking index.html
+const LAUNCHER_HINT = 'double-click START-WINDOWS.bat in the app folder (START-MAC.command on a Mac, START-LINUX.sh on Linux) and use the http://localhost:8765 page it opens';
 const status = s => { const el = $('status'); if (!el) return; el.textContent = s; el.classList.remove('flash'); void el.offsetWidth; if (s) el.classList.add('flash'); };
 
 const BGS = [
@@ -30,6 +32,37 @@ const BGS = [
   {n:'Black',c:'#000',a:'#ffd23f',flat:1}
 ];
 
+// Scripture size/position for the center + presentation screens (NOT the
+// livestream, which keeps its smaller lower-third/side sizing). size is a
+// percentage on top of the overall/per-output text sizes; h/v place the verse
+// panel, x/y are fine offsets in screen-width/height units (cqw/cqh).
+const SCR_DEFAULT = {size:100, h:'center', v:'middle', x:0, y:0};
+function cleanScr(v) {
+  const d = {...SCR_DEFAULT, ...(v && typeof v === 'object' ? v : {})};
+  d.size = Math.max(60, Math.min(200, +d.size || 100));
+  if (!['left','center','right'].includes(d.h)) d.h = 'center';
+  if (!['top','middle','bottom'].includes(d.v)) d.v = 'middle';
+  d.x = Math.max(-25, Math.min(25, +d.x || 0));
+  d.y = Math.max(-25, Math.min(25, +d.y || 0));
+  return d;
+}
+// Migrate the old left/right/bottom verse position into the new controls.
+const scrSaved = store.get('scripture', null);
+const scrStart = scrSaved ? cleanScr(scrSaved)
+  : cleanScr({h:store.get('pos','left') === 'right' ? 'right' : 'center',
+              v:store.get('pos','left') === 'lower' ? 'bottom' : 'middle'});
+// A verse range is shown a page at a time: at most 2 verses per page, so the
+// text stays big instead of being squeezed. Works in output windows too
+// (they have no Bible data, so page references are precomputed in makeVerse).
+function versePageOf(v) {
+  const parts = (v && v.parts) || [], pages = Math.max(1, Math.ceil(parts.length / 2));
+  const page = Math.max(0, Math.min(pages - 1, (v && v.page) || 0));
+  return {page, pages,
+    ref:(v && v.pageRefs && v.pageRefs[page]) || (v && v.ref) || '',
+    parts:parts.slice(page * 2, page * 2 + 2),
+    parts2:v && v.parts2 ? v.parts2.slice(page * 2, page * 2 + 2) : null};
+}
+
 // ---------- shared state: the control window owns it, screens mirror it ----------
 const S = {
   verse:null, show:false, pos:store.get('pos','left'),
@@ -38,13 +71,52 @@ const S = {
   media:{file:null,playing:false,t:0}, mediaOn:store.get('mediaOn',{presentation:true,center:true,stream:true}), mverse:false,
   caps:store.get('caps',false), capsOn:store.get('capsOn',{presentation:false,stream:true}), caption:'',
   streamVerse:store.get('streamVerse','side'), ver:store.get('ver','KJV'), ver2:store.get('ver2',''),
-  look:store.get('look', {}), textSize:store.get('textSize', 100), outSize:store.get('outSize', {}), outputs:store.get('outputs', DEFAULT_OUTPUTS.map(({id, name}) => ({id, name}))), layout:store.get('layout3', Object.fromEntries(DEFAULT_OUTPUTS.map(o => [o.id, o.show]))), topStrip:store.get('topStrip',true),
+  look:store.get('look', {}), scr:scrStart, textSize:store.get('textSize', 100), outSize:store.get('outSize', {}), outputs:store.get('outputs', DEFAULT_OUTPUTS.map(({id, name}) => ({id, name}))), layout:store.get('layout3', Object.fromEntries(DEFAULT_OUTPUTS.map(o => [o.id, o.show]))), topStrip:store.get('topStrip',true),
   slide:null, slideShow:false, black:false, logoShow:false, logo:null, ticker:'', tickerOn:false, alert:'', timer:{end:0, left:30 * 60, running:false}, next:'', captionTr:''
 };
-const chan = 'BroadcastChannel' in window ? new BroadcastChannel('church-presenter') : null;
-const shared = () => ({verse:S.verse,show:S.show,pos:S.pos,ann:S.ann,annShow:S.annShow,bg:S.bg,streamBg:S.streamBg,media:S.media,mediaOn:S.mediaOn,mverse:S.mverse,caps:S.caps,capsOn:S.capsOn,caption:S.caption,layout:S.layout,outputs:S.outputs,look:S.look,textSize:S.textSize,outSize:S.outSize,topStrip:S.topStrip,streamVerse:S.streamVerse,slide:S.slide,slideShow:S.slideShow,black:S.black,logoShow:S.logoShow,logo:S.logo,ticker:S.ticker,tickerOn:S.tickerOn,alert:S.alert,timer:S.timer,next:S.next,captionTr:S.captionTr});
+// Stored output ids are interpolated into HTML attributes and element ids, so keep
+// only safe ids (app-generated ids already look like this); repair anything else.
+if (!Array.isArray(S.outputs) || !S.outputs.length) S.outputs = DEFAULT_OUTPUTS.map(({id, name}) => ({id, name}));
+{ const used = new Set();
+  S.outputs = S.outputs.map((o, i) => {
+    let id = o && typeof o.id === 'string' && /^[\w-]+$/.test(o.id) ? o.id : 'o' + (i + 1);
+    while (used.has(id)) id += 'x';
+    used.add(id);
+    return {...o, id, name:String((o && o.name) || 'Output')};
+  }); }
+let chan = null; try { chan = 'BroadcastChannel' in window ? new BroadcastChannel('church-presenter') : null; } catch (e) {} // may be unavailable on file://
+const shared = () => ({verse:S.verse,show:S.show,pos:S.pos,ann:S.ann,annShow:S.annShow,bg:S.bg,streamBg:S.streamBg,media:S.media,mediaOn:S.mediaOn,mverse:S.mverse,caps:S.caps,capsOn:S.capsOn,caption:S.caption,layout:S.layout,outputs:S.outputs,look:S.look,scr:S.scr,textSize:S.textSize,outSize:S.outSize,topStrip:S.topStrip,streamVerse:S.streamVerse,slide:S.slide,slideShow:S.slideShow,black:S.black,logoShow:S.logoShow,logo:S.logo,ticker:S.ticker,tickerOn:S.tickerOn,alert:S.alert,timer:S.timer,next:S.next,captionTr:S.captionTr});
 let frozen = false;
-function send(force) { if (frozen && !force) return; if (chan && !ROLE) try { chan.postMessage({type:'state', S:shared()}); } catch (e) {} }
+// Output sync has two paths. BroadcastChannel is primary (https/localhost, and
+// it can carry File objects for videos/backgrounds/logo). As a fallback — the
+// best chance on file://, where BroadcastChannel may not link windows — the
+// control window also writes a JSON copy of the state to localStorage, and
+// output windows listen for 'storage' events. Files cannot go through JSON,
+// so the stored copy drops them (preset backdrop, no media/logo/slide picture);
+// a nonce stops the stored copy overwriting the richer BroadcastChannel state.
+const WIN_ID = Math.random().toString(36).slice(2);
+const SYNC_STATE_KEY = 'cp.sync.state', SYNC_HELLO_KEY = 'cp.sync.hello';
+let syncSeq = 0;
+const syncStore = {
+  get(k) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+function sharedForStorage() {
+  let s;
+  try { s = JSON.parse(JSON.stringify(shared(), (k, v) => (typeof Blob !== 'undefined' && v instanceof Blob) ? null : v)); } catch (e) { return null; }
+  if (s.bg && s.bg.kind === 'file') s.bg = {kind:'preset', i:0};
+  if (s.media) s.media = {file:null, playing:false, t:0};
+  s.logo = null; s.logoShow = false;
+  if (s.slide) s.slide = {...s.slide, img:null};
+  return s;
+}
+function send(force) {
+  if ((frozen && !force) || ROLE) return;
+  const nonce = WIN_ID + '.' + (++syncSeq) + '.' + Date.now();
+  if (chan) try { chan.postMessage({type:'state', nonce, S:shared()}); } catch (e) {}
+  const slim = sharedForStorage();
+  if (slim) syncStore.set(SYNC_STATE_KEY, {type:'state', nonce, at:Date.now(), from:WIN_ID, S:slim});
+}
 
 // ---------- a screen ----------
 const fileKey = f => f ? f.name + '|' + f.size + '|' + f.lastModified : '';
@@ -57,14 +129,14 @@ class Stage {
     root.innerHTML = `<div class="bg"></div><img class="bgimg" alt="" hidden><video class="bgvid" muted loop playsinline hidden></video>
       <video class="cam" muted playsinline autoplay hidden></video><div class="camlabel">Church camera</div>
       <video class="media" playsinline></video><div class="mlabel"></div>
-      <div class="verse"><div class="vref"></div><div class="vtxt"></div><div class="vver">KJV</div></div>
+      <div class="verse"><div class="vref"></div><div class="vtxt"></div><div class="vver">KJV</div><div class="vpage"></div></div>
       <div class="ann"><div class="akick">Announcement</div><div class="atitle"></div><div class="ameta"></div><ul class="adet"></ul></div>
       <div class="cap"><span></span></div>
       <div class="slide"><img class="simg" alt="" hidden><div class="stitle"></div><div class="sbody"></div></div>
       <div class="logo"><img alt=""></div><div class="ticker"><span></span></div><div class="blackout"></div><div class="alertbar"></div>
       <div class="stageview"><div class="clock"><span class="now"></span><span class="tmr"></span></div><div class="cur"></div><div class="nxt"></div></div>`;
     const q = s => root.querySelector(s);
-    Object.assign(this, {bgEl:q('.bg'), img:q('.bgimg'), vid:q('.bgvid'), cam:q('.cam'), camlabel:q('.camlabel'), media:q('.media'), mlabel:q('.mlabel'), V:q('.verse'), vref:q('.vref'), vtxt:q('.vtxt'), A:q('.ann'), atitle:q('.atitle'), ameta:q('.ameta'), adet:q('.adet'), cap:q('.cap'), capText:q('.cap span')});
+    Object.assign(this, {bgEl:q('.bg'), img:q('.bgimg'), vid:q('.bgvid'), cam:q('.cam'), camlabel:q('.camlabel'), media:q('.media'), mlabel:q('.mlabel'), V:q('.verse'), vref:q('.vref'), vtxt:q('.vtxt'), vpage:q('.vpage'), A:q('.ann'), atitle:q('.atitle'), ameta:q('.ameta'), adet:q('.adet'), cap:q('.cap'), capText:q('.cap span')});
     this.bgKey = ''; this.mediaKey = ''; this.verseKey = ''; this.annKey = ''; this.slideKey = ''; this.logoKey = '';
     Object.assign(this, {SL:q('.slide'), simg:q('.simg'), stitle:q('.stitle'), sbody:q('.sbody'), LG:q('.logo'), lgimg:q('.logo img'), TK:q('.ticker'), tktext:q('.ticker span'), BO:q('.blackout'), AL:q('.alertbar'), SV:q('.stageview')});
     this.media.muted = true;
@@ -94,6 +166,16 @@ class Stage {
     else if (this.accentSet) this.bgKey = '';
     this.accentSet = L.accentMode === 'pick';
     if (ts !== this.ts) { this.ts = ts; this.root.style.setProperty('--ts', ts); this.verseKey = ''; requestAnimationFrame(() => this.fit()); }
+    // Scripture size/position: center + presentation screens only. The
+    // livestream/overlay keeps its existing smaller sizing (vts === ts there).
+    const scr = cleanScr(S.scr);
+    const vts = ts * (role === 'stream' ? 1 : scr.size / 100);
+    const scrKey = role + '|' + vts + '|' + scr.h + scr.v + scr.x + ',' + scr.y;
+    if (scrKey !== this.scrKey) { this.scrKey = scrKey; this.vts = vts;
+      this.root.style.setProperty('--vts', vts);
+      this.root.style.setProperty('--scr-ox', scr.x + 'cqw');
+      this.root.style.setProperty('--scr-oy', scr.y + 'cqh');
+      this.verseKey = ''; requestAnimationFrame(() => this.fit()); }
     this.root.classList.toggle('stagerole', role === 'stage');
     if (role === 'off') { this.media.pause(); return; }
     // background
@@ -133,16 +215,18 @@ class Stage {
     // livestream: the camera slides to one side so the verse never covers the preacher's face
     const squeeze = !alpha && role === 'stream' && verseOn && S.streamVerse === 'side' && S.streamBg === 'camera';
     this.root.classList.toggle('squeeze', squeeze);
-    const pos = role === 'stream' ? (squeeze ? 'sidebox' : 'lower') : role === 'center' ? 'top' : S.pos;
-    const dual = !!(S.verse && S.verse.parts2 && pos !== 'top' && pos !== 'lower');
-    this.V.className = 'verse' + (pos === 'left' ? '' : ' ' + pos) + (dual ? ' dual' : '');
-    const vk = S.verse ? S.verse.key + '|' + S.verse.ver + '|' + (S.verse.ver2 || '') : '';
+    const pos = role === 'stream' ? (squeeze ? 'sidebox' : 'lower') : 'scr';
+    const dual = !!(S.verse && S.verse.parts2 && pos !== 'lower');
+    this.V.className = 'verse ' + pos + (pos === 'scr' ? ' scr-h-' + scr.h + ' scr-v-' + scr.v : '') + (dual ? ' dual' : '');
+    const pg = versePageOf(S.verse);
+    const vk = S.verse ? S.verse.key + '|' + S.verse.ver + '|' + (S.verse.ver2 || '') + '|p' + pg.page : '';
     if (S.verse && vk !== this.verseKey) {
       this.verseKey = vk;
-      this.vref.textContent = S.verse.ref;
-      const txt = parts => parts.map(([n, t]) => (parts.length > 1 ? `<sup>${n}</sup>` : '') + escH(t)).join(' ');
-      this.vtxt.innerHTML = S.verse.parts2 ? `<div class="vcol"><div class="vlab">${escH(S.verse.ver)}</div>${txt(S.verse.parts)}</div><div class="vcol"><div class="vlab">${escH(S.verse.ver2)}</div>${txt(S.verse.parts2)}</div>` : txt(S.verse.parts);
+      this.vref.textContent = pg.ref;
+      const txt = parts => parts.map(([n, t]) => (S.verse.parts.length > 1 ? `<sup>${n}</sup>` : '') + escH(t)).join(' ');
+      this.vtxt.innerHTML = pg.parts2 ? `<div class="vcol"><div class="vlab">${escH(S.verse.ver)}</div>${txt(pg.parts)}</div><div class="vcol"><div class="vlab">${escH(S.verse.ver2)}</div>${txt(pg.parts2)}</div>` : txt(pg.parts);
       this.root.querySelector('.vver').textContent = S.verse.ver || 'KJV';
+      this.vpage.textContent = pg.pages > 1 ? (pg.page + 1) + ' / ' + pg.pages : '';
     }
     this.V.classList.toggle('show', (role !== 'center' || S.topStrip) && verseOn);
     // announcement
@@ -187,7 +271,8 @@ class Stage {
     this.BO.classList.toggle('show', !!S.black && role !== 'stage');
     // stage view for the preacher and singers
     if (role === 'stage') {
-      const cur = S.slideShow && sl ? `<b>${escH(sl.title || 'Slide')}</b>${escH((sl.lines || []).join(' / '))}` : S.annShow && S.ann ? `<b>Announcement</b>${escH(S.ann.title)}` : S.show && S.verse ? `<b>${escH(S.verse.ref)}</b>${escH(S.verse.parts.map(p => p[1]).join(' '))}` : '<b>On screen</b>Backdrop';
+      const pg = versePageOf(S.verse);
+      const cur = S.slideShow && sl ? `<b>${escH(sl.title || 'Slide')}</b>${escH((sl.lines || []).join(' / '))}` : S.annShow && S.ann ? `<b>Announcement</b>${escH(S.ann.title)}` : S.show && S.verse ? `<b>${escH(pg.ref)}${pg.pages > 1 ? ' (' + (pg.page + 1) + '/' + pg.pages + ')' : ''}</b>${escH(pg.parts.map(p => p[1]).join(' '))}` : '<b>On screen</b>Backdrop';
       this.SV.querySelector('.cur').innerHTML = cur;
       this.SV.querySelector('.nxt').textContent = S.next ? 'Next: ' + S.next : '';
       tickStage(this);
@@ -196,10 +281,18 @@ class Stage {
   fit() {
     const H = this.root.clientHeight; if (!H) return;
     if (S.verse) {
-      const t = this.vtxt, V = this.V; const strip = V.classList.contains('lower') || V.classList.contains('top'); const ts = this.ts || 1; let hi = H * (strip ? .055 : .085) * ts, lo = H * .022 * ts;
+      const t = this.vtxt, V = this.V;
+      const strip = V.classList.contains('lower') || V.classList.contains('top');
+      const ts = this.ts || 1, vts = this.vts || ts;
+      // Center/presentation scripture starts much bigger (wide panel, at most
+      // 2 verses a page) and only shrinks as far as a long verse needs. The
+      // livestream strip/side box keep their previous sizes exactly.
+      const base = this.role === 'stream' ? (strip ? .055 : .085) : .115;
+      let hi = H * base * vts, lo = H * .018 * ts;
+      const over = () => V.scrollHeight > V.clientHeight + 1 || V.scrollWidth > V.clientWidth + 1;
       t.style.fontSize = hi + 'px';
-      if (V.scrollHeight > V.clientHeight + 1) {
-        for (let i = 0; i < 12; i++) { const m = (hi + lo) / 2; t.style.fontSize = m + 'px'; if (V.scrollHeight > V.clientHeight + 1) hi = m; else lo = m; }
+      if (over()) {
+        for (let i = 0; i < 16; i++) { const m = (hi + lo) / 2; t.style.fontSize = m + 'px'; if (over()) hi = m; else lo = m; }
         t.style.fontSize = lo + 'px';
       }
     }
@@ -224,6 +317,7 @@ setInterval(() => { for (const st of stageViews) if (st.role === 'stage') drawCl
 let camStream = null;
 async function startCamera(video) {
   try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('camera needs the https website or localhost');
     const id = store.get('camId', null);
     if (camStream) camStream.getTracks().forEach(t => t.stop());
     camStream = await navigator.mediaDevices.getUserMedia({video: id ? {deviceId:{exact:id}, width:1920, height:1080} : {width:1920, height:1080}, audio:false});
@@ -240,16 +334,34 @@ async function startCamera(video) {
 function tip(s, ms = 9000) { const t = $('outtip'); t.textContent = s; t.style.display = 'block'; if (ms) setTimeout(() => t.style.display = 'none', ms); }
 
 // ---------- load the Bible ----------
+// Bible data ships as data/<version>.js and is loaded with a plain <script> tag,
+// NOT fetch(): browsers block fetch() and module scripts on file:// pages, which
+// used to leave every button dead when index.html was opened by double-clicking it.
+// A classic script tag works the same from a local folder and from https, and the
+// service worker runtime-caches these files for offline use on the website.
 let BIBLE = null, NAMES = null, P = null;
+const bibleData = () => window.CP_BIBLE_DATA || (window.CP_BIBLE_DATA = {});
+function loadBibleData(id) {
+  const have = bibleData()[id];
+  if (Array.isArray(have) && have.length === 66) return Promise.resolve(have);
+  return new Promise((ok, no) => {
+    const el = document.createElement('script');
+    el.src = 'data/' + id.toLowerCase() + '.js';
+    el.onload = () => { el.remove(); const d = bibleData()[id];
+      if (Array.isArray(d) && d.length === 66) ok(d); else no(new Error('unexpected Bible data')); };
+    el.onerror = () => { el.remove(); no(new Error('could not load data/' + id.toLowerCase() + '.js')); };
+    document.head.appendChild(el);
+  });
+}
 async function loadBible() {
   status('Loading the Bible…');
-  const r = await fetch('data/kjv.json');
-  const total = 4209158; const reader = r.body.getReader(); const chunks = []; let got = 0;
-  for (;;) { const {done, value} = await reader.read(); if (done) break; chunks.push(value); got += value.length; status('Loading the Bible… ' + Math.min(99, Math.round(got / total * 100)) + '%'); }
-  const text = new TextDecoder().decode(await new Blob(chunks).arrayBuffer());
-  BIBLE = JSON.parse(text); NAMES = BIBLE.map(b => b[0]); P = makeParser(NAMES, BIBLE);
+  BIBLE = await loadBibleData('KJV');
+  NAMES = BIBLE.map(b => b[0]); P = makeParser(NAMES, BIBLE);
   status('');
 }
+const bibleMissingMsg = () => IS_FILE
+  ? 'The Bible text could not be loaded. Keep the whole unzipped folder together — index.html needs the data folder next to it — then reopen index.html. The other buttons still work.'
+  : 'The Bible text could not be loaded. Check the internet connection and reload. The other buttons still work.';
 
 // =====================================================================
 // Screen windows (#presentation, #stream, #center)
@@ -260,15 +372,40 @@ if (ROLE) {
   const isPos = !FIXED.includes(ROLE);
   const stage = new Stage(root, isPos ? null : ROLE, {pos:isPos ? ROLE : null});
   const setTitle = () => { const o = S.outputs.find(x => x.id === ROLE); document.title = (o ? o.name : {presentation:'Presentation screen', stream:'Livestream for OBS', center:'Backdrop screen'}[ROLE] || 'Screen') + ' · Church presenter'; };
-  setTitle(); chan && chan.addEventListener('message', e => { if (e.data.type === 'state') setTimeout(setTitle); });
+  setTitle();
   const id = Math.random().toString(36).slice(2);
-  chan && chan.addEventListener('message', e => { if (e.data.type === 'state') { Object.assign(S, e.data.S); stage.render(); } });
-  const hello = () => chan && chan.postMessage({type:'hello', role:ROLE, id});
+  let bcNonce = '';
+  const applyState = (msg, via) => {
+    if (!msg || !msg.S || typeof msg.S !== 'object') return;
+    // The stored copy of a state the BroadcastChannel already delivered would
+    // strip videos/background files, so ignore that duplicate.
+    if (via === 'storage' && msg.nonce && msg.nonce === bcNonce) return;
+    if (via === 'bc' && msg.nonce) bcNonce = msg.nonce;
+    delete msg.S.__proto__; delete msg.S.constructor; delete msg.S.prototype;
+    Object.assign(S, msg.S); stage.render(); setTitle();
+  };
+  chan && chan.addEventListener('message', e => { if (e.data && e.data.type === 'state') applyState(e.data, 'bc'); });
+  addEventListener('storage', e => {
+    if (e.key !== SYNC_STATE_KEY || !e.newValue) return;
+    try { applyState(JSON.parse(e.newValue), 'storage'); } catch (err) {}
+  });
+  // Pick up the current state straight away if the control window sent it
+  // recently; older stored state is stale (e.g. last week's service) and the
+  // hello below will fetch a fresh copy if a control window is open.
+  const savedSync = syncStore.get(SYNC_STATE_KEY);
+  if (savedSync && savedSync.at && Date.now() - savedSync.at < 120000) applyState(savedSync, 'storage');
+  const hello = () => {
+    if (chan) try { chan.postMessage({type:'hello', role:ROLE, id}); } catch (e) {}
+    syncStore.set(SYNC_HELLO_KEY, {type:'hello', role:ROLE, id, at:Date.now(), nonce:id + '.' + Date.now()});
+  };
   hello(); setInterval(hello, 3000);
-  addEventListener('pagehide', () => chan && chan.postMessage({type:'bye', role:ROLE, id}));
+  addEventListener('pagehide', () => {
+    if (chan) try { chan.postMessage({type:'bye', role:ROLE, id}); } catch (e) {}
+    syncStore.set(SYNC_HELLO_KEY, {type:'bye', role:ROLE, id, at:Date.now(), nonce:id + '.' + Date.now()});
+  });
   stage.render();
-  tip(ROLE === 'stream' || stage.role === 'stream' ? 'Livestream screen. In OBS add it as a Window Capture. Move the mouse to choose a camera (bottom-right).' : 'Click once for full screen, then drag this window to the right display.');
-  document.addEventListener('click', () => { if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); });
+  tip(IS_FILE ? 'Opened from a local file: this window tries to follow the control window through the browser storage. If it does not follow, close it and use the START-WINDOWS.bat / START-MAC.command launcher in the folder instead — that opens the full app at http://localhost:8765. Click once for full screen.' : ROLE === 'stream' || stage.role === 'stream' ? 'Livestream screen. In OBS add it as a Window Capture. Move the mouse to choose a camera (bottom-right).' : 'Click once for full screen, then drag this window to the right display.');
+  document.addEventListener('click', e => { if (e.target.closest('select,input,button,a,label')) return; if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); });
   { let t; document.addEventListener('mousemove', () => { $('camsel').style.display = stage.role === 'stream' && S.streamBg === 'camera' ? 'block' : 'none'; document.body.style.cursor = ''; clearTimeout(t); t = setTimeout(() => { $('camsel').style.display = 'none'; }, 4000); }); }
 } else {
   initConsole();
@@ -289,23 +426,25 @@ async function initConsole() {
     $('screens').innerHTML = S.outputs.map(o => `<figure data-fig="${o.id}" class="${o.id === big ? 'big' : ''}"><div class="stage" id="pv-${o.id}"></div><figcaption><span>${escH(o.name)}</span><span id="st-${o.id}"></span></figcaption></figure>`).join('');
     $('screens').style.setProperty('--n', Math.max(1, S.outputs.length - 1));
     for (const o of S.outputs) stages[o.id] = new Stage($('pv-' + o.id), null, {preview:true, pos:o.id});
-    $('bigseg').innerHTML = S.outputs.map(o => `<button data-big="${o.id}" class="${o.id === big ? 'on' : ''}">${escH(o.name)}</button>`).join('');
+    $('bigseg').innerHTML = S.outputs.map(o => `<button data-big="${o.id}" role="tab" aria-selected="${o.id === big}" class="${o.id === big ? 'on' : ''}">${escH(o.name)}</button>`).join('');
     $('outlist').innerHTML = S.outputs.map((o, i) => `<div class="orow" data-o="${o.id}">
       <span class="onum">${i + 1}</span>
       <input type="text" value="${escH(o.name)}" data-name aria-label="Output name">
       <select data-lay="${o.id}" aria-label="What ${escH(o.name)} shows">${showOpts}</select>
       <select data-disp aria-label="Display for ${escH(o.name)}"><option value="">${screenInfo ? 'This display' : 'Any display'}</option>${screenInfo ? screenInfo.screens.map((s, j) => `<option value="${j}">${escH(s.label || 'Display ' + (j + 1))}${s.isPrimary ? ' (main)' : ''}</option>`).join('') : ''}</select>
       <select data-ts aria-label="Text size on ${escH(o.name)}">${[60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 175, 200].map(v => `<option value="${v}"${((S.outSize || {})[o.id] || 100) === v ? ' selected' : ''}>Aa ${v}%</option>`).join('')}</select>
-      <button data-open="${o.id}" class="go" title="Open this output in its own window">Open</button>
-      <button data-full="${o.id}" title="Show this preview full screen">⛶</button>
-      <button data-del title="Remove this output">✕</button>
+      <button data-open="${o.id}" class="go" title="Open this output in its own window" aria-label="Open ${escH(o.name)} in its own window">Open</button>
+      <button data-full="${o.id}" title="Show this preview full screen" aria-label="Show ${escH(o.name)} full screen">⛶</button>
+      <button data-del title="Remove this output" aria-label="Remove ${escH(o.name)}">✕</button>
       <span class="ost" id="ost-${o.id}"></span></div>`).join('');
     S.outputs.forEach(o => { const r = $('outlist').querySelector(`[data-o="${o.id}"] [data-disp]`); if (o.disp != null && screenInfo && screenInfo.screens[o.disp]) r.value = String(o.disp); });
     render(); drawLinks();
   }
-  const setBig = k => { big = k; store.set('big3', k); $('screens').querySelectorAll('figure').forEach(f => f.classList.toggle('big', f.dataset.fig === k)); $('bigseg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.big === k)); };
+  const setBig = k => { big = k; store.set('big3', k); $('screens').querySelectorAll('figure').forEach(f => f.classList.toggle('big', f.dataset.fig === k)); $('bigseg').querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.big === k); b.setAttribute('aria-selected', b.dataset.big === k ? 'true' : 'false'); }); };
   $('bigseg').onclick = e => { const b = e.target.closest('[data-big]'); if (b) setBig(b.dataset.big); };
-  $('screens').onclick = e => { const f = e.target.closest('figure'); if (f && !f.classList.contains('big')) setBig(f.dataset.fig); };
+  $('screens').onclick = e => { const f = e.target.closest('figure'); if (!f) return;
+    if (!f.classList.contains('big')) { setBig(f.dataset.fig); return; }
+    if (e.target.closest('.verse') && S.show && S.verse && versePageOf(S.verse).pages > 1) versePage(1); };
   const outOf = el => S.outputs.find(o => o.id === el.closest('[data-o]').dataset.o);
   $('outlist').onchange = e => {
     const o = outOf(e.target);
@@ -337,13 +476,24 @@ async function initConsole() {
   const render = () => { for (const s of Object.values(stages)) s.render(); drawConsole(); };
   let changed = () => { render(); send(); };
   buildOutputs();
-  try { await loadBible(); } catch (e) { status('Could not load the Bible text. Check the internet connection and reload.'); return; }
+  let bibleError = false;
+  try { await loadBible(); } catch (e) { bibleError = true; }
+  // Even if the Bible text failed, keep going: every button below must still be
+  // wired, with the problem explained in the status line (see the end of init).
 
   // ---------- which screens are open ----------
-  chan && chan.addEventListener('message', e => {
-    const d = e.data;
+  const onPresence = d => {
+    if (!d || !d.id) return;
     if (d.type === 'hello') { const isNew = !seen[d.id]; seen[d.id] = {role:d.role, at:Date.now()}; if (isNew) send(); drawLinks(); }
     if (d.type === 'bye') { delete seen[d.id]; drawLinks(); }
+  };
+  chan && chan.addEventListener('message', e => onPresence(e.data));
+  // Output windows also say hello through localStorage (the file:// fallback).
+  addEventListener('storage', e => {
+    if (e.key !== SYNC_HELLO_KEY || !e.newValue) return;
+    let d; try { d = JSON.parse(e.newValue); } catch (err) { return; }
+    if (d && d.type === 'hello' && d.at && Date.now() - d.at > 15000) return; // stale
+    onPresence(d);
   });
   function drawLinks() {
     const now = Date.now();
@@ -374,23 +524,48 @@ async function initConsole() {
   const VERSIONS = {KJV:'King James Version', NHEB:'New Heart English Bible (modern English)', ASV:'American Standard Version', BBE:'Bible in Basic English', YLT:"Young's Literal Translation"};
   const VER_ALIASES = [['KJV', /king james|kjv|authori[sz]ed version/], ['NHEB', /new heart|nheb|modern english/], ['ASV', /american standard|asv/], ['BBE', /basic english|bbe/], ['YLT', /young'?s literal|literal translation|ylt/]];
   const NOT_FREE = /\b(niv|new international|nkjv|new king james|esv|english standard|nlt|new living|amplified|the message|nasb|new american standard|csb|christian standard|good news|gnt|tpt|passion translation)\b/;
-  const loaded = {KJV:BIBLE}, loading = {};
+  const loaded = BIBLE ? {KJV:BIBLE} : {}, loading = {};
   function loadVersion(id) {
     if (loaded[id] || !VERSIONS[id]) return Promise.resolve(loaded[id] || null);
-    return loading[id] || (loading[id] = fetch('data/' + id.toLowerCase() + '.json').then(r => r.json()).then(d => (loaded[id] = d)).catch(() => { delete loading[id]; status('Could not load the ' + id + '. Check the internet connection.'); return null; }));
+    return loading[id] || (loading[id] = loadBibleData(id)
+      .then(d => { loaded[id] = d;
+        // If the KJV failed at startup, a version that does load can still drive
+        // reference detection, so the app recovers instead of staying broken.
+        if (!P) { NAMES = d.map(b => b[0]); P = makeParser(NAMES, d); }
+        if (id === 'KJV' && !BIBLE) BIBLE = d;
+        return d; })
+      .catch(() => { delete loading[id];
+        // On the website, versions other than the KJV are saved for offline use
+        // only after they have been opened once while online. From a local folder
+        // a failure means the data file is missing (e.g. still inside the zip).
+        status(IS_FILE
+          ? 'The ' + id + ' could not be loaded. Keep the whole unzipped folder together, with the data folder next to index.html. Still showing the ' + S.ver + '.'
+          : navigator.onLine === false
+            ? 'The ' + id + ' is not saved on this computer yet. Connect to the internet and open it once — after that it will work offline. Still showing the ' + S.ver + '.'
+            : 'Could not load the ' + id + '. Check the internet connection and try again. Still showing the ' + S.ver + '.');
+        return null; }));
   }
   const textIn = (id, b, ch, v) => { const B = loaded[id]; const t = B && B[b] && B[b][1][ch - 1] && B[b][1][ch - 1][v - 1]; return t || null; };
   function makeVerse(r) {
-    const last = r.v2 || r.v1, parts = [], ver = loaded[S.ver] ? S.ver : 'KJV', ver2 = S.ver2 && S.ver2 !== ver && loaded[S.ver2] ? S.ver2 : '';
-    for (let v = r.v1; v <= last; v++) parts.push([v, textIn(ver, r.b, r.ch, v) || textIn('KJV', r.b, r.ch, v)]);
-    const parts2 = ver2 ? parts.map(([v]) => [v, textIn(ver2, r.b, r.ch, v) || '']) : null;
-    return {b:r.b, ch:r.ch, v1:r.v1, v2:r.v2, ref:P.label(r), parts, parts2, ver, ver2, key:r.key};
+    const last = r.v2 || r.v1, parts = [], ver = loaded[S.ver] ? S.ver : loaded.KJV ? 'KJV' : Object.keys(loaded)[0] || 'KJV', ver2 = S.ver2 && S.ver2 !== ver && loaded[S.ver2] ? S.ver2 : '';
+    // Some verses are genuinely absent from ASV/BBE/NHEB (empty in the data). Never
+    // substitute another version's words under this version's label — say so plainly.
+    for (let v = r.v1; v <= last; v++) parts.push([v, textIn(ver, r.b, r.ch, v) || '(not in the ' + ver + ')']);
+    const parts2 = ver2 ? parts.map(([v]) => [v, textIn(ver2, r.b, r.ch, v) || '(not in the ' + ver2 + ')']) : null;
+    // One reference label per page (at most 2 verses), precomputed here because
+    // output windows do not load the Bible/parser themselves.
+    const pageRefs = [];
+    for (let i = 0; i < parts.length; i += 2) {
+      const a = r.v1 + i, b = Math.min(last, a + 1);
+      pageRefs.push(P.label({b:r.b, ch:r.ch, v1:a, v2:b > a ? b : null}));
+    }
+    return {b:r.b, ch:r.ch, v1:r.v1, v2:r.v2, ref:P.label(r), pageRefs, page:0, parts, parts2, ver, ver2, key:r.key};
   }
   async function setVersion(id, which = 'ver') {
     if (id && !(await loadVersion(id))) return;
     S[which] = id; store.set(which, id);
     $(which === 'ver' ? 'ver' : 'ver2').value = id;
-    if (S.verse) { const v = S.verse; S.verse = makeVerse({b:v.b, ch:v.ch, v1:v.v1, v2:v.v2, key:v.key}); }
+    if (S.verse && P) { const v = S.verse; S.verse = makeVerse({b:v.b, ch:v.ch, v1:v.v1, v2:v.v2, key:v.key}); S.verse.page = versePageOf(v).page; if (S.show) startReading(); }
     changed();
   }
   // a spoken or typed request like "read it in the ASV"
@@ -403,7 +578,6 @@ async function initConsole() {
     if (nf) { status('The ' + nf[1].toUpperCase() + ' is copyrighted, so it cannot be built into the app. Still showing the ' + S.ver + '.'); return true; }
     return false;
   }
-  window.__cpVer = versionRequest;
   $('ver').innerHTML = Object.entries(VERSIONS).map(([k, v]) => `<option value="${k}">${k}: ${escH(v)}</option>`).join('');
   $('ver2').innerHTML = '<option value="">No second version</option>' + Object.keys(VERSIONS).map(k => `<option value="${k}">Side by side with ${k}</option>`).join('');
   $('ver').value = S.ver; $('ver2').value = S.ver2;
@@ -412,29 +586,75 @@ async function initConsole() {
   if (S.ver !== 'KJV') setVersion(S.ver); if (S.ver2) setVersion(S.ver2, 'ver2');
   $('streamverse').value = S.streamVerse;
   $('streamverse').onchange = () => { S.streamVerse = $('streamverse').value; store.set('streamVerse', S.streamVerse); changed(); };
-  function showRef(r, src) { S.verse = makeVerse(r); S.show = true; S.annShow = false; S.slideShow = false; addHistory(S.verse, src); startReading(); changed(); }
+  function showRef(r, src) { if (!P) { status(bibleMissingMsg()); return; } S.verse = makeVerse(r); S.show = true; S.annShow = false; S.slideShow = false; addHistory(S.verse, src); startReading(); changed(); }
 
   // ---------- go back to the backdrop once the verse has been read aloud ----------
+  // A range is read page by page (max 2 verses): when the transcript reaches
+  // the end of the current page, move to the next page; only after the final
+  // page does the old return-to-backdrop behaviour happen.
   let reading = null, readTimer = null;
-  const wordsOf = t => String(t).toLowerCase().replace(/[^a-z' ]/g, ' ').replace(/'/g, '').split(/\s+/).filter(w => w.length > 3);
+  const SYN = {thee:'you', thou:'you', ye:'you', thy:'your', thine:'your', hath:'has', doth:'does', saith:'says', verily:'truly', unto:'to', lest:'unless'};
+  const stem = w => SYN[w] || w.replace(/(ing|edly|ed|es|s)$/, '');
+  const wordsOf = t => String(t).toLowerCase().replace(/[^a-z' ]/g, ' ').replace(/'/g, '').split(/\s+/).filter(w => w.length > 3).map(stem);
+  const near = (a, b) => { // one-letter speech-recognition slips on longer words
+    if (a === b) return true;
+    if (Math.abs(a.length - b.length) > 1 || Math.min(a.length, b.length) < 5) return false;
+    let i = 0, j = 0, diff = 0;
+    while (i < a.length && j < b.length) { if (a[i] === b[j]) { i++; j++; } else { diff++; if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; } if (diff > 1) return false; } }
+    return diff + (a.length - i) + (b.length - j) <= 1;
+  };
   function startReading() {
     clearTimeout(readTimer);
     if (!S.verse) { reading = null; return; }
-    const words = wordsOf(S.verse.parts.map(p => p[1]).join(' '));
-    reading = {key:S.verse.key, uniq:new Set(words), heard:new Set(), end:words.slice(-3), shownAt:Date.now(), lastMatch:0, done:false};
+    const pg = versePageOf(S.verse);
+    // Skip "(not in the ASV)" placeholders — nobody reads those aloud.
+    const words = wordsOf(pg.parts.filter(p => !String(p[1]).startsWith('(')).map(p => p[1]).join(' '));
+    reading = {key:S.verse.key, page:pg.page, pages:pg.pages, seq:words, uniq:new Set(words), heard:new Set(), end:words.slice(-3), shownAt:Date.now(), lastMatch:0, done:false};
+  }
+  // Move within the current range. Returns true if the page changed.
+  function versePage(d, why) {
+    if (!S.verse) return false;
+    const pg = versePageOf(S.verse), next = pg.page + d;
+    if (next < 0 || next >= pg.pages) return false;
+    S.verse = {...S.verse, page:next};
+    S.show = true; S.annShow = false; S.slideShow = false;
+    startReading(); changed();
+    const now = versePageOf(S.verse);
+    status((why || (d > 0 ? 'Next verses: ' : 'Back to: ')) + now.ref + ' (page ' + (now.page + 1) + ' of ' + now.pages + ').');
+    return true;
   }
   function backToBackdrop(why) {
     if (!S.show || S.annShow) return;
     S.show = false; changed(); status(why);
   }
   function trackReading(text) {
-    if (!reading || !S.show || !S.verse || S.verse.key !== reading.key || reading.done || !reading.uniq.size) return;
-    let hit = false;
-    for (const w of wordsOf(text)) if (reading.uniq.has(w)) { if (!reading.heard.has(w)) hit = true; reading.heard.add(w); }
+    if (!reading || !S.show || !S.verse || S.verse.key !== reading.key || versePageOf(S.verse).page !== reading.page || reading.done || !reading.uniq.size) return;
+    let hit = false, furthest = -1;
+    for (const w of wordsOf(text)) {
+      let m = reading.uniq.has(w) ? w : null;
+      if (!m) for (const u of reading.uniq) if (near(w, u)) { m = u; break; }
+      if (m) { if (!reading.heard.has(m)) hit = true; reading.heard.add(m);
+        const idx = reading.seq.lastIndexOf(m); if (idx > furthest) furthest = idx; }
+    }
     if (hit) reading.lastMatch = Date.now();
     const cov = reading.heard.size / reading.uniq.size;
     const endHeard = reading.end.filter(w => reading.heard.has(w)).length >= Math.min(2, reading.end.length);
-    if (cov >= 0.6 && (endHeard || cov >= 0.9)) {
+    const reachedEnd = furthest >= reading.seq.length - 4;
+    // Tolerant of recognition errors/paraphrase, but unrelated speech (a few
+    // shared words like "lord"/"god", never reaching the page's end) must not
+    // advance or clear the verse.
+    const read = (cov >= 0.45 && (endHeard || reachedEnd)) || cov >= 0.85;
+    if (!read) return;
+    if (reading.page < reading.pages - 1) {
+      // More verses in the range: show the next page and keep listening.
+      // A short pause lets the congregation finish the page they can see.
+      reading.done = true;
+      const k = reading.key, pg = reading.page;
+      readTimer = setTimeout(() => {
+        if (S.verse && S.verse.key === k && versePageOf(S.verse).page === pg && S.show)
+          versePage(1, 'Read aloud — next verses: ');
+      }, 1200);
+    } else {
       reading.done = true;
       if ($('afterread').value === 'auto') { const k = reading.key; readTimer = setTimeout(() => { if (S.verse && S.verse.key === k) backToBackdrop('Verse read aloud. Back to the backdrop.'); }, 2500); }
     }
@@ -442,26 +662,36 @@ async function initConsole() {
   setInterval(() => {
     const secs = +$('hideafter').value;
     if (!secs || !reading || reading.done || !S.show || S.annShow || !S.verse || S.verse.key !== reading.key) return;
-    if (Date.now() - Math.max(reading.shownAt, reading.lastMatch) > secs * 1000) { reading.done = true; backToBackdrop('Verse was on screen for a while, so it went back to the backdrop.'); }
+    if (Date.now() - Math.max(reading.shownAt, reading.lastMatch) > secs * 1000) {
+      // Never cut away mid-range: an unread page moves on to the next page
+      // after the operator's chosen wait; only the final page clears.
+      if (reading.page < reading.pages - 1) versePage(1, 'Next verses: ');
+      else { reading.done = true; backToBackdrop('Verse was on screen for a while, so it went back to the backdrop.'); }
+    }
   }, 2000);
   for (const id of ['afterread', 'hideafter']) { $(id).value = store.get(id, id === 'afterread' ? 'auto' : '90'); $(id).onchange = () => store.set(id, $(id).value); }
   function step(d) {
-    if (!S.verse) return; let {b, ch} = S.verse; let v = d > 0 ? (S.verse.v2 || S.verse.v1) + 1 : S.verse.v1 - 1;
-    const chs = BIBLE[b][1];
+    if (S.verse && S.show && versePage(d)) return; // finish the range first
+    const SB = BIBLE || loaded[S.ver]; if (!S.verse || !SB) return; let {b, ch} = S.verse; let v = d > 0 ? (S.verse.v2 || S.verse.v1) + 1 : S.verse.v1 - 1;
+    const chs = SB[b][1];
     if (v > chs[ch - 1].length) { if (ch < chs.length) { ch++; v = 1; } else return; }
     if (v < 1) { if (ch > 1) { ch--; v = chs[ch - 1].length; } else return; }
     showRef({b, ch, v1:v, v2:null, key:b + '.' + ch + '.' + v}, 'step');
   }
   function addHistory(v, src) {
     const i = hist.findIndex(h => h.key === v.key); if (i >= 0) hist.splice(i, 1);
-    hist.unshift({key:v.key, ref:v.ref, v, src, at:new Date()}); if (hist.length > 60) hist.pop();
+    hist.unshift({key:v.key, ref:v.ref, v:{...v, page:0}, src, at:new Date()}); if (hist.length > 60) hist.pop();
   }
   const srcLabel = {heard:'heard', queued:'waiting, tap to show', typed:'typed', step:''};
   function drawConsole() {
     $('history').innerHTML = hist.map((h, i) => `<li class="${S.verse && S.verse.key === h.key && S.show ? 'cur' : ''}"><button data-i="${i}"><span>${escH(h.ref)}</span><small>${srcLabel[h.src] || ''} ${h.at.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})}</small></button></li>`).join('');
     $('toggle').textContent = S.show && !S.annShow ? 'Hide verse' : 'Show verse'; $('toggle').classList.toggle('on', S.show && !S.annShow);
     $('a-show').classList.toggle('on', S.annShow);
-    $('pos').value = S.pos; $('mverse').checked = S.mverse; $('streambg').value = S.streamBg; $('caps').checked = S.caps;
+    const pg = versePageOf(S.verse);
+    $('vpage-label').textContent = S.verse ? pg.ref + (pg.pages > 1 ? ' · Page ' + (pg.page + 1) + ' of ' + pg.pages : '') : 'No verse yet';
+    $('vpage-prev').disabled = !S.verse || pg.page <= 0;
+    $('vpage-next').disabled = !S.verse || pg.page >= pg.pages - 1;
+    $('mverse').checked = S.mverse; $('streambg').value = S.streamBg; $('caps').checked = S.caps;
     document.querySelectorAll('[data-mt]').forEach(c => c.checked = !!S.mediaOn[c.dataset.mt]);
     document.querySelectorAll('[data-ct]').forEach(c => c.checked = !!S.capsOn[c.dataset.ct]);
     document.querySelectorAll('[data-lay]').forEach(s => s.value = S.layout[s.dataset.lay]);
@@ -472,21 +702,23 @@ async function initConsole() {
     document.querySelectorAll('#playlist li').forEach((li, i) => li.classList.toggle('cur', playlist[i] === S.media.file));
     drawAnnList();
   }
-  $('history').onclick = e => { const b = e.target.closest('button'); if (!b) return; const h = hist[+b.dataset.i]; if (h.src === 'queued') h.src = 'heard'; S.verse = h.v; S.show = true; S.annShow = false; startReading(); changed(); };
+  $('history').onclick = e => { const b = e.target.closest('button'); if (!b) return; const h = hist[+b.dataset.i]; if (h.src === 'queued') h.src = 'heard'; S.verse = {...h.v, page:0}; S.show = true; S.annShow = false; startReading(); changed(); };
   $('toggle').onclick = () => { if (!S.verse) { status('No verse yet. Find one, or start listening.'); return; } if (S.annShow || S.slideShow) { S.annShow = false; S.slideShow = false; S.show = true; } else S.show = !S.show; if (S.show) startReading(); changed(); };
   $('prev').onclick = () => step(-1); $('next').onclick = () => step(1);
-  $('pos').onchange = e => { S.pos = e.target.value; store.set('pos', S.pos); changed(); };
+  $('vpage-prev').onclick = () => versePage(-1);
+  $('vpage-next').onclick = () => versePage(1);
   $('clear').onclick = () => { S.show = false; S.annShow = false; S.slideShow = false; S.caption = ''; changed(); };
   document.addEventListener('keydown', e => {
     if (e.target.matches('input,select,textarea')) return;
     if (e.key === 'ArrowRight') { step(1); e.preventDefault(); }
     else if (e.key === 'ArrowLeft') { step(-1); e.preventDefault(); }
+    else if ((e.key === 'PageDown' || e.key === 'PageUp') && S.show && S.verse && versePageOf(S.verse).pages > 1) { versePage(e.key === 'PageDown' ? 1 : -1); e.preventDefault(); }
     else if (e.key === 'Escape') { S.show = false; S.annShow = false; S.slideShow = false; changed(); }
-    else if (e.key === '/') { $('q').focus(); e.preventDefault(); }
+    else if (e.key === '/') { const t = document.querySelector('[data-tab="bible"]'); if (t) t.click(); $('q').focus(); e.preventDefault(); }
   });
   // tabs
   document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
-    document.querySelectorAll('[data-tab]').forEach(x => x.classList.toggle('on', x === b));
+    document.querySelectorAll('[data-tab]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', x === b ? 'true' : 'false'); });
     document.querySelectorAll('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== b.dataset.tab);
   });
 
@@ -545,12 +777,14 @@ async function initConsole() {
   let found = [];
   $('find').onsubmit = e => {
     e.preventDefault(); const q = $('q').value.trim(); if (!q) return;
+    const SB = BIBLE || loaded[S.ver];
+    if (!P || !SB) { status(bibleMissingMsg()); return; }
     versionRequest(q);
     const r = P.detect(q, 'typed', true).refs;
     if (r.length) { showRef(r[r.length - 1], 'typed'); $('results').innerHTML = ''; status('Showing ' + P.label(r[r.length - 1]) + '.'); return; }
     const words = q.toLowerCase().split(/\s+/).filter(Boolean); found = [];
-    outer: for (let b = 0; b < BIBLE.length; b++) for (let c = 0; c < BIBLE[b][1].length; c++) { const ch = BIBLE[b][1][c]; for (let v = 0; v < ch.length; v++) { const t = ch[v].toLowerCase(); if (words.every(w => t.includes(w))) { found.push({b, ch:c + 1, v1:v + 1, v2:null, key:b + '.' + (c + 1) + '.' + (v + 1)}); if (found.length >= 40) break outer; } } }
-    $('results').innerHTML = found.length ? found.map((r, i) => `<li><button data-i="${i}"><span><b>${escH(P.label(r))}</b>${escH(BIBLE[r.b][1][r.ch - 1][r.v1 - 1])}</span></button></li>`).join('') : '<li class="hint">No verse found. Try a reference like “Rom 8:28”.</li>';
+    outer: for (let b = 0; b < SB.length; b++) for (let c = 0; c < SB[b][1].length; c++) { const ch = SB[b][1][c]; for (let v = 0; v < ch.length; v++) { const t = ch[v].toLowerCase(); if (words.every(w => t.includes(w))) { found.push({b, ch:c + 1, v1:v + 1, v2:null, key:b + '.' + (c + 1) + '.' + (v + 1)}); if (found.length >= 40) break outer; } } }
+    $('results').innerHTML = found.length ? found.map((r, i) => `<li><button data-i="${i}"><span><b>${escH(P.label(r))}</b>${escH(SB[r.b][1][r.ch - 1][r.v1 - 1])}</span></button></li>`).join('') : '<li class="hint">No verse found. Try a reference like “Rom 8:28”.</li>';
   };
   $('results').onclick = e => { const b = e.target.closest('button'); if (b) showRef(found[+b.dataset.i], 'typed'); };
 
@@ -576,7 +810,10 @@ async function initConsole() {
   $('apikey').onchange = e => { store.set('apikey', e.target.value.trim()); client = null; };
   $('annauto').checked = store.get('annauto', true);
   $('annauto').onchange = e => store.set('annauto', e.target.checked);
-  let client = null, Anthropic = null, annBuf = '', aiBusy = false, aiLast = 0, aiWordsAt = 0, aiDraft = null, aiTimer = null;
+  // The one place to update if Anthropic renames/retires the model or beta.
+  const CLAUDE_MODEL = 'claude-opus-5-5';
+  const CLAUDE_BETAS = ['server-side-fallback-2026-07-01'];
+  let client = null, Anthropic = null, annBuf = '', aiBusy = false, aiPending = false, aiLast = 0, aiWordsAt = 0, aiDraft = null, aiTimer = null;
   const SCHEMA = {type:'object', additionalProperties:false, required:['is_announcement', 'title', 'when', 'where', 'details'], properties:{
     is_announcement:{type:'boolean', description:'true once the speech contains a real church announcement worth a slide'},
     title:{type:'string', description:'Short event or notice name, at most 6 words'},
@@ -592,22 +829,31 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   async function getClient() {
     const key = store.get('apikey', '');
     if (!key) return null;
-    if (!Anthropic) Anthropic = (await import('../vendor/anthropic-sdk.mjs')).default;
+    if (!Anthropic) {
+      if (IS_FILE) throw new Error('AI features do not work from a double-clicked file. ' + LAUNCHER_HINT[0].toUpperCase() + LAUNCHER_HINT.slice(1) + ', or type the slide by hand here.');
+      try { Anthropic = (await import('../vendor/anthropic-sdk.mjs')).default; }
+      catch (e) { throw new Error('the AI library could not be loaded. Reload the page, or type the slide by hand.'); }
+    }
     if (!client) client = new Anthropic({apiKey:key, dangerouslyAllowBrowser:true, maxRetries:1});
     return client;
   }
-  async function aiUpdate() {
-    if (aiBusy) return;
+  async function aiUpdate(force = false) {
+    // If a call is already running, remember to run again afterwards instead of
+    // dropping the newest transcript chunk (which used to stall the final update).
+    if (aiBusy) { aiPending = true; return; }
     const words = annBuf.split(/\s+/).filter(Boolean).length;
-    if (words - aiWordsAt < 5) return;
-    const c = await getClient();
+    if (!force && words - aiWordsAt < 5) return;
+    if (force && words <= aiWordsAt) return;
+    let c;
+    try { c = await getClient(); }
+    catch (e) { $('aistatus').textContent = 'AI unavailable: ' + (e.message || e); return; }
     if (!c) { $('aistatus').textContent = 'Add a Claude API key under “AI and settings” to make slides from speech. Until then, type the slide here.'; return; }
     aiBusy = true; aiLast = Date.now(); aiWordsAt = words;
     $('aistatus').textContent = 'AI is writing the slide…';
     try {
       const res = await c.beta.messages.create({
-        model:'claude-opus-5-5', max_tokens:4000,
-        betas:['server-side-fallback-2026-07-01'], fallbacks:'default',
+        model:CLAUDE_MODEL, max_tokens:4000,
+        betas:CLAUDE_BETAS, fallbacks:'default',
         output_config:{effort:'low', format:{type:'json_schema', schema:SCHEMA}},
         system:SYSTEM,
         messages:[{role:'user', content:`Slide now:\n${JSON.stringify(aiDraft || form())}\n\nTranscript so far:\n${annBuf.slice(-4000)}`}]
@@ -627,10 +873,13 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
       else if (A && e instanceof A.APIConnectionError) $('aistatus').textContent = 'Could not reach the AI. Check the internet connection.';
       else if (A && e instanceof A.APIError) $('aistatus').textContent = 'AI error: ' + (e.message || e.status);
       else $('aistatus').textContent = 'AI error: ' + (e.message || e);
-    } finally { aiBusy = false; }
+    } finally {
+      aiBusy = false;
+      if (aiPending) { aiPending = false; clearTimeout(aiTimer); aiTimer = setTimeout(() => aiUpdate(true), 300); }
+    }
   }
   function annHeard(text) {
-    annBuf += (annBuf ? ' ' : '') + text.trim();
+    annBuf = (annBuf + (annBuf ? ' ' : '') + text.trim()).slice(-8000);
     clearTimeout(aiTimer);
     const wait = Math.max(0, 5000 - (Date.now() - aiLast));
     aiTimer = setTimeout(aiUpdate, wait);
@@ -655,10 +904,11 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     const n = Date.now(); if (n - capLast > 250) { capLast = n; changed(); } else { clearTimeout(capTimer); capTimer = setTimeout(changed, 260); }
   }
   function consider(text, final) {
+    if (!P || !(BIBLE || loaded[S.ver])) return;
     const {norm, refs} = P.detect(text, 'spoken', final);
     const cands = refs.map(r => ({r, pos:r.start, atEnd:r.atEnd}));
     if ($('follow').checked && S.verse) for (const v of P.detectVerseOnly(norm, refs)) {
-      const n = BIBLE[S.verse.b][1][S.verse.ch - 1].length; if (v.v1 < 1 || v.v1 > n) continue;
+      const n = (BIBLE || loaded[S.ver])[S.verse.b][1][S.verse.ch - 1].length; if (v.v1 < 1 || v.v1 > n) continue;
       const v2 = v.v2 && v.v2 > v.v1 ? Math.min(v.v2, n, v.v1 + 11) : null;
       cands.push({r:{b:S.verse.b, ch:S.verse.ch, v1:v.v1, v2, key:S.verse.b + '.' + S.verse.ch + '.' + v.v1 + (v2 ? '-' + v2 : '')}, pos:v.start, atEnd:v.atEnd});
     }
@@ -693,19 +943,18 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     if (!d) return false;
     cmdFired = true; cmdAt = Date.now();
     if (onPlan) { planStep(d); status(d > 0 ? 'Heard “next”. Moved to the next slide.' : 'Heard “go back”. Moved to the previous slide.'); }
-    else { step(d); status(d > 0 ? 'Heard “next”. Moved to ' + S.verse.ref + '.' : 'Heard “go back”. Moved to ' + S.verse.ref + '.'); }
+    else { step(d); status(d > 0 ? 'Heard “next”. Moved to ' + versePageOf(S.verse).ref + '.' : 'Heard “go back”. Moved to ' + versePageOf(S.verse).ref + '.'); }
     return true;
   }
-  function onPartial(t) { partial = t; drawTranscript(); setCaption(t); if (mode() === 'sermon') { window.__cpHooks && __cpHooks.follow(t); if (!command(t, false)) consider(lastTail + ' ' + t, false); trackReading(t); } }
+  function onPartial(t) { partial = t; drawTranscript(); setCaption(t); if (mode() === 'sermon') { follow(t); if (!command(t, false)) consider(lastTail + ' ' + t, false); trackReading(t); } }
   function onFinal(t) {
     partial = ''; clearTimeout(pendTimer); finals += (finals ? ' ' : '') + t.trim(); drawTranscript(); setCaption(t);
-    if (mode() === 'sermon' && window.__cpVer) __cpVer(t);
-    if (window.__cpHooks) { __cpHooks.translateCaption(t); if (mode() === 'sermon') __cpHooks.follow(t); }
+    if (mode() === 'sermon') versionRequest(t);
+    translateCaption(t); if (mode() === 'sermon') follow(t);
     if (mode() === 'sermon') { const was = cmdFired; const pt = sermonPoints(t); if (!command(t, true) && !was) consider(lastTail + ' ' + t, true); trackReading(t); void pt; } else annHeard(t);
     cmdFired = false;
     lastTail = t.trim().split(/\s+/).slice(-5).join(' ');
   }
-  window.__cp = {onPartial, onFinal}; // handy for testing without a microphone
   const ui = () => { $('listen').classList.toggle('on', listening); $('listen').textContent = listening ? 'Listening… tap to stop' : 'Start listening'; };
   // inside a Claude app page the microphone comes through Claude's dictation
   let dict = null;
@@ -716,6 +965,7 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   $('listen').onclick = () => {
     if (listening) { listening = false; ui(); if (dict) dict.stop().catch(() => {}); if (rec) try { rec.stop(); } catch (e) {} return; }
     if (dict && !$('offline').checked) { dict.start().then(() => status('Listening. Say a reference like “Psalm 1 verse 6”.')).catch(e => { const r = String(e && (e.code || e.message) || e); status(r.includes('not_granted') ? 'Microphone permission was declined.' : 'Could not start the microphone (' + r + ').'); }); return; }
+    if (IS_FILE) { status('Microphone listening does not work from a double-clicked file. Close this tab, ' + LAUNCHER_HINT + ' — listening works there in Chrome or Edge (it needs internet for the speech service, unless offline listening is set up).'); return; }
     const offline = $('offline').checked;
     const SR = offline ? window.SpeechRecognition : (window.SpeechRecognition || window.webkitSpeechRecognition);
     if (!SR) { status(offline ? 'This browser cannot listen offline. Update Google Chrome to the newest version, or turn off offline listening.' : 'Live listening needs Google Chrome or Microsoft Edge on a computer.'); return; }
@@ -733,8 +983,9 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     if (offline) rec.processLocally = true;
     rec.onresult = e => { let interim = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) onFinal(r[0].transcript); else interim += r[0].transcript; } if (interim) onPartial(interim); };
     rec.onerror = e => {
-      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { listening = false; ui(); status('The microphone is blocked. Click the lock icon by the web address and allow the microphone.'); }
-      else if (e.error === 'network') status('Speech recognition needs an internet connection.');
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { listening = false; ui(); status(IS_FILE ? 'The microphone is blocked for local files. Close this tab, ' + LAUNCHER_HINT + ', then press Start listening there.' : 'The microphone is blocked. Click the lock/tune icon by the web address, allow the microphone for this site, then press Start listening again.'); }
+      else if (e.error === 'network') { listening = false; ui(); status('Speech recognition could not reach its online service — it needs an internet connection (even on localhost). Check the connection and press Start listening again, or set up offline listening in Chrome.'); }
+      else if (e.error === 'audio-capture') { listening = false; ui(); status('No microphone was found. Plug one in, check it is chosen in the computer sound settings, then press Start listening again.'); }
     };
     rec.onend = () => { if (listening) setTimeout(() => { if (listening) try { rec.start(); } catch (e) {} }, 150); };
     listening = true; ui();
@@ -776,7 +1027,7 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   async function showPlan(si, ii, k = 0) {
     const it = plan.sections[si] && plan.sections[si].items[ii]; if (!it) return;
     cur = {si, ii, k};
-    if (it.type === 'verse') { const r = P.detect(it.text || it.title, 'typed', true).refs; if (r.length) showRef(r[r.length - 1], 'typed'); else status('Could not read the reference “' + (it.text || it.title) + '”.'); }
+    if (it.type === 'verse') { if (!P) { status(bibleMissingMsg()); } const r = P ? P.detect(it.text || it.title, 'typed', true).refs : []; if (r.length) showRef(r[r.length - 1], 'typed'); else status('Could not read the reference “' + (it.text || it.title) + '”.'); }
     else if (it.type === 'ann') { const l = lines(it.text); S.ann = {title:it.title, when:l[0] || '', where:l[1] || '', details:l.slice(2)}; S.annShow = true; S.slideShow = false; S.show = false; }
     else if (it.type === 'image') { const f = asFile(await idb.get(it.imgId), it.imgId); S.slide = {title:'', lines:[], img:f}; S.slideShow = true; S.show = false; S.annShow = false; if (!f) status('That picture is not saved on this computer. Edit the slide and choose it again.'); }
     else { S.slide = slidesOf(it)[k]; S.slideShow = true; S.show = false; S.annShow = false; }
@@ -805,6 +1056,7 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   $('pl-next').onclick = () => planStep(1); $('pl-prev').onclick = () => planStep(-1);
   document.addEventListener('keydown', e => {
     if (e.target.matches('input,select,textarea,button')) return;
+    if ((e.key === 'PageDown' || e.key === 'PageUp') && S.show && S.verse && versePageOf(S.verse).pages > 1) return; // verse paging handled above
     if (e.key === 'PageDown' || e.key === ' ') { planStep(1); e.preventDefault(); }
     else if (e.key === 'PageUp') { planStep(-1); e.preventDefault(); }
     else if (e.key === 'b' || e.key === 'B') $('tb-black').click();
@@ -883,7 +1135,8 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   const tidy = t => { let w = t.replace(/[^\w' -]/g, ' ').trim().split(/\s+/).filter(Boolean);
     while (w.length && /^(is|that|was|will|be|this|morning|today|we|and|so|um|uh|of|the)$/i.test(w[0]) && w.length > 1 && /^(is|that|was|will|be|um|uh)$/i.test(w[0])) w.shift();
     w = w.slice(0, 14); while (w.length && /^(and|so|the|a|of|to|um|uh|that)$/i.test(w[w.length - 1])) w.pop();
-    const s = w.join(' '); return s ? s[0].toUpperCase() + s.slice(1) : ''; };
+    const s = w.join(' ').replace(/\b(god|jesus|christ|bible)\b/gi, x => x[0].toUpperCase() + x.slice(1).toLowerCase());
+    return s ? s[0].toUpperCase() + s.slice(1) : ''; };
   function pointSlide(n) { const it = PT.items.find(x => x.n === n); if (!it) return;
     S.slide = {title:'Point ' + n, lines:[it.text], kind:'point', kicker:PT.topic}; S.slideShow = true; S.show = false; S.annShow = false; changed(); drawPoints(); }
   function allSlide() { if (!PT.items.length) { status('No sermon points yet.'); return; }
@@ -895,17 +1148,20 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   }
   function sermonPoints(t) {
     if (!$('ptauto').checked) return false;
-    const s = t.toLowerCase().replace(/[^a-z0-9' ]/g, ' ').replace(/\s+/g, ' ').trim();
+    // Match on a cleaned copy but keep the speaker's capitalisation for the slide text
+    // (lowercasing everything used to turn "trust God" into "Trust god").
+    const raw = t.replace(/[^a-zA-Z0-9' ]/g, ' ').replace(/\s+/g, ' ').trim();
+    const s = raw.toLowerCase();
     if (ptWait) { const w = ptWait; ptWait = null; const txt = tidy(t);
       if (txt) { if (w.kind === 'topic') { PT.topic = txt; savePT(); drawPoints(); status('Sermon topic: ' + txt); } else setPoint(w.n, txt); return true; } }
     if (/\b(in summary|to sum up|to summari[sz]e|let me recap|let's recap|let us recap|to recap|in conclusion|so the points are|all the points)\b/.test(s) && PT.items.length) { allSlide(); return true; }
-    let m = s.match(/\b(?:my|the|our|today's|todays)\s+(?:topic|theme|title|message|sermon)(?:\s+(?:for\s+)?(?:today|this morning|this afternoon|this evening|tonight))?\s+(?:is|will be)\s+(?:titled\s+|called\s+|on\s+)?(.*)$/)
-      || s.match(/\b(?:i am|i'm|we are|we're)\s+(?:preaching|speaking|teaching)\s+(?:on|about)\s+(.*)$/);
+    let m = raw.match(/\b(?:my|the|our|today's|todays)\s+(?:topic|theme|title|message|sermon)(?:\s+(?:for\s+)?(?:today|this morning|this afternoon|this evening|tonight))?\s+(?:is|will be)\s+(?:titled\s+|called\s+|on\s+)?(.*)$/i)
+      || raw.match(/\b(?:i am|i'm|we are|we're)\s+(?:preaching|speaking|teaching)\s+(?:on|about)\s+(.*)$/i);
     if (m) { const txt = tidy(m[1]); if (txt) { PT.topic = txt; savePT(); drawPoints(); status('Sermon topic: ' + txt); } else ptWait = {kind:'topic'}; return true; }
     let n = 0, rest = '';
-    if ((m = s.match(new RegExp('\\b(?:my|the|our)\\s+(' + ORDW + '|next|last|final)\\s+point\\b(?:\\s+(?:is|will be|for (?:today|you) is|this morning is))?\\s*(.*)$')))) { n = ORD[m[1]] || PT.items.length + 1; rest = m[2]; }
-    else if ((m = s.match(new RegExp('\\bpoint\\s+(?:number\\s+)?(' + ORDW + '|\\d+)\\b(?:\\s+is)?\\s*(.*)$')))) { n = ORD[m[1]] || +m[1]; rest = m[2]; }
-    else if ((m = s.match(/^(?:and |so |now )?(firstly|secondly|thirdly|fourthly|fifthly|sixthly)\b\s*(.*)$/))) { n = ORD[m[1]]; rest = m[2]; }
+    if ((m = raw.match(new RegExp('\\b(?:my|the|our)\\s+(' + ORDW + '|next|last|final)\\s+point\\b(?:\\s+(?:is|will be|for (?:today|you) is|this morning is))?\\s*(.*)$', 'i')))) { n = ORD[m[1].toLowerCase()] || PT.items.length + 1; rest = m[2]; }
+    else if ((m = raw.match(new RegExp('\\bpoint\\s+(?:number\\s+)?(' + ORDW + '|\\d+)\\b(?:\\s+is)?\\s*(.*)$', 'i')))) { n = ORD[m[1].toLowerCase()] || +m[1]; rest = m[2]; }
+    else if ((m = raw.match(/^(?:and |so |now )?(firstly|secondly|thirdly|fourthly|fifthly|sixthly)\b\s*(.*)$/i))) { n = ORD[m[1].toLowerCase()]; rest = m[2]; }
     if (!n || n > 20) return false;
     const txt = tidy(rest);
     if (txt && txt.split(' ').length >= 1) setPoint(n, txt); else { ptWait = {kind:'point', n}; status('Heard point ' + n + '. Waiting for what it is…'); }
@@ -934,26 +1190,38 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   $('obspass').onchange = e => { store.set('obspass', e.target.value); obsClose(); };
   function obsClose() { try { OBS.ws && OBS.ws.close(); } catch (e) {} OBS.ws = null; OBS.ready = null; }
   const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
-  const sha = async t => b64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)));
+  const sha = async t => { if (!window.crypto || !crypto.subtle) throw new Error('OBS password check needs the https website or localhost'); return b64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t))); };
   function obsConnect() {
     if (OBS.ready) return OBS.ready;
     OBS.ready = new Promise((ok, no) => {
-      let ws; try { ws = new WebSocket(store.get('obsurl', 'ws://localhost:4455')); } catch (e) { no(new Error('bad address')); return; }
+      let ws; try {
+        const u = new URL(store.get('obsurl', 'ws://localhost:4455'));
+        if (u.protocol !== 'ws:' && u.protocol !== 'wss:') throw new Error('bad protocol');
+        ws = new WebSocket(u.href);
+      } catch (e) { no(new Error('bad OBS address — it should look like ws://localhost:4455')); return; }
       OBS.ws = ws; const t = setTimeout(() => { no(new Error('OBS did not answer')); obsClose(); }, 5000);
       ws.onerror = () => { clearTimeout(t); no(new Error('could not reach OBS')); obsClose(); };
       ws.onclose = e => { clearTimeout(t); if (e.code === 4009) no(new Error('wrong OBS password')); else no(new Error('OBS closed the connection')); OBS.ws = null; OBS.ready = null; };
       ws.onmessage = async e => {
-        const m = JSON.parse(e.data);
-        if (m.op === 0) { const d = {rpcVersion:1}; const a = m.d.authentication; if (a) d.authentication = await sha(await sha($('obspass').value + a.salt) + a.challenge); ws.send(JSON.stringify({op:1, d})); }
+        let m; try { m = JSON.parse(e.data); } catch (err) { return; }
+        if (!m || typeof m.op !== 'number' || !m.d || typeof m.d !== 'object') return;
+        if (m.op === 0) { const d = {rpcVersion:1}; const a = m.d.authentication;
+          try { if (a && typeof a.salt === 'string' && typeof a.challenge === 'string') d.authentication = await sha(await sha($('obspass').value + a.salt) + a.challenge); }
+          catch (err) { clearTimeout(t); no(err); obsClose(); return; }
+          ws.send(JSON.stringify({op:1, d})); }
         else if (m.op === 2) { clearTimeout(t); ok(ws); }
-        else if (m.op === 7 && OBS.wait[m.d.requestId]) { OBS.wait[m.d.requestId](m.d); delete OBS.wait[m.d.requestId]; }
+        else if (m.op === 7 && OBS.wait[m.d.requestId]) { const w = OBS.wait[m.d.requestId]; delete OBS.wait[m.d.requestId]; w(m.d); }
       };
     });
     OBS.ready.catch(() => {});
     return OBS.ready;
   }
   async function obsCall(type) { const ws = await obsConnect(); const id = 'r' + (++OBS.n);
-    return new Promise((ok, no) => { OBS.wait[id] = d => d.requestStatus && d.requestStatus.result ? ok(d.responseData || {}) : no(new Error((d.requestStatus && d.requestStatus.comment) || 'OBS said no')); ws.send(JSON.stringify({op:6, d:{requestType:type, requestId:id}})); setTimeout(() => no(new Error('OBS did not answer')), 6000); }); }
+    return new Promise((ok, no) => {
+      const t = setTimeout(() => { delete OBS.wait[id]; no(new Error('OBS did not answer')); }, 6000);
+      OBS.wait[id] = d => { clearTimeout(t); d.requestStatus && d.requestStatus.result ? ok(d.responseData || {}) : no(new Error((d.requestStatus && d.requestStatus.comment) || 'OBS said no')); };
+      ws.send(JSON.stringify({op:6, d:{requestType:type, requestId:id}}));
+    }); }
   $('obstest').onclick = async () => { status('Connecting to OBS…'); try { const r = await obsCall('GetStreamStatus'); status('Connected to OBS. The stream is ' + (r.outputActive ? 'ON.' : 'off.')); } catch (e) { status('Could not connect to OBS: ' + e.message + '. Is OBS open with the WebSocket server turned on?'); } };
   let live = false, liveAt = 0, liveTimer = null;
   const fmtT = s => { const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
@@ -971,6 +1239,7 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
         const w = window.open(location.href.split('#')[0] + '#out-' + o.id, 'cp-' + o.id, feat); if (w) opened++; else blocked++;
       }
       if (opened) notes.push(opened + ' output window' + (opened > 1 ? 's' : '') + ' opened');
+      if (IS_FILE) notes.push('opened from a local file: output windows follow through browser storage if the browser allows it, and the microphone needs the launcher (START-WINDOWS.bat / START-MAC.command, http://localhost:8765)');
       if (blocked) notes.push(window.claude ? 'output windows can only open on the website' : blocked + ' blocked by Chrome (click the pop-up icon in the address bar, choose “Always allow”, then press LIVE again)');
       if (!listening) $('listen').click();
       if ($('obson').checked) { try { await obsCall('StartStream'); notes.push('OBS is streaming'); } catch (e) { notes.push(/active/i.test(e.message) ? 'OBS was already streaming' : 'OBS stream NOT started: ' + e.message); } }
@@ -992,6 +1261,21 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   $('ts-val').ondblclick = () => setTS(100); $('ts-val').title = 'Double-click to reset to 100%';
   drawTS();
 
+  // ---------- scripture size & position (center/presentation screens) ----------
+  const drawScr = () => { const c = cleanScr(S.scr);
+    $('scr-size').value = c.size; $('scr-size-val').textContent = c.size + '%';
+    $('scr-h').value = c.h; $('scr-v').value = c.v;
+    $('scr-x').value = c.x; $('scr-x-val').textContent = c.x;
+    $('scr-y').value = c.y; $('scr-y-val').textContent = c.y; };
+  const setScr = patch => { S.scr = cleanScr({...cleanScr(S.scr), ...patch}); store.set('scripture', S.scr); drawScr(); changed(); };
+  $('scr-size').oninput = e => setScr({size:+e.target.value});
+  $('scr-h').onchange = e => setScr({h:e.target.value});
+  $('scr-v').onchange = e => setScr({v:e.target.value});
+  $('scr-x').oninput = e => setScr({x:+e.target.value});
+  $('scr-y').oninput = e => setScr({y:+e.target.value});
+  $('scr-reset').onclick = () => { setScr({...SCR_DEFAULT}); status('Scripture size and position reset: big, in the middle of the center and presentation screens.'); };
+  drawScr();
+
   // ---------- look of the screens (Settings) ----------
   const lookStage = new Stage($('lookpv'), 'presentation', {preview:true});
   stages._look = lookStage;
@@ -1006,7 +1290,7 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   document.querySelector('[data-pane="settings"]').addEventListener('input', lookChanged);
   document.querySelector('[data-pane="settings"]').addEventListener('change', lookChanged);
   $('lk-reset').onclick = () => { S.look = {}; store.set('look', S.look); drawLook(); changed(); status('Back to the original look.'); };
-  $('lk-sample').onclick = () => { const r = P.detect('John 3:16', 'typed', true).refs[0]; if (r) showRef(r, 'typed'); };
+  $('lk-sample').onclick = () => { if (!P) { status(bibleMissingMsg()); return; } const r = P.detect('John 3:16', 'typed', true).refs[0]; if (r) showRef(r, 'typed'); };
   drawLook(); lookStage.render();
   // sermon timer
   S.timer = {end:0, left:(+$('tb-min').value || 30) * 60, running:false};
@@ -1025,21 +1309,25 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   async function translateCaption(text) {
     const lang = $('caplang').value; if (!lang || !S.caps) return;
     if (trBusy) { trNext = text; return; }
-    const c = await getClient(); if (!c) { status('Add a Claude API key under “AI and settings” to translate captions.'); return; }
+    let c;
+    try { c = await getClient(); }
+    catch (e) { status('Caption translation unavailable: ' + (e.message || e)); return; }
+    if (!c) { status('Add a Claude API key under “AI and settings” to translate captions.'); return; }
     trBusy = true;
     try {
-      const res = await c.beta.messages.create({model:'claude-opus-5-5', max_tokens:2000, betas:['server-side-fallback-2026-07-01'], fallbacks:'default', output_config:{effort:'low'},
+      const res = await c.beta.messages.create({model:CLAUDE_MODEL, max_tokens:2000, betas:CLAUDE_BETAS, fallbacks:'default', output_config:{effort:'low'},
         system:'You translate live church service captions from speech recognition into ' + lang + '. Fix obvious recognition mistakes. Reply with the translation only, no notes.',
         messages:[{role:'user', content:text}]});
       if (res.stop_reason !== 'refusal') { S.captionTr = res.content.filter(b => b.type === 'text').map(b => b.text).join('').trim(); changed(); }
     } catch (e) { status('Caption translation failed: ' + (e.message || e)); }
     finally { trBusy = false; if (trNext) { const t = trNext; trNext = null; translateCaption(t); } }
   }
-  window.__cpHooks = {follow, translateCaption};
 
   // start with a verse ready (hidden)
-  S.verse = makeVerse({b:NAMES.indexOf('Psalms'), ch:1, v1:6, v2:null, key:'18.1.6'});
+  if (P && BIBLE) S.verse = makeVerse({b:NAMES.indexOf('Psalms'), ch:1, v1:6, v2:null, key:'18.1.6'});
   changed();
+  if (bibleError && !P) status(bibleMissingMsg());
+  else if (IS_FILE) status('Opened from a local file: verses, announcements, plan and previews work here, and output windows try to follow through browser storage. For the microphone, camera, OBS and AI, ' + LAUNCHER_HINT + '.');
 }
 
 // keep the app working without internet once it has been opened (website only)

@@ -1,0 +1,21 @@
+# Dependencies / tooling
+node_modules/
+
+# Operating system junk
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Editor / temp files
+*.tmp
+*.swp
+*~
+
+# Local settings and secrets - never commit these.
+# (The app stores keys/passwords in the browser, not in files;
+#  this guards against accidental local copies.)
+.env
+.env.*
+*.local.json
+local-settings.json
+secrets.json
