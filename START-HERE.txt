@@ -60,6 +60,25 @@ replace it with another picture or video, or the ✕ button to delete
 it. If you delete the one showing on the screens, it asks first,
 then switches to a preset backdrop.
 
+Presentations, songs and shows (Plan tab)
+-----------------------------------------
+- Slides: under the service plan there is a grid of every slide as a
+  picture. Tap any slide to put it on the screens straight away. The
+  slide showing now is outlined.
+- Song library: save each song once. Paste the lyrics, leave a blank
+  line between verses, and label parts like [Verse 1], [Chorus] or
+  [Bridge] if you like - labels are for you and the singers, not the
+  congregation. Search by title or words, then tap a song to add it
+  to the show. Edit, duplicate (two squares) or delete (x) from the
+  same list.
+- Shows: a show is a saved service plan. Name it (for example
+  "Sunday morning"), press "Save show", and load it again any time
+  from the list. You can also duplicate, rename, delete, start a new
+  blank show, and export/import a show file to move it to another
+  computer (picture slides may need their picture chosen again there).
+- Order: drag items or whole sections up and down in the plan, or
+  use the up/down arrow buttons if dragging is awkward.
+
 To change the colours: Settings tab, "Theme" at the top. Pick
 Original dark, Light morning, Midnight blue, Royal purple or Warm
 gold. The control window and the screens change together, with a
@@ -89,7 +108,7 @@ If something looks wrong
   and check the internet connection.
 - Old version keeps showing on the website: check the build label
   next to the "Church presenter" title (for example "Build
-  2026-12-19 - themes"). If it is not the newest, press Ctrl+Shift+R
+  2026-12-19 - presentation bundle"). If it is not the newest, press Ctrl+Shift+R
   once to reload past the saved offline copy. The app also checks
   for updates by itself and shows an "update ready" message with a
   Refresh button when a new version has arrived.

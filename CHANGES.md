@@ -4,6 +4,40 @@ Fixes for the top issues in `edumfa-church-presenter-review.md` (2026-12-19).
 The original clone was not modified and nothing was pushed to GitHub.
 No licence was added — that decision is still the owner's to make (see below).
 
+## Update — presentation bundle (Build 2026-12-19 · presentation bundle)
+
+User chose the full FreeShow-inspired presentation bundle: visual slide
+grid, song library, and drag-and-drop service shows. Built on the existing
+service plan; saved plans/settings migrate (plan data is validated/repaired
+on load, item ids filled in) and verse paging, themes, media
+delete/replace, launchers and output sync are unchanged.
+
+- **Slide grid (Plan tab):** every slide of every item as a thumbnail,
+  grouped and labelled by section/item, rendered over the current
+  backdrop/theme (picture slides show their picture, verse slides show the
+  reference and first verses). Tap a thumbnail to show that slide
+  immediately; the current slide is outlined and marked `aria-current`;
+  Prev/Next and Page Up/Down keep working; the grid redraws whenever the
+  plan changes.
+- **Song library (Plan tab):** save songs once (title + pasted lyrics),
+  auto-split into slides by blank lines and `[Verse]`/`[Chorus]`/`[Bridge]`
+  style labels (labels shown to the operator and on stage view, never as
+  lyric text to the congregation). Search by title or lyric, tap to add to
+  the show (Worship section), edit (copies already in the show update too),
+  duplicate, delete with confirm. Persisted in localStorage; starts empty —
+  no copyrighted lyrics bundled and nothing fetched online. Song slides
+  page and auto-follow exactly like existing song items.
+- **Drag-and-drop shows:** drag plan items between sections or whole
+  sections to reorder, with ↑ ↓ buttons as the touch/keyboard fallback;
+  the current slide stays current, order persists. Multiple named shows:
+  save the current plan as a show, load/duplicate/rename/delete, new blank
+  show, unsaved-changes confirmation before load/new/import, and
+  export/import a show as a validated JSON file (picture-slide images stay
+  in IndexedDB on the original computer and may need re-choosing elsewhere).
+- Asset version `20261219-presentation-bundle`, service worker cache
+  `church-presenter-v20`, build stamp "Build 2026-12-19 · presentation
+  bundle".
+
 ## Update — Timer only screen removed (Build 2026-12-19 · media controls (2))
 
 The "Timer only" screen mode and "Show timer on" picker added earlier

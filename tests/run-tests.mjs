@@ -291,7 +291,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   ok('invalid backdrop files rejected on add + replace', app.includes('isBgFile') && app.includes('was not replaced'));
   ok('user backdrops persisted + restored', app.includes("store.set('userBgs'") && app.includes("store.get('userBgs', [])") && app.includes("idb.put('bg:' + f._id, f)") && app.includes("store.set('bgFile'"));
   ok('media playlist remove persists', app.includes('const removeMedia') && app.includes("idb.del('m:' + f._id)") && app.includes('saveMedia()'));
-  ok('build stamp is media-controls (2) build', html.includes('media controls (2)'));
+  ok('build stamp present', html.includes('Build 2026-12-19'));
   ok('docs mention backdrop replace/delete', readme.includes('⇄') && startHere.includes('replace it'));
 }
 
@@ -309,8 +309,8 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   ok('unknown show types fall back safely in render', app.includes('const cleanShow = (v, id) => SHOWS[v] ? v : defaultShowFor(id);') && app.includes('let role = cleanShow('));
   ok('sermon timer itself kept (stage view + top bar)', app.includes("timer:S.timer") && html.includes('id="tb-timer"') && app.includes("st.role === 'stage') drawClock(st)"));
   ok('overtime counts up with + (existing fmt)', app.includes("const fmt = s => (s < 0 ? '+' : '')"));
-  ok('build stamp is media-controls (2), new asset version', html.includes('media controls (2)') && app.includes("const BUILD = 'Build 2026-12-19 · media controls (2)'") && app.includes("const ASSET_V = '20261219-media-controls-2'"));
-  ok('SW cache v19 + new versioned assets (not a revert)', sw.includes('church-presenter-v19') && sw.includes('?v=20261219-media-controls-2') && html.includes('css/app.css?v=20261219-media-controls-2') && !sw.includes('timer-screen') && !html.includes('timer-screen'));
+  ok('build stamp moved on from media-controls (2)', !html.includes('media controls (2)') && !app.includes('20261219-media-controls-2'));
+  ok('SW cache bumped, no timer-screen assets', /church-presenter-v(2\d|[3-9]\d)/.test(sw) && !sw.includes('timer-screen') && !html.includes('timer-screen'));
   ok('docs no longer mention Timer only feature', !readme.includes('Timer only') && !readme.includes('Show timer on') && !startHere.includes('Timer only'));
   // migration logic, exercised for real with the functions from app.js
   const sb = {}; vm.createContext(sb);
@@ -321,6 +321,66 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   eq('cleanShow migrates removed timer to default (center wall)', sb.cleanShow('timer', 'o1'), 'center');
   eq('cleanShow migrates removed timer to default (livestream)', sb.cleanShow('timer', 'o2'), 'stream');
   eq('cleanShow migrates unknown show to presentation', sb.cleanShow('bogus', 'o9'), 'presentation');
+}
+
+
+// ---------- presentation bundle: slide grid, song library, shows ----------
+{
+  const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
+  const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  ok('build stamp is presentation bundle', html.includes('Build 2026-12-19 · presentation bundle') && app.includes("const BUILD = 'Build 2026-12-19 · presentation bundle'") && app.includes("const ASSET_V = '20261219-presentation-bundle'"));
+  ok('SW v20 + presentation-bundle assets', sw.includes('church-presenter-v20') && sw.includes('?v=20261219-presentation-bundle') && html.includes('css/app.css?v=20261219-presentation-bundle'));
+  // song lyric splitting, exercised for real
+  const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
+  const sb = {}; vm.createContext(sb);
+  vm.runInContext(grab('parseSongSlides') + '\n' + grab('cleanPlanData') + '\n' + grab('ensurePlanIds'), sb);
+  const song = sb.parseSongSlides('[Verse 1]\nAmazing grace how sweet\nThat saved a wretch\n\n[Chorus]\nPraise Him\nPraise Him\n\nBridge:\nHe leads me\n\nLast line alone', 'Amazing Grace');
+  eq('song slides split by labels + blank lines', song.length, 4);
+  eq('song labels captured', song.map(x => x.label).join('|'), 'Verse 1|Chorus|Bridge|');
+  ok('labels not in lyric lines', song.every(x => x.lines.every(l => !/\[|Chorus|Bridge:/.test(l))));
+  eq('song slide title kept', song[1].title, 'Amazing Grace');
+  eq('unlabelled song still splits on blank lines', sb.parseSongSlides('one\ntwo\n\nthree', 'X').length, 2);
+  eq('empty lyrics = no slides', sb.parseSongSlides('  \n\n ', 'X').length, 0);
+  eq('label-only block makes no empty slide', sb.parseSongSlides('[Chorus]\n\n[Verse]\nline', 'X').length, 1);
+  // plan validation / migration
+  const cleaned = sb.cleanPlanData({name:'Sunday', sections:[{name:'Worship', items:[{type:'song', title:'A', text:'la', songId:'song1'}, {type:'bogus', title:'B', text:'x'}, null, {type:'image', title:'P', imgId:'img1'}]}]});
+  eq('cleanPlanData keeps sections', cleaned.sections.length, 1);
+  eq('cleanPlanData drops junk items', cleaned.sections[0].items.length, 3);
+  eq('cleanPlanData repairs unknown type', cleaned.sections[0].items[1].type, 'text');
+  eq('cleanPlanData keeps songId/imgId', cleaned.sections[0].items[0].songId + '/' + cleaned.sections[0].items[2].imgId, 'song1/img1');
+  eq('cleanPlanData rejects non-plan', sb.cleanPlanData({hello:1}), null);
+  eq('cleanPlanData rejects null', sb.cleanPlanData(null), null);
+  const ids = sb.ensurePlanIds({sections:[{name:'A', items:[{title:'x'}, {id:'keep', title:'y'}, {id:'keep', title:'z'}]}]});
+  ok('ensurePlanIds fills + dedupes ids', ids.sections[0].items.every(i => i.id) && new Set(ids.sections[0].items.map(i => i.id)).size === 3 && ids.sections[0].items[1].id === 'keep');
+  // slide grid
+  ok('slide grid in Plan tab', html.includes('id="slidegrid"') && html.includes('Tap a slide to put it on the screens'));
+  ok('grid renders every slide grouped by item', app.includes('function drawSlideGrid()') && app.includes('gridgroup') && app.includes('data-grid='));
+  ok('grid click shows slide', app.includes("$('slidegrid').onclick") && app.includes('showPlan(si, ii, k)'));
+  ok('grid current slide highlighted + aria-current', css.includes('.slide-thumb.cur') && app.includes("b.setAttribute('aria-current', 'true')"));
+  ok('thumbnails use backdrop/theme + picture slides', app.includes('thumbBg') && app.includes('data-thumb-img'));
+  ok('grid updates when plan changes', app.includes('drawSlideGrid(); drawShows();'));
+  // song library
+  ok('song library UI in Plan tab', html.includes('id="songlist"') && html.includes('id="song-search"') && html.includes('id="songform"') && html.includes('[Chorus]'));
+  ok('songs persisted', app.includes("localStorage.setItem('cp.songs'") && app.includes("store.get('songs', [])"));
+  ok('song search by title/lyric', app.includes('s.text.toLowerCase().includes(q)'));
+  ok('add song to show (Worship section)', app.includes('data-song-add') && app.includes("x.name === 'Worship'") && app.includes('songId:s.id'));
+  ok('song edit/duplicate/delete', app.includes('data-song-edit') && app.includes('data-song-dup') && app.includes('data-song-del') && app.includes("confirm('Delete “' + s.title + '” from the song library?"));
+  ok('library edit updates song in show', app.includes('it.songId === s.id'));
+  ok('no bundled copyrighted lyrics / no online lyric fetch', !/fetch\([^)]*lyric/i.test(app) && html.includes('No songs saved yet') === false && app.includes('No songs saved yet'));
+  ok('stage view shows song section label', app.includes("sl.label ? ' · ' + escH(sl.label) : ''"));
+  // drag-and-drop + fallback
+  ok('plan items draggable', app.includes('data-item="${si},${ii}" draggable="true"') && app.includes("addEventListener('dragstart'") && app.includes("addEventListener('drop'"));
+  ok('sections draggable', app.includes('data-sec-head="${si}" draggable="true"') && app.includes('function moveSection'));
+  ok('up/down fallback for items and sections', app.includes('data-up=') && app.includes('data-down=') && app.includes('data-sec-up=') && app.includes('function moveItemStep'));
+  ok('reorder preserves current slide + persists', app.includes('afterReorder(curItem') && app.includes('savePlan(); drawPlan(); changed();'));
+  // named shows + export/import
+  ok('shows UI in Plan tab', html.includes('id="showlist"') && html.includes('id="show-save"') && html.includes('id="show-new"') && html.includes('id="show-export"') && html.includes('id="show-import"'));
+  ok('shows persisted + current tracked', app.includes("store.set('shows', shows)") && app.includes("store.get('currentShowId', '')") && app.includes('planDirty'));
+  ok('load/duplicate/rename/delete shows', app.includes('data-show-load') && app.includes('data-show-dup') && app.includes('data-show-rename') && app.includes('data-show-del'));
+  ok('unsaved-changes confirm before load/new/import', app.includes('function confirmDiscard') || app.includes('const confirmDiscard'));
+  ok('show export/import JSON validated', app.includes("kind:'church-presenter-show'") && app.includes('cleanPlanData(data && data.plan ? data.plan : data)'));
+  ok('existing plan data migrated, not discarded', app.includes("cleanPlanData(store.get('plan', null)) || clone(sample)"));
+  ok('docs mention presentation bundle', readme.includes('Slide grid') && readme.includes('Song library') && startHere.includes('Song library'));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

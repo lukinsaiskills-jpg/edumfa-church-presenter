@@ -3,8 +3,8 @@
 // version actually loaded (browsers and the service worker can cache the old one).
 // Bump ASSET_V with every release: it cache-busts css/js/data URLs in index.html,
 // loadBibleData() and the service worker precache list (keep all three in step).
-const BUILD = 'Build 2026-12-19 · media controls (2)';
-const ASSET_V = '20261219-media-controls-2';
+const BUILD = 'Build 2026-12-19 · presentation bundle';
+const ASSET_V = '20261219-presentation-bundle';
 const $ = id => document.getElementById(id);
 const escH = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store = {
@@ -98,6 +98,62 @@ function versePageOf(v) {
     ref:(v && v.pageRefs && v.pageRefs[page]) || (v && v.ref) || '',
     parts:parts.slice(page * 2, page * 2 + 2),
     parts2:v && v.parts2 ? v.parts2.slice(page * 2, page * 2 + 2) : null};
+}
+
+
+// Song lyrics -> slides. A blank line starts a new slide, and so does a
+// section label on its own line: [Verse 1], [Chorus], [Bridge], "Chorus:" …
+// The label travels with the slide for the operator/stage view; it is never
+// part of the lyric lines shown to the congregation.
+function parseSongSlides(text, title) {
+  const slides = [];
+  let label = '', buf = [];
+  const flush = () => {
+    const ls = buf.map(x => x.trim()).filter(Boolean);
+    if (ls.length) slides.push({title:title || '', lines:ls, label});
+    buf = [];
+  };
+  const pretty = raw => raw.trim().replace(/\s+/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+  for (const raw of String(text || '').split('\n')) {
+    const line = raw.trim();
+    const bracket = line.match(/^\[(.+)\]$/);
+    const named = line.match(/^(verse|chorus|bridge|pre[- ]?chorus|intro|outro|tag|ending|refrain|interlude)(\s+\d+)?\s*[:.]?$/i);
+    if (bracket || named) { flush(); label = pretty(bracket ? bracket[1] : named[1] + (named[2] || '')); continue; }
+    if (!line) { flush(); label = ''; continue; }
+    buf.push(line);
+  }
+  flush();
+  return slides;
+}
+// Validate/repair a saved or imported plan so old data and show files can
+// never break the console. Returns null when there is no usable plan.
+function cleanPlanData(raw) {
+  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.sections)) return null;
+  const TYPES_OK = ['text','song','notes','image','verse','ann'];
+  const sections = raw.sections.slice(0, 40).map(sec => ({
+    name:String((sec && sec.name) || 'Section').slice(0, 80),
+    items:(sec && Array.isArray(sec.items) ? sec.items : []).slice(0, 200).map(it => {
+      if (!it || typeof it !== 'object') return null;
+      const type = TYPES_OK.includes(it.type) ? it.type : 'text';
+      const out = {id:typeof it.id === 'string' && /^[\w-]+$/.test(it.id) ? it.id : '',
+        type, title:String(it.title || '').slice(0, 200), text:String(it.text || '').slice(0, 20000)};
+      if (typeof it.imgId === 'string' && /^[\w-]+$/.test(it.imgId)) out.imgId = it.imgId;
+      if (typeof it.songId === 'string' && /^[\w-]+$/.test(it.songId)) out.songId = it.songId;
+      return out;
+    }).filter(Boolean)
+  }));
+  if (!sections.length) return null;
+  const out = {sections};
+  if (typeof raw.name === 'string' && raw.name.trim()) out.name = raw.name.trim().slice(0, 120);
+  return out;
+}
+function ensurePlanIds(plan) {
+  const used = new Set();
+  for (const sec of plan.sections) for (const it of sec.items) {
+    if (!it.id || used.has(it.id)) it.id = 'i' + Math.random().toString(36).slice(2, 9);
+    used.add(it.id);
+  }
+  return plan;
 }
 
 // ---------- shared state: the control window owns it, screens mirror it ----------
@@ -329,7 +385,7 @@ class Stage {
     // stage view for the preacher and singers
     if (role === 'stage') {
       const pg = versePageOf(S.verse);
-      const cur = S.slideShow && sl ? `<b>${escH(sl.title || 'Slide')}</b>${escH((sl.lines || []).join(' / '))}` : S.annShow && S.ann ? `<b>Announcement</b>${escH(S.ann.title)}` : S.show && S.verse ? `<b>${escH(pg.ref)}${pg.pages > 1 ? ' (' + (pg.page + 1) + '/' + pg.pages + ')' : ''}</b>${escH(pg.parts.map(p => p[1]).join(' '))}` : '<b>On screen</b>Backdrop';
+      const cur = S.slideShow && sl ? `<b>${escH(sl.title || 'Slide')}${sl.label ? ' · ' + escH(sl.label) : ''}</b>${escH((sl.lines || []).join(' / '))}` : S.annShow && S.ann ? `<b>Announcement</b>${escH(S.ann.title)}` : S.show && S.verse ? `<b>${escH(pg.ref)}${pg.pages > 1 ? ' (' + (pg.page + 1) + '/' + pg.pages + ')' : ''}</b>${escH(pg.parts.map(p => p[1]).join(' '))}` : '<b>On screen</b>Backdrop';
       this.SV.querySelector('.cur').innerHTML = cur;
       this.SV.querySelector('.nxt').textContent = S.next ? 'Next: ' + S.next : '';
       tickStage(this);
@@ -530,6 +586,7 @@ async function initConsole() {
   $('topstrip').checked = S.topStrip;
   $('topstrip').onchange = e => { S.topStrip = e.target.checked; store.set('topStrip', S.topStrip); changed(); };
   const hist = [], playlist = [], userBgs = [];
+  let planReady = false;
   let saved = store.get('announcements', []);
   const render = () => { for (const s of Object.values(stages)) s.render(); drawConsole(); };
   let changed = () => { render(); send(); };
@@ -759,6 +816,12 @@ async function initConsole() {
     document.querySelectorAll('#bgs [data-k]').forEach(b => b.classList.toggle('on', b.dataset.k === bk));
     document.querySelectorAll('#playlist li').forEach((li, i) => li.classList.toggle('cur', playlist[i] === S.media.file));
     drawAnnList();
+    if (planReady) document.querySelectorAll('#slidegrid .slide-thumb').forEach(b => {
+      const [si, ii, k] = b.dataset.grid.split(',').map(Number);
+      const on = !!(cur && cur.si === si && cur.ii === ii && cur.k === k && (S.slideShow || S.show || S.annShow));
+      b.classList.toggle('cur', on);
+      if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+    });
   }
   $('history').onclick = e => { const b = e.target.closest('button'); if (!b) return; const h = hist[+b.dataset.i]; if (h.src === 'queued') h.src = 'heard'; S.verse = {...h.v, page:0}; S.show = true; S.annShow = false; startReading(); changed(); };
   $('toggle').onclick = () => { if (!S.verse) { status('No verse yet. Find one, or start listening.'); return; } if (S.annShow || S.slideShow) { S.annShow = false; S.slideShow = false; S.show = true; } else S.show = !S.show; if (S.show) startReading(); changed(); };
@@ -1143,11 +1206,27 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     {name:'Sermon', items:[{id:'n1', type:'notes', title:'Sermon notes', text:'The Lord is my shepherd\nHe leads me beside still waters\nHe restores my soul'}]},
     {name:'Closing', items:[]}
   ]};
-  let plan = store.get('plan', null) || sample, cur = null;
-  const savePlan = () => store.set('plan', plan);
+  const clone = o => JSON.parse(JSON.stringify(o));
+  const newId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  let plan = cleanPlanData(store.get('plan', null)) || clone(sample), cur = null;
+  ensurePlanIds(plan);
+  let shows = (Array.isArray(store.get('shows', [])) ? store.get('shows', []) : [])
+    .map(s => s && s.plan && cleanPlanData(s.plan) ? {id:String(s.id || newId('show')), name:String(s.name || 'Untitled show'), plan:cleanPlanData(s.plan)} : null)
+    .filter(Boolean);
+  shows.forEach(s => ensurePlanIds(s.plan));
+  let currentShowId = store.get('currentShowId', '');
+  if (!shows.some(s => s.id === currentShowId)) currentShowId = '';
+  let planBase = store.get('planBase', null);
+  if (typeof planBase !== 'string') planBase = JSON.stringify(plan);
+  const planItems = () => plan.sections.reduce((a, s) => a + s.items.length, 0);
+  const planDirty = () => JSON.stringify(plan) !== planBase;
+  const savePlan = () => { store.set('plan', plan); store.set('planBase', planBase); store.set('currentShowId', currentShowId); };
+  const saveShows = () => store.set('shows', shows);
+  const confirmDiscard = action => !planDirty() || !planItems() ||
+    confirm('This show has changes that are not saved as a named show yet. ' + action + ' without saving them? Press Cancel, then “Save show”, if you want to keep them.');
   const lines = t => String(t || '').split('\n').map(s => s.trim()).filter(Boolean);
   function slidesOf(it) {
-    if (it.type === 'song') return String(it.text || '').split(/\n\s*\n/).map(lines).filter(l => l.length).map(l => ({title:it.title, lines:l}));
+    if (it.type === 'song') return parseSongSlides(it.text, it.title);
     if (it.type === 'notes') { const blocks = String(it.text || '').split(/\n\s*\n/); const parts = blocks.length > 1 ? blocks.map(lines) : lines(it.text).map(l => [l]); return parts.filter(p => p.length).map(p => ({title:it.title, lines:p})); }
     if (it.type === 'text') return [{title:it.title, lines:lines(it.text)}];
     return [{title:it.title, lines:[]}];
@@ -1162,7 +1241,7 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     else if (it.type === 'image') { const f = asFile(await idb.get(it.imgId), it.imgId); S.slide = {title:'', lines:[], img:f}; S.slideShow = true; S.show = false; S.annShow = false; if (!f) status('That picture is not saved on this computer. Edit the slide and choose it again.'); }
     else { S.slide = slidesOf(it)[k]; S.slideShow = true; S.show = false; S.annShow = false; }
     const f = flat(), n = f[posOf(cur) + 1];
-    S.next = n ? (n.it.title || TYPES[n.it.type]) + (n.sl.lines[0] ? ' · ' + n.sl.lines[0] : '') : '';
+    S.next = n ? (n.it.title || TYPES[n.it.type]) + (n.sl.label ? ' · ' + n.sl.label : '') + (n.sl.lines[0] ? ' · ' + n.sl.lines[0] : '') : '';
     followArm(); changed(); drawPlan();
   }
   function planStep(d) {
@@ -1171,15 +1250,136 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     if (p < 0 || p >= f.length) return;
     showPlan(f[p].si, f[p].ii, f[p].k);
   }
+  // ---- visual slide grid ----
+  const thumbImgs = {};
+  function thumbBg(it) {
+    if (it.type === 'image') return 'background:#14161c';
+    if (S.bg && S.bg.kind === 'preset') { const p = BGS[S.bg.i] || BGS[0]; return 'background:' + p.c; }
+    if (S.bg && S.bg.kind === 'file' && S.bg.file && S.bg.file.type.startsWith('image')) return "background-image:url('" + urlFor(S.bg.file) + "')";
+    return 'background:linear-gradient(125deg,#1b1c22,#2c2e37)';
+  }
+  function thumbLines(it, sl) {
+    if (it.type === 'verse') {
+      try {
+        const r = P && P.detect(it.text || it.title, 'typed', true).refs;
+        if (r && r.length) { const v = makeVerse(r[r.length - 1]); return v.parts.slice(0, 2).map(p => p[1]).join(' '); }
+      } catch (e) {}
+      return it.text || it.title || '';
+    }
+    if (it.type === 'ann') return lines(it.text).join('\n');
+    if (it.type === 'image') return '';
+    return (sl.lines || []).join('\n');
+  }
+  function drawSlideGrid() {
+    const el = $('slidegrid'); if (!el) return;
+    const f = flat();
+    if (!f.length) { el.innerHTML = '<div class="grid-empty">No slides yet. Add an item above, or add a song from the library below.</div>'; return; }
+    let html = '', lastKey = '', n = 0;
+    for (const x of f) {
+      n++;
+      const key = x.si + ',' + x.ii;
+      if (key !== lastKey) {
+        if (lastKey) html += '</div>';
+        html += `<div class="gridgroup">${escH(plan.sections[x.si].name)} · ${escH(x.it.title || 'Untitled')} <small>(${escH(TYPES[x.it.type] || x.it.type)})</small></div><div class="gridrow">`;
+        lastKey = key;
+      }
+      const on = cur && cur.si === x.si && cur.ii === x.ii && cur.k === x.k && (S.slideShow || S.show || S.annShow);
+      const imgAttr = x.it.type === 'image' && x.it.imgId ? ` data-thumb-img="${escH(x.it.imgId)}"` : '';
+      html += `<button type="button" class="slide-thumb${on ? ' cur' : ''}" data-grid="${x.si},${x.ii},${x.k}" aria-label="Show slide ${n}: ${escH(x.it.title || 'Untitled')}${x.sl.label ? ', ' + escH(x.sl.label) : ''}"${on ? ' aria-current="true"' : ''}>` +
+        `<span class="thumb-bg" style="${thumbBg(x.it)}"${imgAttr}></span><span class="thumb-shade"></span>` +
+        `<span class="thumb-body">${x.sl.label ? `<span class="thumb-label">${escH(x.sl.label)}</span>` : ''}<span class="thumb-title">${escH(x.sl.title || x.it.title || '')}</span><span class="thumb-lines">${escH(thumbLines(x.it, x.sl))}</span></span>` +
+        `<span class="thumb-num">${n}</span></button>`;
+    }
+    el.innerHTML = html + '</div>';
+    // Picture slides: fill the thumbnail from IndexedDB once, then cache it.
+    el.querySelectorAll('[data-thumb-img]').forEach(async bg => {
+      const id = bg.dataset.thumbImg;
+      if (!thumbImgs[id]) { const b = await idb.get(id); if (b) thumbImgs[id] = urlFor(asFile(b, id)); }
+      if (thumbImgs[id] && bg.isConnected) bg.style.backgroundImage = "url('" + thumbImgs[id] + "')";
+    });
+  }
+  $('slidegrid').onclick = e => {
+    const b = e.target.closest('[data-grid]'); if (!b) return;
+    const [si, ii, k] = b.dataset.grid.split(',').map(Number);
+    showPlan(si, ii, k);
+  };
+  // ---- plan list with drag-and-drop + up/down ----
   function drawPlan() {
-    $('plan').innerHTML = plan.sections.map((s, si) => `<div class="sec"><div><span>${escH(s.name)}</span><small>${s.items.length || ''}</small></div>` +
+    $('plan').innerHTML = plan.sections.map((s, si) => `<div class="sec" data-sec="${si}"><div data-sec-head="${si}" draggable="true" title="Drag to move this section"><span><span class="secdrag" aria-hidden="true">⠿</span> ${escH(s.name)}</span><span class="secbtns"><small>${s.items.length || ''}</small><button type="button" data-sec-up="${si}" title="Move section up" aria-label="Move ${escH(s.name)} section up">↑</button><button type="button" data-sec-down="${si}" title="Move section down" aria-label="Move ${escH(s.name)} section down">↓</button></span></div>` +
       s.items.map((it, ii) => {
         const on = cur && cur.si === si && cur.ii === ii && (S.slideShow || S.show || S.annShow);
-        const subs = on && (it.type === 'song' || it.type === 'notes') ? `<div class="subs">${slidesOf(it).map((sl, k) => `<button data-go="${si},${ii},${k}" class="${cur.k === k ? 'cur' : ''}">${k + 1}. ${escH(sl.lines[0] || '')}</button>`).join('')}</div>` : '';
-        return `<div class="item ${on ? 'cur' : ''}"><button data-go="${si},${ii},0"><span>${escH(it.title || 'Untitled')}</span><small>${TYPES[it.type]}</small></button><button class="mini" data-edit="${si},${ii}" aria-label="Edit">✎</button></div>${subs}`;
+        const subs = on && (it.type === 'song' || it.type === 'notes') ? `<div class="subs">${slidesOf(it).map((sl, k) => `<button data-go="${si},${ii},${k}" class="${cur.k === k ? 'cur' : ''}">${k + 1}. ${escH((sl.label ? sl.label + ' · ' : '') + (sl.lines[0] || ''))}</button>`).join('')}</div>` : '';
+        return `<div class="item ${on ? 'cur' : ''}" data-item="${si},${ii}" draggable="true"><button type="button" class="drag" title="Drag to move" aria-label="Drag ${escH(it.title || 'Untitled')} to move it">⠿</button><button data-go="${si},${ii},0"><span>${escH(it.title || 'Untitled')}</span><small>${TYPES[it.type]}</small></button><button class="mini" data-up="${si},${ii}" title="Move up" aria-label="Move ${escH(it.title || 'Untitled')} up">↑</button><button class="mini" data-down="${si},${ii}" title="Move down" aria-label="Move ${escH(it.title || 'Untitled')} down">↓</button><button class="mini" data-edit="${si},${ii}" aria-label="Edit ${escH(it.title || 'Untitled')}">✎</button></div>${subs}`;
       }).join('') + '</div>').join('');
+    drawSlideGrid(); drawShows();
   }
+  function afterReorder(curItem, msg) {
+    if (cur && curItem) plan.sections.forEach((s, si) => s.items.forEach((it, ii) => { if (it === curItem) cur = {si, ii, k:cur.k}; }));
+    const f = flat(), n = cur ? f[posOf(cur) + 1] : null;
+    S.next = n ? (n.it.title || TYPES[n.it.type]) + (n.sl.label ? ' · ' + n.sl.label : '') + (n.sl.lines[0] ? ' · ' + n.sl.lines[0] : '') : S.next;
+    savePlan(); drawPlan(); changed(); if (msg) status(msg);
+  }
+  function moveItem(fromSi, fromIi, toSi, toIi) {
+    const from = plan.sections[fromSi], to = plan.sections[toSi];
+    if (!from || !to || !from.items[fromIi]) return false;
+    const curItem = cur ? plan.sections[cur.si] && plan.sections[cur.si].items[cur.ii] : null;
+    const [it] = from.items.splice(fromIi, 1);
+    let at = Math.max(0, Math.min(toIi, to.items.length));
+    if (from === to && fromIi < at) at--;
+    to.items.splice(at, 0, it);
+    afterReorder(curItem, 'Moved “' + (it.title || 'Untitled') + '” to ' + to.name + '.');
+    return true;
+  }
+  function moveItemStep(si, ii, d) {
+    const sec = plan.sections[si]; if (!sec || !sec.items[ii]) return;
+    if (d < 0 && ii > 0) moveItem(si, ii, si, ii - 1);
+    else if (d > 0 && ii < sec.items.length - 1) moveItem(si, ii, si, ii + 2);
+    else if (d < 0 && si > 0) moveItem(si, ii, si - 1, plan.sections[si - 1].items.length);
+    else if (d > 0 && si < plan.sections.length - 1) moveItem(si, ii, si + 1, 0);
+    else status('It is already at the ' + (d < 0 ? 'top' : 'bottom') + '.');
+  }
+  function moveSection(from, to) {
+    if (!plan.sections[from] || to < 0 || to >= plan.sections.length || from === to) return false;
+    const curItem = cur ? plan.sections[cur.si] && plan.sections[cur.si].items[cur.ii] : null;
+    const [sec] = plan.sections.splice(from, 1);
+    plan.sections.splice(to, 0, sec);
+    afterReorder(curItem, 'Moved the ' + sec.name + ' section.');
+    return true;
+  }
+  let dragData = null;
+  $('plan').addEventListener('dragstart', e => {
+    const item = e.target.closest('[data-item]'), head = e.target.closest('[data-sec-head]');
+    if (item) { const [si, ii] = item.dataset.item.split(',').map(Number); dragData = {kind:'item', si, ii}; item.classList.add('dragging'); }
+    else if (head) { dragData = {kind:'section', si:+head.dataset.secHead}; const sec = head.closest('.sec'); if (sec) sec.classList.add('dragging'); }
+    else return;
+    if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', JSON.stringify(dragData)); } catch (err) {} }
+  });
+  $('plan').addEventListener('dragover', e => {
+    if (!dragData) return;
+    const t = e.target.closest('[data-item],[data-sec]');
+    if (!t) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    $('plan').querySelectorAll('.dragover').forEach(x => { if (x !== t) x.classList.remove('dragover'); });
+    t.classList.add('dragover');
+  });
+  $('plan').addEventListener('dragleave', e => { const t = e.target.closest('[data-item],[data-sec]'); if (t) t.classList.remove('dragover'); });
+  $('plan').addEventListener('drop', e => {
+    if (!dragData) return;
+    e.preventDefault();
+    const item = e.target.closest('[data-item]'), sec = e.target.closest('[data-sec]');
+    if (dragData.kind === 'item' && item) { const [si, ii] = item.dataset.item.split(',').map(Number); moveItem(dragData.si, dragData.ii, si, ii); }
+    else if (dragData.kind === 'item' && sec) { const si = +sec.dataset.sec; moveItem(dragData.si, dragData.ii, si, plan.sections[si].items.length); }
+    else if (dragData.kind === 'section' && sec) moveSection(dragData.si, +sec.dataset.sec);
+    dragData = null;
+    $('plan').querySelectorAll('.dragover,.dragging').forEach(x => x.classList.remove('dragover', 'dragging'));
+  });
+  $('plan').addEventListener('dragend', () => { dragData = null; $('plan').querySelectorAll('.dragover,.dragging').forEach(x => x.classList.remove('dragover', 'dragging')); });
   $('plan').onclick = e => {
+    const up = e.target.closest('[data-up]'); if (up) { const [si, ii] = up.dataset.up.split(',').map(Number); moveItemStep(si, ii, -1); return; }
+    const dn = e.target.closest('[data-down]'); if (dn) { const [si, ii] = dn.dataset.down.split(',').map(Number); moveItemStep(si, ii, 1); return; }
+    const su = e.target.closest('[data-sec-up]'); if (su) { moveSection(+su.dataset.secUp, +su.dataset.secUp - 1); return; }
+    const sd = e.target.closest('[data-sec-down]'); if (sd) { moveSection(+sd.dataset.secDown, +sd.dataset.secDown + 1); return; }
     const g = e.target.closest('[data-go]'); if (g) { const [si, ii, k] = g.dataset.go.split(',').map(Number); showPlan(si, ii, k); return; }
     const ed = e.target.closest('[data-edit]'); if (ed) { const [si, ii] = ed.dataset.edit.split(',').map(Number); openEditor(si, ii); }
   };
@@ -1191,6 +1391,170 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     else if (e.key === 'PageUp') { planStep(-1); e.preventDefault(); }
     else if (e.key === 'b' || e.key === 'B') $('tb-black').click();
   });
+  // ---- named shows ----
+  function drawShows() {
+    const el = $('showlist'); if (!el) return;
+    el.innerHTML = shows.length ? shows.map(s => {
+      const count = s.plan.sections.reduce((a, x) => a + x.items.length, 0);
+      const on = s.id === currentShowId;
+      return `<li class="${on ? 'cur' : ''}"><button data-show-load="${escH(s.id)}" title="Load this show"><span>${escH(s.name)}${on ? (planDirty() ? ' • unsaved changes' : ' • current') : ''}</span><small>${count} item${count === 1 ? '' : 's'}</small></button>` +
+        `<button class="mini" data-show-dup="${escH(s.id)}" title="Duplicate ${escH(s.name)}" aria-label="Duplicate ${escH(s.name)}">⧉</button>` +
+        `<button class="mini" data-show-rename="${escH(s.id)}" title="Rename ${escH(s.name)}" aria-label="Rename ${escH(s.name)}">✎</button>` +
+        `<button class="mini" data-show-del="${escH(s.id)}" title="Delete ${escH(s.name)}" aria-label="Delete ${escH(s.name)}">✕</button></li>`;
+    }).join('') : '<li class="hint" style="margin:0">No saved shows yet. Name this plan above and press “Save show”.</li>';
+    const curShow = shows.find(s => s.id === currentShowId);
+    if (curShow && document.activeElement !== $('show-name')) $('show-name').value = curShow.name;
+    $('show-save').textContent = curShow ? 'Save show' : 'Save as show';
+  }
+  function loadShow(s) {
+    if (!confirmDiscard('Load “' + s.name + '”')) return;
+    plan = clone(s.plan); ensurePlanIds(plan);
+    currentShowId = s.id; planBase = JSON.stringify(plan); cur = null; S.next = '';
+    $('show-name').value = s.name;
+    savePlan(); drawPlan(); changed();
+    status('Loaded show “' + s.name + '”. Tap a slide in the grid, or press Next ▶.');
+  }
+  $('show-save').onclick = () => {
+    const name = $('show-name').value.trim() || (shows.find(s => s.id === currentShowId) || {}).name || '';
+    if (!name) { status('Give the show a name first, for example “Sunday morning”.'); $('show-name').focus(); return; }
+    let s = shows.find(x => x.id === currentShowId && x.name === name) || shows.find(x => x.name.toLowerCase() === name.toLowerCase());
+    if (s && s.id !== currentShowId && !confirm('There is already a show called “' + s.name + '”. Replace it with this plan?')) return;
+    plan.name = name;
+    if (s) { s.name = name; s.plan = clone(plan); }
+    else { s = {id:newId('show'), name, plan:clone(plan)}; shows.push(s); }
+    currentShowId = s.id; planBase = JSON.stringify(plan);
+    saveShows(); savePlan(); drawPlan();
+    status('Saved show “' + name + '” on this computer.');
+  };
+  $('show-new').onclick = () => {
+    if (!confirmDiscard('Start a new blank show')) return;
+    plan = {sections:SECTIONS.map(name => ({name, items:[]}))};
+    currentShowId = ''; planBase = ''; cur = null; S.next = '';
+    $('show-name').value = '';
+    savePlan(); drawPlan(); changed();
+    status('New blank show. Add items, then name it and press “Save as show”.');
+  };
+  $('showlist').onclick = e => {
+    const load = e.target.closest('[data-show-load]');
+    if (load) { const s = shows.find(x => x.id === load.dataset.showLoad); if (s) loadShow(s); return; }
+    const dup = e.target.closest('[data-show-dup]');
+    if (dup) { const s = shows.find(x => x.id === dup.dataset.showDup); if (!s) return;
+      const copy = {id:newId('show'), name:s.name + ' copy', plan:clone(s.plan)};
+      shows.splice(shows.indexOf(s) + 1, 0, copy); saveShows(); drawShows(); status('Duplicated show as “' + copy.name + '”.'); return; }
+    const ren = e.target.closest('[data-show-rename]');
+    if (ren) { const s = shows.find(x => x.id === ren.dataset.showRename); if (!s) return;
+      const name = prompt('Show name', s.name);
+      if (name && name.trim()) { s.name = name.trim(); if (s.id === currentShowId) { plan.name = s.name; planBase = JSON.stringify(plan); $('show-name').value = s.name; savePlan(); } saveShows(); drawShows(); status('Renamed show to “' + s.name + '”.'); } return; }
+    const del = e.target.closest('[data-show-del]');
+    if (del) { const s = shows.find(x => x.id === del.dataset.showDel); if (!s) return;
+      if (!confirm('Delete the saved show “' + s.name + '”? The plan on screen stays as it is.')) return;
+      shows = shows.filter(x => x !== s);
+      if (currentShowId === s.id) currentShowId = '';
+      saveShows(); savePlan(); drawShows(); status('Deleted saved show “' + s.name + '”.'); }
+  };
+  $('show-export').onclick = () => {
+    const name = $('show-name').value.trim() || plan.name || 'church-show';
+    const data = {kind:'church-presenter-show', version:1, name, exportedAt:new Date().toISOString(), sections:plan.sections};
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type:'application/json'}));
+    a.download = name.replace(/[^\w -]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    status('Exported show “' + name + '” as a file. Picture slides keep their place, but the picture itself must be chosen again on another computer.');
+  };
+  $('show-import').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    let data;
+    try {
+      const text = f.text ? await f.text() : await new Promise((res, rej) => {
+        const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsText(f);
+      });
+      data = JSON.parse(text);
+    } catch (err) { status('That file is not a show file this app can read.'); return; }
+    const imported = cleanPlanData(data && data.plan ? data.plan : data);
+    if (!imported) { status('That file does not contain a service plan this app can use.'); return; }
+    if (!confirmDiscard('Import this show')) return;
+    plan = imported; ensurePlanIds(plan);
+    currentShowId = ''; planBase = ''; cur = null; S.next = '';
+    $('show-name').value = String(data.name || plan.name || f.name.replace(/\.json$/i, ''));
+    savePlan(); drawPlan(); changed();
+    status('Imported show “' + $('show-name').value + '”. Press “Save as show” to keep it in the list. Picture slides may need their picture chosen again.');
+  };
+  // ---- song library ----
+  let songs = (Array.isArray(store.get('songs', [])) ? store.get('songs', []) : [])
+    .map(s => s && s.title && s.text ? {id:String(s.id || newId('song')), title:String(s.title), text:String(s.text)} : null)
+    .filter(Boolean);
+  let editingSong = null;
+  const saveSongs = () => {
+    try { localStorage.setItem('cp.songs', JSON.stringify(songs)); return true; }
+    catch (e) { status('The song library is too big for this browser to keep. Delete some songs, then save again.'); return false; }
+  };
+  function drawSongs() {
+    const el = $('songlist'); if (!el) return;
+    const q = ($('song-search').value || '').trim().toLowerCase();
+    const list = songs.filter(s => !q || s.title.toLowerCase().includes(q) || s.text.toLowerCase().includes(q));
+    el.innerHTML = list.length ? list.map(s => {
+      const n = parseSongSlides(s.text, s.title).length;
+      return `<li class="${editingSong === s.id ? 'cur' : ''}"><button data-song-add="${escH(s.id)}" title="Add ${escH(s.title)} to this show"><span>${escH(s.title)}</span><small>${n} slide${n === 1 ? '' : 's'} · add</small></button>` +
+        `<button class="mini" data-song-edit="${escH(s.id)}" title="Edit ${escH(s.title)}" aria-label="Edit ${escH(s.title)}">✎</button>` +
+        `<button class="mini" data-song-dup="${escH(s.id)}" title="Duplicate ${escH(s.title)}" aria-label="Duplicate ${escH(s.title)}">⧉</button>` +
+        `<button class="mini" data-song-del="${escH(s.id)}" title="Delete ${escH(s.title)}" aria-label="Delete ${escH(s.title)}">✕</button></li>`;
+    }).join('') : '<li class="hint" style="margin:0">' + (songs.length ? 'No songs match that search.' : 'No songs saved yet. Add your first song below — paste the lyrics, with a blank line between verses.') + '</li>';
+  }
+  const resetSongForm = () => { editingSong = null; $('song-title').value = ''; $('song-text').value = ''; $('song-save').textContent = 'Save song'; $('song-cancel').hidden = true; };
+  $('song-search').oninput = drawSongs;
+  $('song-cancel').onclick = () => { resetSongForm(); drawSongs(); };
+  $('songform').onsubmit = e => {
+    e.preventDefault();
+    const title = $('song-title').value.trim(), text = $('song-text').value.trim();
+    if (!title) { status('Give the song a title first.'); $('song-title').focus(); return; }
+    if (!parseSongSlides(text, title).length) { status('Paste the lyrics first — a blank line starts a new slide.'); $('song-text').focus(); return; }
+    if (editingSong) {
+      const s = songs.find(x => x.id === editingSong);
+      if (s) {
+        s.title = title; s.text = text;
+        // Songs already in the show follow the library edit.
+        let touched = false;
+        plan.sections.forEach(sec => sec.items.forEach(it => { if (it.songId === s.id) { it.title = title; it.text = text; touched = true; } }));
+        if (touched) savePlan();
+      }
+      if (saveSongs()) status('Saved song “' + title + '”' + (plan.sections.some(sec => sec.items.some(it => it.songId === editingSong)) ? ' and updated it in this show.' : '.'));
+    } else {
+      songs.push({id:newId('song'), title, text});
+      songs.sort((a, b) => a.title.localeCompare(b.title));
+      if (saveSongs()) status('Saved song “' + title + '” to the library. Tap it in the list to add it to this show.');
+    }
+    resetSongForm(); drawSongs(); drawPlan();
+  };
+  $('songlist').onclick = e => {
+    const add = e.target.closest('[data-song-add]');
+    if (add) {
+      const s = songs.find(x => x.id === add.dataset.songAdd); if (!s) return;
+      const sec = plan.sections.find(x => x.name === 'Worship') || plan.sections[0];
+      sec.items.push({id:newId('i'), type:'song', title:s.title, text:s.text, songId:s.id});
+      savePlan(); drawPlan();
+      status('Added “' + s.title + '” to ' + sec.name + ' in this show. Drag it to move it, or tap its slides in the grid.');
+      return;
+    }
+    const ed = e.target.closest('[data-song-edit]');
+    if (ed) { const s = songs.find(x => x.id === ed.dataset.songEdit); if (!s) return;
+      editingSong = s.id; $('song-title').value = s.title; $('song-text').value = s.text;
+      $('song-save').textContent = 'Save changes'; $('song-cancel').hidden = false; drawSongs(); $('song-title').focus(); return; }
+    const dup = e.target.closest('[data-song-dup]');
+    if (dup) { const s = songs.find(x => x.id === dup.dataset.songDup); if (!s) return;
+      songs.push({id:newId('song'), title:s.title + ' copy', text:s.text});
+      songs.sort((a, b) => a.title.localeCompare(b.title));
+      if (saveSongs()) status('Duplicated song as “' + s.title + ' copy”.');
+      drawSongs(); return; }
+    const del = e.target.closest('[data-song-del]');
+    if (del) { const s = songs.find(x => x.id === del.dataset.songDel); if (!s) return;
+      if (!confirm('Delete “' + s.title + '” from the song library? Copies already in shows stay.')) return;
+      songs = songs.filter(x => x !== s);
+      if (editingSong === s.id) resetSongForm();
+      if (saveSongs()) status('Deleted song “' + s.title + '” from the library.');
+      drawSongs(); }
+  };
   // editor
   let editing = null;
   $('ed-sec').innerHTML = SECTIONS.map(s => `<option>${s}</option>`).join('');
@@ -1210,7 +1574,7 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   $('editor').onsubmit = async e => {
     e.preventDefault();
     const old = editing ? plan.sections[editing.si].items[editing.ii] : null;
-    const it = {id:old ? old.id : 'i' + Date.now(), type:$('ed-type').value, title:$('ed-title').value.trim(), text:$('ed-text').value, imgId:old && old.imgId};
+    const it = {id:old ? old.id : 'i' + Date.now(), type:$('ed-type').value, title:$('ed-title').value.trim(), text:$('ed-text').value, imgId:old && old.imgId, songId:old && old.songId};
     const f = $('ed-img').files[0];
     if (it.type === 'image' && f) { it.imgId = 'img' + Date.now(); await idb.put(it.imgId, f); if (!it.title) it.title = f.name.replace(/\.[^.]+$/, ''); }
     if (it.type === 'image' && !it.imgId) { status('Choose a picture for this slide.'); return; }
@@ -1220,7 +1584,9 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     else { if (old) plan.sections[editing.si].items.splice(editing.ii, 1); sec.items.push(it); }
     savePlan(); $('editor').hidden = true; drawPlan(); status('Saved “' + it.title + '” to the service plan.');
   };
-  drawPlan();
+  planReady = true;
+  drawPlan(); drawSongs();
+
 
   // following: songs and sermon notes move on when the next part is sung or preached
   let following = store.get('following', true), heardWords = [];
