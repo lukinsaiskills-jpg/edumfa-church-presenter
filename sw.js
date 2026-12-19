@@ -9,8 +9,8 @@
 // (GitHub Pages sends max-age=600). skipWaiting + clients.claim below make
 // the new worker take over immediately; the page then shows an
 // "update ready — refresh" notice rather than reloading mid-service.
-const CACHE = 'church-presenter-v18';
-const V = '?v=20261219-timer-screen';
+const CACHE = 'church-presenter-v19';
+const V = '?v=20261219-media-controls-2';
 const FILES = ['./', 'index.html', 'css/app.css' + V, 'js/app.js' + V, 'js/parser.js' + V, 'data/kjv.js' + V, 'vendor/anthropic-sdk.mjs'];
 self.addEventListener('install', e => e.waitUntil(
   caches.open(CACHE)

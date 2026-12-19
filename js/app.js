@@ -3,8 +3,8 @@
 // version actually loaded (browsers and the service worker can cache the old one).
 // Bump ASSET_V with every release: it cache-busts css/js/data URLs in index.html,
 // loadBibleData() and the service worker precache list (keep all three in step).
-const BUILD = 'Build 2026-12-19 · timer screen';
-const ASSET_V = '20261219-timer-screen';
+const BUILD = 'Build 2026-12-19 · media controls (2)';
+const ASSET_V = '20261219-media-controls-2';
 const $ = id => document.getElementById(id);
 const escH = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store = {
@@ -18,7 +18,12 @@ const OLD_HASH = {left:'o3', twin:'o3', main:'o1', right:'o4'};
 const HASH = (location.hash.match(/^#(out-\w+|twin|left|main|right|presentation|stream|center)(?:-\d)?$/) || [])[1] || null;
 const ROLE = !HASH ? null : HASH.startsWith('out-') ? HASH.slice(4) : OLD_HASH[HASH] || HASH;
 const FIXED = ['presentation', 'stream', 'center'];
-const SHOWS = {presentation:'Presentation (backdrop + verses)', stream:'Livestream (camera + verses)', overlay:'Lower thirds only, see-through (OBS browser source)', center:'Backdrop + verse strip on top', stage:'Stage view (clock, timer, now & next)', timer:'Timer only (countdown only)', off:'Black (off)'};
+const SHOWS = {presentation:'Presentation (backdrop + verses)', stream:'Livestream (camera + verses)', overlay:'Lower thirds only, see-through (OBS browser source)', center:'Backdrop + verse strip on top', stage:'Stage view (clock, timer, now & next)', off:'Black (off)'};
+// A saved layout from a build with other show types (e.g. the short-lived
+// Timer only screen, removed at the user's request) must never break a
+// screen: anything not in SHOWS falls back to a sensible show.
+const defaultShowFor = id => { const d = DEFAULT_OUTPUTS.find(x => x.id === id); return d ? d.show : 'presentation'; };
+const cleanShow = (v, id) => SHOWS[v] ? v : defaultShowFor(id);
 // status line: flashes so a message after a button press is easy to notice
 const IS_FILE = location.protocol === 'file:'; // opened by double-clicking index.html
 const LAUNCHER_HINT = 'double-click START-WINDOWS.bat in the app folder (START-MAC.command on a Mac, START-LINUX.sh on Linux) and use the http://localhost:8765 page it opens';
@@ -116,6 +121,21 @@ if (!Array.isArray(S.outputs) || !S.outputs.length) S.outputs = DEFAULT_OUTPUTS.
     used.add(id);
     return {...o, id, name:String((o && o.name) || 'Output')};
   }); }
+// Migrate saved layouts: a screen left on the removed Timer only type goes
+// back to what it showed before that (remembered in cp.timerPrev), or to its
+// default show. Unknown show types get the same treatment.
+{ const prev = store.get('timerPrev', {});
+  let migrated = false;
+  if (!S.layout || typeof S.layout !== 'object' || Array.isArray(S.layout)) { S.layout = {}; migrated = true; }
+  for (const o of S.outputs) {
+    if (!SHOWS[S.layout[o.id]]) {
+      const back = prev && typeof prev === 'object' ? prev[o.id] : null;
+      S.layout[o.id] = SHOWS[back] ? back : defaultShowFor(o.id);
+      migrated = true;
+    }
+  }
+  if (migrated) store.set('layout3', S.layout);
+  try { localStorage.removeItem('cp.timerPrev'); } catch (e) {} }
 document.documentElement.dataset.theme = cleanTheme(S.theme);
 let chan = null; try { chan = 'BroadcastChannel' in window ? new BroadcastChannel('church-presenter') : null; } catch (e) {} // may be unavailable on file://
 const shared = () => ({verse:S.verse,show:S.show,pos:S.pos,ann:S.ann,annShow:S.annShow,bg:S.bg,streamBg:S.streamBg,media:S.media,mediaOn:S.mediaOn,mverse:S.mverse,caps:S.caps,capsOn:S.capsOn,caption:S.caption,layout:S.layout,outputs:S.outputs,look:S.look,theme:cleanTheme(S.theme),scr:S.scr,textSize:S.textSize,outSize:S.outSize,topStrip:S.topStrip,streamVerse:S.streamVerse,slide:S.slide,slideShow:S.slideShow,black:S.black,logoShow:S.logoShow,logo:S.logo,ticker:S.ticker,tickerOn:S.tickerOn,alert:S.alert,timer:S.timer,next:S.next,captionTr:S.captionTr});
@@ -168,17 +188,16 @@ class Stage {
       <div class="cap"><span></span></div>
       <div class="slide"><img class="simg" alt="" hidden><div class="stitle"></div><div class="sbody"></div></div>
       <div class="logo"><img alt=""></div><div class="ticker"><span></span></div><div class="blackout"></div><div class="alertbar"></div>
-      <div class="stageview"><div class="clock"><span class="now"></span><span class="tmr"></span></div><div class="cur"></div><div class="nxt"></div></div>
-      <div class="timeronly" aria-hidden="true"><span class="big-tmr"></span></div>`;
+      <div class="stageview"><div class="clock"><span class="now"></span><span class="tmr"></span></div><div class="cur"></div><div class="nxt"></div></div>`;
     const q = s => root.querySelector(s);
     Object.assign(this, {bgEl:q('.bg'), img:q('.bgimg'), vid:q('.bgvid'), cam:q('.cam'), camlabel:q('.camlabel'), media:q('.media'), mlabel:q('.mlabel'), V:q('.verse'), vref:q('.vref'), vtxt:q('.vtxt'), vpage:q('.vpage'), A:q('.ann'), atitle:q('.atitle'), ameta:q('.ameta'), adet:q('.adet'), cap:q('.cap'), capText:q('.cap span')});
     this.bgKey = ''; this.mediaKey = ''; this.verseKey = ''; this.annKey = ''; this.slideKey = ''; this.logoKey = '';
-    Object.assign(this, {SL:q('.slide'), simg:q('.simg'), stitle:q('.stitle'), sbody:q('.sbody'), LG:q('.logo'), lgimg:q('.logo img'), TK:q('.ticker'), tktext:q('.ticker span'), BO:q('.blackout'), AL:q('.alertbar'), SV:q('.stageview'), TO:q('.timeronly'), TOT:q('.timeronly .big-tmr')});
+    Object.assign(this, {SL:q('.slide'), simg:q('.simg'), stitle:q('.stitle'), sbody:q('.sbody'), LG:q('.logo'), lgimg:q('.logo img'), TK:q('.ticker'), tktext:q('.ticker span'), BO:q('.blackout'), AL:q('.alertbar'), SV:q('.stageview')});
     this.media.muted = true;
     new ResizeObserver(() => this.fit()).observe(root);
   }
   render() {
-    let role = this.pos ? (S.layout[this.pos] || 'presentation') : this.fixedRole;
+    let role = cleanShow(this.pos ? S.layout[this.pos] : this.fixedRole, this.pos);
     // see-through lower thirds: like the livestream, but with nothing behind the text
     const alpha = role === 'overlay'; if (alpha) role = 'stream';
     this.root.classList.toggle('alpha', alpha); if (!this.preview && ROLE) document.body.classList.toggle('alpha', alpha);
@@ -214,16 +233,6 @@ class Stage {
       this.root.style.setProperty('--scr-oy', scr.y + 'cqh');
       this.verseKey = ''; requestAnimationFrame(() => this.fit()); }
     this.root.classList.toggle('stagerole', role === 'stage');
-    this.root.classList.toggle('timerrole', role === 'timer');
-    if (role === 'timer') {
-      // Timer only: ONLY the countdown. CSS hides every other layer (verse,
-      // slide, announcement, backdrop, ticker, alert, logo, captions), and we
-      // pause media/video so nothing plays behind it either.
-      this.root.classList.remove('squeeze');
-      this.media.pause(); this.vid.pause();
-      tickStage(this);
-      return;
-    }
     if (role === 'off') { this.media.pause(); return; }
     // background
     let bg = S.bg;
@@ -356,17 +365,13 @@ const stageViews = new Set();
 function tickStage(st) { stageViews.add(st); drawClock(st); }
 function timerLeft() { const t = S.timer; return t.running ? Math.round((t.end - Date.now()) / 1000) : t.left; }
 const fmt = s => (s < 0 ? '+' : '') + Math.floor(Math.abs(s) / 60) + ':' + String(Math.abs(s) % 60).padStart(2, '0');
-// Countdown colour: amber under 5 minutes, red at/under zero (overtime then
-// counts up with a + sign, e.g. +1:23 — the existing fmt() behaviour).
-function timerClass(left) { return left <= 0 ? 'over' : left < 300 ? 'low' : ''; }
 function drawClock(st) {
   const left = timerLeft();
-  if (st.role === 'timer') { st.TOT.textContent = fmt(left); st.TOT.className = 'big-tmr ' + timerClass(left); return; }
   const now = st.SV.querySelector('.now'), tm = st.SV.querySelector('.tmr');
   now.textContent = new Date().toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
   tm.textContent = fmt(left); tm.classList.toggle('over', left < 0);
 }
-setInterval(() => { for (const st of stageViews) if (st.role === 'stage' || st.role === 'timer') drawClock(st); }, 1000);
+setInterval(() => { for (const st of stageViews) if (st.role === 'stage') drawClock(st); }, 1000);
 let camStream = null;
 async function startCamera(video) {
   try {
@@ -473,26 +478,6 @@ async function initConsole() {
   let big = store.get('big3', S.outputs[0] && S.outputs[0].id), screenInfo = null;
   const saveOutputs = () => { store.set('outputs', S.outputs); store.set('layout3', S.layout); };
   const showOpts = Object.entries(SHOWS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
-  // "Show timer on" picker (top bar, next to the timer controls): ticking a
-  // screen switches that output to Timer only; unticking restores whatever it
-  // showed before. The previous choice is remembered per output (and kept
-  // across reloads), and the Outputs dropdown stays in sync both ways.
-  let timerPrev = store.get('timerPrev', {});
-  if (!timerPrev || typeof timerPrev !== 'object' || Array.isArray(timerPrev)) timerPrev = {};
-  const defaultShow = o => { const d = DEFAULT_OUTPUTS.find(x => x.id === o.id); return d ? d.show : 'presentation'; };
-  const cleanPrevShow = (v, o) => (SHOWS[v] && v !== 'timer') ? v : defaultShow(o);
-  function drawTimerScreens() {
-    const el = $('timer-screens'); if (!el) return;
-    el.innerHTML = S.outputs.map(o => `<label class="timer-chip"><input type="checkbox" data-timer-screen="${o.id}"${S.layout[o.id] === 'timer' ? ' checked' : ''}><span>${escH(o.name)}</span></label>`).join('');
-  }
-  function setOutputShow(o, show) {
-    const cur = S.layout[o.id] || defaultShow(o);
-    if (show === 'timer' && cur !== 'timer') timerPrev[o.id] = cleanPrevShow(cur, o);
-    if (show !== 'timer' && cur === 'timer') delete timerPrev[o.id];
-    S.layout = {...S.layout, [o.id]:show};
-    store.set('timerPrev', timerPrev);
-    saveOutputs(); drawTimerScreens(); changed();
-  }
   function buildOutputs() {
     if (!S.outputs.some(o => o.id === big)) big = S.outputs[0] && S.outputs[0].id;
     for (const k of Object.keys(stages)) if (k !== '_look') delete stages[k];
@@ -511,7 +496,6 @@ async function initConsole() {
       <button data-del title="Remove this output" aria-label="Remove ${escH(o.name)}">✕</button>
       <span class="ost" id="ost-${o.id}"></span></div>`).join('');
     S.outputs.forEach(o => { const r = $('outlist').querySelector(`[data-o="${o.id}"] [data-disp]`); if (o.disp != null && screenInfo && screenInfo.screens[o.disp]) r.value = String(o.disp); });
-    drawTimerScreens();
     render(); drawLinks();
   }
   const setBig = k => { big = k; store.set('big3', k); $('screens').querySelectorAll('figure').forEach(f => f.classList.toggle('big', f.dataset.fig === k)); $('bigseg').querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.big === k); b.setAttribute('aria-selected', b.dataset.big === k ? 'true' : 'false'); }); };
@@ -522,16 +506,16 @@ async function initConsole() {
   const outOf = el => S.outputs.find(o => o.id === el.closest('[data-o]').dataset.o);
   $('outlist').onchange = e => {
     const o = outOf(e.target);
-    if (e.target.matches('[data-lay]')) setOutputShow(o, e.target.value);
+    if (e.target.matches('[data-lay]')) { S.layout = {...S.layout, [o.id]:cleanShow(e.target.value, o.id)}; saveOutputs(); changed(); }
     if (e.target.matches('[data-ts]')) { S.outSize = {...S.outSize, [o.id]:+e.target.value}; store.set('outSize', S.outSize); changed(); status('Text on ' + o.name + ' set to ' + e.target.value + '%.'); }
     if (e.target.matches('[data-disp]')) { o.disp = e.target.value === '' ? null : +e.target.value; saveOutputs(); }
   };
   $('outlist').oninput = e => { if (!e.target.matches('[data-name]')) return; const o = outOf(e.target); o.name = e.target.value || 'Output'; saveOutputs();
-    const f = $('screens').querySelector(`[data-fig="${o.id}"] figcaption span`); if (f) f.textContent = o.name; const b = $('bigseg').querySelector(`[data-big="${o.id}"]`); if (b) b.textContent = o.name; drawTimerScreens(); send(); };
+    const f = $('screens').querySelector(`[data-fig="${o.id}"] figcaption span`); if (f) f.textContent = o.name; const b = $('bigseg').querySelector(`[data-big="${o.id}"]`); if (b) b.textContent = o.name; send(); };
   $('outlist').onclick = e => {
     const b = e.target.closest('button'); if (!b) return; const o = outOf(b);
     if (b.matches('[data-full]')) $('pv-' + o.id).requestFullscreen().catch(() => status('Full screen is blocked here.'));
-    if (b.matches('[data-del]')) { if (S.outputs.length < 2) { status('Keep at least one output.'); return; } S.outputs = S.outputs.filter(x => x !== o); delete timerPrev[o.id]; store.set('timerPrev', timerPrev); saveOutputs(); buildOutputs(); status(o.name + ' removed. Close its window if it is open.'); }
+    if (b.matches('[data-del]')) { if (S.outputs.length < 2) { status('Keep at least one output.'); return; } S.outputs = S.outputs.filter(x => x !== o); saveOutputs(); buildOutputs(); status(o.name + ' removed. Close its window if it is open.'); }
     if (b.matches('[data-open]')) {
       const sc = screenInfo && o.disp != null ? screenInfo.screens[o.disp] : null;
       const feat = sc ? `popup,left=${sc.availLeft},top=${sc.availTop},width=${sc.availWidth},height=${sc.availHeight}` : 'popup,width=1280,height=720';
@@ -539,12 +523,6 @@ async function initConsole() {
       if (!w) status('This page cannot open new windows here. Use the ⛶ button to show a screen full screen, or open the website in Chrome to run several outputs.');
       else status(o.name + ' opened. ' + (S.layout[o.id] === 'overlay' ? 'In OBS add the website address ending in #out-' + o.id + ' as a Browser source.' : 'Drag it to its display and click it once for full screen.'));
     }
-  };
-  $('timer-screens').onchange = e => {
-    const c = e.target.closest('[data-timer-screen]'); if (!c) return;
-    const o = S.outputs.find(x => x.id === c.dataset.timerScreen); if (!o) return;
-    if (c.checked) { setOutputShow(o, 'timer'); status('Timer only on ' + o.name + ' — just the countdown, nothing else.'); }
-    else { const back = cleanPrevShow(timerPrev[o.id], o); setOutputShow(o, back); status(o.name + ' back to ' + SHOWS[back].split(' (')[0] + '.'); }
   };
   $('addout').onclick = () => { let n = S.outputs.length + 1, id; do id = 'o' + Date.now().toString(36) + n; while (S.outputs.some(o => o.id === id));
     S.outputs = [...S.outputs, {id, name:'Screen ' + n}]; S.layout = {...S.layout, [id]:'presentation'}; saveOutputs(); buildOutputs(); };
@@ -775,7 +753,6 @@ async function initConsole() {
     document.querySelectorAll('[data-mt]').forEach(c => c.checked = !!S.mediaOn[c.dataset.mt]);
     document.querySelectorAll('[data-ct]').forEach(c => c.checked = !!S.capsOn[c.dataset.ct]);
     document.querySelectorAll('[data-lay]').forEach(s => s.value = S.layout[s.dataset.lay]);
-    document.querySelectorAll('[data-timer-screen]').forEach(c => c.checked = S.layout[c.dataset.timerScreen] === 'timer');
     $('master').classList.toggle('show', !!S.media.file);
     $('mplay').textContent = S.media.playing ? 'Pause' : 'Play';
     const bk = S.bg.kind === 'preset' ? 'p' + S.bg.i : 'f' + fileKey(S.bg.file);
