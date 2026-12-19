@@ -3,8 +3,8 @@
 // version actually loaded (browsers and the service worker can cache the old one).
 // Bump ASSET_V with every release: it cache-busts css/js/data URLs in index.html,
 // loadBibleData() and the service worker precache list (keep all three in step).
-const BUILD = 'Build 2026-12-19 · overlays + templates';
-const ASSET_V = '20261219-overlays-templates';
+const BUILD = 'Build 2026-12-19 · interface fixes';
+const ASSET_V = '20261219-interface-fixes';
 const $ = id => document.getElementById(id);
 const escH = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store = {
@@ -18,7 +18,7 @@ const OLD_HASH = {left:'o3', twin:'o3', main:'o1', right:'o4'};
 const HASH = (location.hash.match(/^#(out-\w+|twin|left|main|right|presentation|stream|center)(?:-\d)?$/) || [])[1] || null;
 const ROLE = !HASH ? null : HASH.startsWith('out-') ? HASH.slice(4) : OLD_HASH[HASH] || HASH;
 const FIXED = ['presentation', 'stream', 'center'];
-const SHOWS = {presentation:'Presentation (backdrop + verses)', stream:'Livestream (camera + verses)', overlay:'Lower thirds only, see-through (OBS browser source)', center:'Backdrop + verse strip on top', stage:'Stage view (clock, timer, now & next)', off:'Black (off)'};
+const SHOWS = {presentation:'Presentation (backdrop + verses)', stream:'Livestream (camera + verses)', overlay:'Lower thirds only, see-through (OBS browser source)', center:'Center wall (backdrop + verse)', stage:'Stage view (clock, timer, now & next)', off:'Black (off)'};
 // A saved layout from a build with other show types (e.g. the short-lived
 // Timer only screen, removed at the user's request) must never break a
 // screen: anything not in SHOWS falls back to a sensible show.
@@ -133,6 +133,23 @@ function cleanAnn(a, custom) {
 function updateNoticeDecision(state) {
   if (!state || !state.hadController || state.shown) return 'none';
   return 'show';
+}
+
+// Validate/repair saved sermon points. Anything that is not a numbered point
+// with real text is dropped, so a damaged save can never put the word
+// "undefined" on the screens or in the list.
+function cleanPoints(v) {
+  const out = {topic:'', items:[]};
+  if (!v || typeof v !== 'object') return out;
+  out.topic = typeof v.topic === 'string' ? v.topic.slice(0, 200) : '';
+  const byN = new Map();
+  for (const x of (Array.isArray(v.items) ? v.items : [])) {
+    if (!x || typeof x !== 'object') continue;
+    const n = Math.round(+x.n), text = typeof x.text === 'string' ? x.text.trim().slice(0, 300) : '';
+    if (n >= 1 && n <= 20 && text) byN.set(n, {n, text});
+  }
+  out.items = [...byN.values()].sort((a, b) => a.n - b.n);
+  return out;
 }
 
 // Scripture size/position for the center + presentation screens (NOT the
@@ -302,7 +319,7 @@ const urlFor = f => urls[fileKey(f)] || (urls[fileKey(f)] = URL.createObjectURL(
 
 class Stage {
   constructor(root, role, opts = {}) {
-    this.root = root; this.fixedRole = role; this.pos = opts.pos || null; this.preview = !!opts.preview; this.master = false;
+    this.root = root; this.fixedRole = role; this.pos = opts.pos || null; this.preview = !!opts.preview; this.sample = !!opts.sample; this.master = false;
     root.innerHTML = `<div class="bg"></div><img class="bgimg" alt="" hidden><video class="bgvid" muted loop playsinline hidden></video>
       <video class="cam" muted playsinline autoplay hidden></video><div class="camlabel">Church camera</div>
       <video class="media" playsinline></video><div class="mlabel"></div>
@@ -310,7 +327,7 @@ class Stage {
       <div class="verse"><div class="vref"></div><div class="vtxt"></div><div class="vver">KJV</div><div class="vpage"></div></div>
       <div class="ann"><div class="adeco" aria-hidden="true"></div><div class="akick">Announcement</div><div class="atitle"></div><div class="ameta"></div><ul class="adet"></ul></div>
       <div class="cap"><span></span></div>
-      <div class="slide"><img class="simg" alt="" hidden><div class="stitle"></div><div class="sbody"></div></div>
+      <div class="slide"><img class="simg" alt="" hidden><div class="spanel"><div class="stitle"></div><div class="sbody"></div></div></div>
       <div class="logo"><img alt=""></div><div class="ticker"><span></span></div><div class="blackout"></div><div class="alertbar"></div>
       <div class="stageview"><div class="clock"><span class="now"></span><span class="tmr"></span></div><div class="cur"></div><div class="nxt"></div></div>`;
     const q = s => root.querySelector(s);
@@ -423,6 +440,19 @@ class Stage {
       this.vpage.textContent = pg.pages > 1 ? (pg.page + 1) + ' / ' + pg.pages : '';
     }
     this.V.classList.toggle('show', (role !== 'center' || S.topStrip) && verseOn);
+    // Settings look preview only: when nothing real is showing, keep a sample
+    // verse in the preview so font/colour changes are visible straight away.
+    // This never reaches an output window (sample is set on lookpv alone).
+    if (this.sample && !verseOn && !S.annShow && !S.slideShow) {
+      if (this.verseKey !== 'sample') {
+        this.verseKey = 'sample';
+        this.vref.textContent = 'John 3:16';
+        this.vtxt.textContent = 'For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.';
+        this.root.querySelector('.vver').textContent = 'KJV · sample';
+        this.vpage.textContent = '';
+      }
+      this.V.className = 'verse scr scr-h-center scr-v-middle show';
+    }
     // announcement
     const atpl = S.ann ? annTemplate(S.ann.tpl, S.annCustom) : null;
     this.A.className = 'ann' + (role === 'stream' ? ' lower' : '') + (atpl && atpl.id !== 'classic' ? ' tpl tpl-' + atpl.id : '');
@@ -457,7 +487,7 @@ class Stage {
       this.SL.dataset.kicker = sl && sl.kicker ? sl.kicker : '';
       if (sl && sl.img) { this.simg.src = urlFor(sl.img); this.simg.hidden = false; } else { this.simg.hidden = true; this.simg.removeAttribute('src'); }
     }
-    this.SL.className = 'slide' + (role === 'stream' ? ' lower' : '') + (sl && sl.kind ? ' ' + sl.kind : '');
+    this.SL.className = 'slide' + (role === 'stream' ? ' lower' : '') + (sl && sl.kind ? ' ' + sl.kind : '') + (sl && sl.img ? ' has-img' : '');
     this.SL.classList.toggle('show', role !== 'center' && role !== 'stage' && !!(S.slideShow && sl && !hideForMedia));
     // captions with an optional translation underneath
     this.cap.innerHTML = S.captionTr ? `<span><small>${escH(S.caption)}</small>${escH(S.captionTr)}</span>` : `<span>${escH(S.caption)}</span>`;
@@ -486,7 +516,7 @@ class Stage {
       // Center/presentation scripture starts much bigger (wide panel, at most
       // 2 verses a page) and only shrinks as far as a long verse needs. The
       // livestream strip/side box keep their previous sizes exactly.
-      const base = this.role === 'stream' ? (strip ? .055 : .085) : .115;
+      const base = this.sample && this.verseKey === 'sample' ? .068 : this.role === 'stream' ? (strip ? .055 : .085) : .115;
       let hi = H * base * vts, lo = H * .018 * ts;
       const over = () => V.scrollHeight > V.clientHeight + 1 || V.scrollWidth > V.clientWidth + 1;
       t.style.fontSize = hi + 'px';
@@ -511,7 +541,8 @@ function drawClock(st) {
   const left = timerLeft();
   const now = st.SV.querySelector('.now'), tm = st.SV.querySelector('.tmr');
   now.textContent = new Date().toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
-  tm.textContent = fmt(left); tm.classList.toggle('over', left < 0);
+  const started = !!(S.timer && (S.timer.running || S.timer.started));
+  tm.textContent = started ? fmt(left) : '--:--'; tm.classList.toggle('over', started && left < 0);
 }
 setInterval(() => { for (const st of stageViews) if (st.role === 'stage') drawClock(st); }, 1000);
 const overlayViews = new Set();
@@ -535,7 +566,7 @@ async function startCamera(video) {
     sel.value = camStream.getVideoTracks()[0].getSettings().deviceId || '';
     sel.onchange = () => { store.set('camId', sel.value); startCamera(video); };
   } catch (e) {
-    tip('Could not open the camera (' + (e.name || e) + '). Allow camera access, or choose “Green screen” in the control window.', 0);
+    tip('No camera found, or camera access was blocked. Allow camera access for this site, pick a camera in the control window (Stream tab), or choose “Green screen” there.');
   }
 }
 function tip(s, ms = 9000) { const t = $('outtip'); t.textContent = s; t.style.display = 'block'; if (ms) setTimeout(() => t.style.display = 'none', ms); }
@@ -578,7 +609,7 @@ if (ROLE) {
   const root = document.createElement('div'); root.className = 'stage full'; document.body.prepend(root);
   const isPos = !FIXED.includes(ROLE);
   const stage = new Stage(root, isPos ? null : ROLE, {pos:isPos ? ROLE : null});
-  const setTitle = () => { const o = S.outputs.find(x => x.id === ROLE); document.title = (o ? o.name : {presentation:'Presentation screen', stream:'Livestream for OBS', center:'Backdrop screen'}[ROLE] || 'Screen') + ' · Church presenter'; };
+  const setTitle = () => { const o = S.outputs.find(x => x.id === ROLE); document.title = (o ? o.name : {presentation:'Presentation screen', stream:'Livestream for OBS', center:'Center wall'}[ROLE] || 'Screen') + ' · Church presenter'; };
   setTitle();
   const id = Math.random().toString(36).slice(2);
   let bcNonce = '';
@@ -613,7 +644,7 @@ if (ROLE) {
   stage.render();
   tip(IS_FILE ? 'Opened from a local file: this window tries to follow the control window through the browser storage. If it does not follow, close it and use the START-WINDOWS.bat / START-MAC.command launcher in the folder instead — that opens the full app at http://localhost:8765. Click once for full screen.' : ROLE === 'stream' || stage.role === 'stream' ? 'Livestream screen. In OBS add it as a Window Capture. Move the mouse to choose a camera (bottom-right).' : 'Click once for full screen, then drag this window to the right display.');
   document.addEventListener('click', e => { if (e.target.closest('select,input,button,a,label')) return; if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); });
-  { let t; document.addEventListener('mousemove', () => { $('camsel').style.display = stage.role === 'stream' && S.streamBg === 'camera' ? 'block' : 'none'; document.body.style.cursor = ''; clearTimeout(t); t = setTimeout(() => { $('camsel').style.display = 'none'; }, 4000); }); }
+  { let t; document.addEventListener('mousemove', () => { $('camsel-wrap').classList.toggle('show', stage.role === 'stream' && S.streamBg === 'camera'); document.body.style.cursor = ''; clearTimeout(t); t = setTimeout(() => { $('camsel-wrap').classList.remove('show'); }, 4000); }); }
 } else {
   initConsole();
 }
@@ -633,19 +664,33 @@ async function initConsole() {
     $('screens').innerHTML = S.outputs.map(o => `<figure data-fig="${o.id}" class="${o.id === big ? 'big' : ''}"><div class="stage" id="pv-${o.id}"></div><figcaption><span>${escH(o.name)}</span><span id="st-${o.id}"></span></figcaption></figure>`).join('');
     $('screens').style.setProperty('--n', Math.max(1, S.outputs.length - 1));
     for (const o of S.outputs) stages[o.id] = new Stage($('pv-' + o.id), null, {preview:true, pos:o.id});
-    $('bigseg').innerHTML = S.outputs.map(o => `<button data-big="${o.id}" role="tab" aria-selected="${o.id === big}" class="${o.id === big ? 'on' : ''}">${escH(o.name)}</button>`).join('');
+    $('bigseg').innerHTML = S.outputs.map(o => `<button data-big="${o.id}" role="tab" aria-selected="${o.id === big}" class="${o.id === big ? 'on' : ''}" title="${escH(o.name)}">${escH(shortOutName(o.name))}</button>`).join('');
     $('outlist').innerHTML = S.outputs.map((o, i) => `<div class="orow" data-o="${o.id}">
-      <span class="onum">${i + 1}</span>
+      <div class="oline1"><span class="onum">${i + 1}</span>
       <input type="text" value="${escH(o.name)}" data-name aria-label="Output name">
-      <select data-lay="${o.id}" aria-label="What ${escH(o.name)} shows">${showOpts}</select>
-      <select data-disp aria-label="Display for ${escH(o.name)}"><option value="">${screenInfo ? 'This display' : 'Any display'}</option>${screenInfo ? screenInfo.screens.map((s, j) => `<option value="${j}">${escH(s.label || 'Display ' + (j + 1))}${s.isPrimary ? ' (main)' : ''}</option>`).join('') : ''}</select>
-      <select data-ts aria-label="Text size on ${escH(o.name)}">${[60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 175, 200].map(v => `<option value="${v}"${((S.outSize || {})[o.id] || 100) === v ? ' selected' : ''}>Aa ${v}%</option>`).join('')}</select>
+      <span class="ost" id="ost-${o.id}"></span>
       <button data-open="${o.id}" class="go" title="Open this output in its own window" aria-label="Open ${escH(o.name)} in its own window">Open</button>
       <button data-full="${o.id}" title="Show this preview full screen" aria-label="Show ${escH(o.name)} full screen">⛶</button>
-      <button data-del title="Remove this output" aria-label="Remove ${escH(o.name)}">✕</button>
-      <span class="ost" id="ost-${o.id}"></span></div>`).join('');
+      <button data-del title="Remove this output" aria-label="Remove ${escH(o.name)}">✕</button></div>
+      <div class="oline2">
+      <label class="f">Shows<select data-lay="${o.id}" aria-label="What ${escH(o.name)} shows">${showOpts}</select></label>
+      <label class="f">Display<select data-disp aria-label="Display for ${escH(o.name)}"><option value="">${screenInfo ? 'This display' : 'Any display'}</option>${screenInfo ? screenInfo.screens.map((s, j) => `<option value="${j}">${escH(s.label || 'Display ' + (j + 1))}${s.isPrimary ? ' (main)' : ''}</option>`).join('') : ''}</select></label>
+      <label class="f">Text size<select data-ts aria-label="Text size on ${escH(o.name)}">${[60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 175, 200].map(v => `<option value="${v}"${((S.outSize || {})[o.id] || 100) === v ? ' selected' : ''}>Aa ${v}%</option>`).join('')}</select></label>
+      </div></div>`).join('');
     S.outputs.forEach(o => { const r = $('outlist').querySelector(`[data-o="${o.id}"] [data-disp]`); if (o.disp != null && screenInfo && screenInfo.screens[o.disp]) r.value = String(o.disp); });
     render(); drawLinks();
+  }
+  // Short labels for the preview tabs (full names stay in the captions and
+  // the outputs list): Center wall -> Center, Livestream -> Stream, side
+  // screens -> Left/Right.
+  function shortOutName(name) {
+    const n = String(name || 'Output');
+    if (/^center/i.test(n)) return 'Center';
+    if (/^livestream/i.test(n)) return 'Stream';
+    if (/\bleft\b/i.test(n)) return 'Left';
+    if (/\bright\b/i.test(n)) return 'Right';
+    const base = n.split('(')[0].trim();
+    return base.length > 14 ? base.slice(0, 13).trim() + '…' : base;
   }
   const setBig = k => { big = k; store.set('big3', k); $('screens').querySelectorAll('figure').forEach(f => f.classList.toggle('big', f.dataset.fig === k)); $('bigseg').querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.big === k); b.setAttribute('aria-selected', b.dataset.big === k ? 'true' : 'false'); }); };
   $('bigseg').onclick = e => { const b = e.target.closest('[data-big]'); if (b) setBig(b.dataset.big); };
@@ -660,7 +705,7 @@ async function initConsole() {
     if (e.target.matches('[data-disp]')) { o.disp = e.target.value === '' ? null : +e.target.value; saveOutputs(); }
   };
   $('outlist').oninput = e => { if (!e.target.matches('[data-name]')) return; const o = outOf(e.target); o.name = e.target.value || 'Output'; saveOutputs();
-    const f = $('screens').querySelector(`[data-fig="${o.id}"] figcaption span`); if (f) f.textContent = o.name; const b = $('bigseg').querySelector(`[data-big="${o.id}"]`); if (b) b.textContent = o.name; send(); };
+    const f = $('screens').querySelector(`[data-fig="${o.id}"] figcaption span`); if (f) f.textContent = o.name; const b = $('bigseg').querySelector(`[data-big="${o.id}"]`); if (b) { b.textContent = shortOutName(o.name); b.title = o.name; } send(); };
   $('outlist').onclick = e => {
     const b = e.target.closest('button'); if (!b) return; const o = outOf(b);
     if (b.matches('[data-full]')) $('pv-' + o.id).requestFullscreen().catch(() => status('Full screen is blocked here.'));
@@ -680,12 +725,16 @@ async function initConsole() {
   $('topstrip').onchange = e => { S.topStrip = e.target.checked; store.set('topStrip', S.topStrip); changed(); };
   // ---------- overlays (Looks) ----------
   const drawOverlays = () => { const o = cleanOverlays(S.overlays);
-    $('ov-vignette').checked = o.vignette.on; $('ov-vignette-i').value = o.vignette.intensity;
+    const layer = (box, slider, val, l) => { $(box).checked = l.on; $(slider).value = l.intensity; $(slider).disabled = !l.on; $(val).textContent = l.intensity + '%'; };
+    layer('ov-vignette', 'ov-vignette-i', 'ov-vignette-v', o.vignette);
+    layer('ov-scrimb', 'ov-scrimb-i', 'ov-scrimb-v', o.scrimBottom);
+    layer('ov-scrimt', 'ov-scrimt-i', 'ov-scrimt-v', o.scrimTop);
+    layer('ov-glow', 'ov-glow-i', 'ov-glow-v', o.glow);
     $('ov-clock').checked = o.clock.on; $('ov-clock-date').checked = o.clock.date;
-    $('ov-clock-pos').value = o.clock.pos; $('ov-clock-size').value = o.clock.size;
-    $('ov-scrimb').checked = o.scrimBottom.on; $('ov-scrimb-i').value = o.scrimBottom.intensity;
-    $('ov-scrimt').checked = o.scrimTop.on; $('ov-scrimt-i').value = o.scrimTop.intensity;
-    $('ov-glow').checked = o.glow.on; $('ov-glow-i').value = o.glow.intensity;
+    $('ov-clock-date').disabled = !o.clock.on;
+    $('ov-clock-pos').value = o.clock.pos; $('ov-clock-pos').disabled = !o.clock.on;
+    $('ov-clock-size').value = o.clock.size; $('ov-clock-size').disabled = !o.clock.on;
+    $('ov-clock-size-v').textContent = o.clock.size + '%';
     document.querySelectorAll('[data-ovscreen]').forEach(c => c.checked = !!o.screens[c.dataset.ovscreen]); };
   const setOverlays = patch => { const o = cleanOverlays(S.overlays);
     for (const k of Object.keys(patch)) o[k] = {...o[k], ...patch[k]};
@@ -819,8 +868,8 @@ async function initConsole() {
     if (nf) { status('The ' + nf[1].toUpperCase() + ' is copyrighted, so it cannot be built into the app. Still showing the ' + S.ver + '.'); return true; }
     return false;
   }
-  $('ver').innerHTML = Object.entries(VERSIONS).map(([k, v]) => `<option value="${k}">${k}: ${escH(v)}</option>`).join('');
-  $('ver2').innerHTML = '<option value="">No second version</option>' + Object.keys(VERSIONS).map(k => `<option value="${k}">Side by side with ${k}</option>`).join('');
+  $('ver').innerHTML = Object.entries(VERSIONS).map(([k, v]) => `<option value="${k}" title="${escH(v)}">${k}</option>`).join('');
+  $('ver2').innerHTML = '<option value="">No 2nd version</option>' + Object.entries(VERSIONS).map(([k, v]) => `<option value="${k}" title="Side by side with the ${escH(v)}">2nd: ${k}</option>`).join('');
   $('ver').value = S.ver; $('ver2').value = S.ver2;
   $('ver').onchange = () => setVersion($('ver').value);
   $('ver2').onchange = () => setVersion($('ver2').value, 'ver2');
@@ -937,7 +986,17 @@ async function initConsole() {
     document.querySelectorAll('[data-ct]').forEach(c => c.checked = !!S.capsOn[c.dataset.ct]);
     document.querySelectorAll('[data-lay]').forEach(s => s.value = S.layout[s.dataset.lay]);
     $('master').classList.toggle('show', !!S.media.file);
+    $('mempty').hidden = !!S.media.file;
     $('mplay').textContent = S.media.playing ? 'Pause' : 'Play';
+    $('mplay').disabled = !S.media.file && !playlist.length;
+    $('mstop').disabled = !S.media.file;
+    const ns = $('nowshowing');
+    if (ns) ns.innerHTML = S.annShow && S.ann ? 'Now showing announcement: <b>' + escH(S.ann.title || '') + '</b>'
+      : S.slideShow && S.slide ? 'Now showing slide: <b>' + escH(S.slide.title || 'Slide') + '</b>' + (S.slide.label ? ' · ' + escH(S.slide.label) : '')
+      : S.show && S.verse ? 'Now showing <b>' + escH(versePageOf(S.verse).ref) + '</b>' + (versePageOf(S.verse).pages > 1 ? ' (page ' + (versePageOf(S.verse).page + 1) + ' of ' + versePageOf(S.verse).pages + ')' : '') + ' · ' + escH(S.verse.ver || '')
+      : S.verse ? 'Ready: <b>' + escH(S.verse.ref) + '</b> — press Show verse.' : 'Nothing on screen yet.';
+    const rc = $('recent');
+    if (rc) rc.innerHTML = hist.length ? hist.slice(0, 8).map((h, i) => `<li class="${S.verse && S.verse.key === h.key && S.show ? 'cur' : ''}"><button data-recent="${i}" title="Show ${escH(h.ref)} again"><span>${escH(h.ref)}</span><small>${srcLabel[h.src] || ''}</small></button></li>`).join('') : '<li class="hint" style="margin:0">Verses you show will appear here.</li>';
     const bk = S.bg.kind === 'preset' ? 'p' + S.bg.i : 'f' + fileKey(S.bg.file);
     document.querySelectorAll('#bgs [data-k]').forEach(b => b.classList.toggle('on', b.dataset.k === bk));
     document.querySelectorAll('#playlist li').forEach((li, i) => li.classList.toggle('cur', playlist[i] === S.media.file));
@@ -949,6 +1008,8 @@ async function initConsole() {
       if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
     });
   }
+  const showHist = i => { const h = hist[i]; if (!h) return; if (h.src === 'queued') h.src = 'heard'; S.verse = {...h.v, page:0}; S.show = true; S.annShow = false; S.slideShow = false; startReading(); changed(); };
+  $('recent').onclick = e => { const b = e.target.closest('[data-recent]'); if (b) showHist(+b.dataset.recent); };
   $('history').onclick = e => { const b = e.target.closest('button'); if (!b) return; const h = hist[+b.dataset.i]; if (h.src === 'queued') h.src = 'heard'; S.verse = {...h.v, page:0}; S.show = true; S.annShow = false; startReading(); changed(); };
   $('toggle').onclick = () => { if (!S.verse) { status('No verse yet. Find one, or start listening.'); return; } if (S.annShow || S.slideShow) { S.annShow = false; S.slideShow = false; S.show = true; } else S.show = !S.show; if (S.show) startReading(); changed(); };
   $('prev').onclick = () => step(-1); $('next').onclick = () => step(1);
@@ -967,6 +1028,7 @@ async function initConsole() {
   document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
     document.querySelectorAll('[data-tab]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', x === b ? 'true' : 'false'); });
     document.querySelectorAll('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== b.dataset.tab);
+    const panes = document.querySelector('.panes'); if (panes) panes.scrollTop = 0;
   });
 
   // Files kept on this computer (backdrops, media list, logo, plan pictures)
@@ -1151,7 +1213,7 @@ async function initConsole() {
   };
   drawAnnTpl();
   function drawAnnList() {
-    $('annlist').innerHTML = saved.map((a, i) => { const t = annTemplate(a.tpl, S.annCustom); return `<li><button data-i="${i}"><span>${escH(a.title || 'Untitled')}</span><small>${escH([t && t.id !== 'classic' ? t.name : '', a.when].filter(Boolean).join(' · '))}</small></button><button class="x" data-del="${i}" aria-label="Delete">✕</button></li>`; }).join('');
+    $('annlist').innerHTML = saved.map((a, i) => { const t = annTemplate(a.tpl, S.annCustom); return `<li><button data-i="${i}" title="Show announcement: ${escH(a.title || 'Untitled')}"><span>${escH(a.title || 'Untitled')}</span><small>${escH([t && t.id !== 'classic' ? t.name : '', a.when].filter(Boolean).join(' · '))}</small></button><button class="x" data-del="${i}" aria-label="Delete">✕</button></li>`; }).join('');
   }
   $('annform').onsubmit = e => { e.preventDefault(); const a = form(); if (!a.title) { status('Give the announcement a title first.'); return; } S.ann = a; S.annShow = true; S.slideShow = false; changed(); };
   $('a-hide').onclick = () => { S.annShow = false; changed(); };
@@ -1446,7 +1508,7 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
       const tpl = x.it.type === 'ann' ? annTemplate(x.it.tpl, S.annCustom) : null;
       html += `<button type="button" class="slide-thumb${on ? ' cur' : ''}${tpl ? ' tpl-thumb' : ''}"${tpl ? ` style="--ta:${escH(tpl.accent)}"` : ''} data-grid="${x.si},${x.ii},${x.k}" aria-label="Show slide ${n}: ${escH(x.it.title || 'Untitled')}${x.sl.label ? ', ' + escH(x.sl.label) : ''}"${on ? ' aria-current="true"' : ''}>` +
         `<span class="thumb-bg" style="${thumbBg(x.it)}"${imgAttr}></span><span class="thumb-shade"></span>` +
-        `<span class="thumb-body">${x.sl.label ? `<span class="thumb-label">${escH(x.sl.label)}</span>` : ''}<span class="thumb-title">${escH(x.sl.title || x.it.title || '')}</span><span class="thumb-lines">${escH(thumbLines(x.it, x.sl))}</span></span>` +
+        `<span class="thumb-body">${x.sl.label ? `<span class="thumb-label">${escH(x.sl.label)}</span>` : ''}<span class="thumb-lines">${escH(thumbLines(x.it, x.sl))}</span></span>` +
         `<span class="thumb-num">${n}</span></button>`;
     }
     el.innerHTML = html + '</div>';
@@ -1468,8 +1530,8 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
       s.items.map((it, ii) => {
         const on = cur && cur.si === si && cur.ii === ii && (S.slideShow || S.show || S.annShow);
         const subs = on && (it.type === 'song' || it.type === 'notes') ? `<div class="subs">${slidesOf(it).map((sl, k) => `<button data-go="${si},${ii},${k}" class="${cur.k === k ? 'cur' : ''}">${k + 1}. ${escH((sl.label ? sl.label + ' · ' : '') + (sl.lines[0] || ''))}</button>`).join('')}</div>` : '';
-        return `<div class="item ${on ? 'cur' : ''}" data-item="${si},${ii}" draggable="true"><button type="button" class="drag" title="Drag to move" aria-label="Drag ${escH(it.title || 'Untitled')} to move it">⠿</button><button data-go="${si},${ii},0"><span>${escH(it.title || 'Untitled')}</span><small>${TYPES[it.type]}</small></button><button class="mini" data-up="${si},${ii}" title="Move up" aria-label="Move ${escH(it.title || 'Untitled')} up">↑</button><button class="mini" data-down="${si},${ii}" title="Move down" aria-label="Move ${escH(it.title || 'Untitled')} down">↓</button><button class="mini" data-edit="${si},${ii}" aria-label="Edit ${escH(it.title || 'Untitled')}">✎</button></div>${subs}`;
-      }).join('') + '</div>').join('');
+        return `<div class="item ${on ? 'cur' : ''}" data-item="${si},${ii}" draggable="true"><button type="button" class="drag" title="Drag to move" aria-label="Drag ${escH(it.title || 'Untitled')} to move it">⠿</button><button data-go="${si},${ii},0" title="Show ${escH(it.title || 'Untitled')}"><span>${escH(it.title || 'Untitled')}</span><small class="typechip">${it.type === 'ann' ? 'Notice' : TYPES[it.type]}</small></button><button class="mini" data-up="${si},${ii}" title="Move up" aria-label="Move ${escH(it.title || 'Untitled')} up">↑</button><button class="mini" data-down="${si},${ii}" title="Move down" aria-label="Move ${escH(it.title || 'Untitled')} down">↓</button><button class="mini" data-edit="${si},${ii}" aria-label="Edit ${escH(it.title || 'Untitled')}">✎</button></div>${subs}`;
+      }).join('') + (s.items.length ? '' : '<div class="secempty">No items yet — tap + Add</div>') + '</div>').join('');
     drawSlideGrid(); drawShows();
   }
   function afterReorder(curItem, msg) {
@@ -1556,23 +1618,41 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     el.innerHTML = shows.length ? shows.map(s => {
       const count = s.plan.sections.reduce((a, x) => a + x.items.length, 0);
       const on = s.id === currentShowId;
-      return `<li class="${on ? 'cur' : ''}"><button data-show-load="${escH(s.id)}" title="Load this show"><span>${escH(s.name)}${on ? (planDirty() ? ' • unsaved changes' : ' • current') : ''}</span><small>${count} item${count === 1 ? '' : 's'}</small></button>` +
+      return `<li class="${on ? 'cur' : ''}"><button data-show-load="${escH(s.id)}" title="Load show: ${escH(s.name)}"><span>${escH(s.name)}${on ? (planDirty() ? ' • unsaved changes' : ' • current') : ''}</span><small>${count} item${count === 1 ? '' : 's'}</small></button>` +
         `<button class="mini" data-show-dup="${escH(s.id)}" title="Duplicate ${escH(s.name)}" aria-label="Duplicate ${escH(s.name)}">⧉</button>` +
         `<button class="mini" data-show-rename="${escH(s.id)}" title="Rename ${escH(s.name)}" aria-label="Rename ${escH(s.name)}">✎</button>` +
         `<button class="mini" data-show-del="${escH(s.id)}" title="Delete ${escH(s.name)}" aria-label="Delete ${escH(s.name)}">✕</button></li>`;
     }).join('') : '<li class="hint" style="margin:0">No saved shows yet. Name this plan above and press “Save show”.</li>';
     const curShow = shows.find(s => s.id === currentShowId);
     if (curShow && document.activeElement !== $('show-name')) $('show-name').value = curShow.name;
-    $('show-save').textContent = curShow ? 'Save show' : 'Save as show';
+    $('shows-current').textContent = curShow ? '— ' + curShow.name + (planDirty() ? ' • unsaved' : '') : '';
+    $('shows-toggle').title = curShow ? 'Current show: ' + curShow.name : 'Shows';
   }
   function loadShow(s) {
     if (!confirmDiscard('Load “' + s.name + '”')) return;
     plan = clone(s.plan); ensurePlanIds(plan);
     currentShowId = s.id; planBase = JSON.stringify(plan); cur = null; S.next = '';
     $('show-name').value = s.name;
-    savePlan(); drawPlan(); changed();
+    savePlan(); drawPlan(); changed(); setShowsOpen(false);
     status('Loaded show “' + s.name + '”. Tap a slide in the grid, or press Next ▶.');
   }
+  // Collapsible Plan sections. Shows folds away once a show is loaded (the
+  // header still names it); the operator's choice is remembered.
+  function setShowsOpen(open) {
+    $('shows-body').hidden = !open;
+    $('shows-toggle').setAttribute('aria-expanded', String(!!open));
+    store.set('showsOpen', !!open);
+  }
+  function setSongsOpen(open) {
+    $('songs-body').hidden = !open;
+    $('songs-toggle').setAttribute('aria-expanded', String(!!open));
+    store.set('songsOpen', !!open);
+  }
+  $('shows-toggle').onclick = () => setShowsOpen($('shows-body').hidden);
+  $('songs-toggle').onclick = () => setSongsOpen($('songs-body').hidden);
+  { const so = store.get('showsOpen', null);
+    setShowsOpen(so == null ? !currentShowId : !!so);
+    setSongsOpen(store.get('songsOpen', true) !== false); }
   $('show-save').onclick = () => {
     const name = $('show-name').value.trim() || (shows.find(s => s.id === currentShowId) || {}).name || '';
     if (!name) { status('Give the show a name first, for example “Sunday morning”.'); $('show-name').focus(); return; }
@@ -1591,7 +1671,7 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     currentShowId = ''; planBase = ''; cur = null; S.next = '';
     $('show-name').value = '';
     savePlan(); drawPlan(); changed();
-    status('New blank show. Add items, then name it and press “Save as show”.');
+    status('New blank show. Add items, then name it and press “Save show”.');
   };
   $('showlist').onclick = e => {
     const load = e.target.closest('[data-show-load]');
@@ -1638,7 +1718,7 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     currentShowId = ''; planBase = ''; cur = null; S.next = '';
     $('show-name').value = String(data.name || plan.name || f.name.replace(/\.json$/i, ''));
     savePlan(); drawPlan(); changed();
-    status('Imported show “' + $('show-name').value + '”. Press “Save as show” to keep it in the list. Picture slides may need their picture chosen again.');
+    status('Imported show “' + $('show-name').value + '”. Press “Save show” to keep it in the list. Picture slides may need their picture chosen again.');
   };
   // ---- song library ----
   let songs = (Array.isArray(store.get('songs', [])) ? store.get('songs', []) : [])
@@ -1655,7 +1735,7 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     const list = songs.filter(s => !q || s.title.toLowerCase().includes(q) || s.text.toLowerCase().includes(q));
     el.innerHTML = list.length ? list.map(s => {
       const n = parseSongSlides(s.text, s.title).length;
-      return `<li class="${editingSong === s.id ? 'cur' : ''}"><button data-song-add="${escH(s.id)}" title="Add ${escH(s.title)} to this show"><span>${escH(s.title)}</span><small>${n} slide${n === 1 ? '' : 's'} · add</small></button>` +
+      return `<li class="${editingSong === s.id ? 'cur' : ''}"><button data-song-add="${escH(s.id)}" title="Add to this show: ${escH(s.title)}"><span>${escH(s.title)}</span><small>${n} slide${n === 1 ? '' : 's'} · add</small></button>` +
         `<button class="mini" data-song-edit="${escH(s.id)}" title="Edit ${escH(s.title)}" aria-label="Edit ${escH(s.title)}">✎</button>` +
         `<button class="mini" data-song-dup="${escH(s.id)}" title="Duplicate ${escH(s.title)}" aria-label="Duplicate ${escH(s.title)}">⧉</button>` +
         `<button class="mini" data-song-del="${escH(s.id)}" title="Delete ${escH(s.title)}" aria-label="Delete ${escH(s.title)}">✕</button></li>`;
@@ -1762,19 +1842,29 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     const got = start.filter(w => heardWords.includes(w)).length;
     if (got >= Math.min(3, start.length)) showPlan(n.si, n.ii, n.k);
   }
-  const fbtn = () => { $('tb-follow').classList.toggle('on', following); };
+  const fbtn = () => { $('tb-follow').classList.toggle('on', following); $('tb-follow').setAttribute('aria-pressed', String(!!following)); };
   $('tb-follow').onclick = () => { following = !following; store.set('following', following); fbtn(); status(following ? 'Following on: songs and notes move on as they are sung or preached.' : 'Following off.'); };
   fbtn();
 
   // quick controls
-  const tog = (id, on) => $(id).classList.toggle('live', !!on);
+  const tog = (id, on) => { $(id).classList.toggle('on', !!on); $(id).setAttribute('aria-pressed', String(!!on)); };
   $('tb-black').onclick = () => { S.black = !S.black; tog('tb-black', S.black); changed(); };
   $('tb-logo').onclick = () => { if (!S.logo) { status('Choose your church logo first (Settings, “Choose logo picture”), then press Logo again.'); const t = document.querySelector('[data-tab="settings"]'); if (t) t.click(); const f = $('logofile'); if (f) f.closest('label').scrollIntoView({block:'center'}); return; } S.logoShow = !S.logoShow; tog('tb-logo', S.logoShow); changed(); };
   $('tb-freeze').onclick = () => { frozen = !frozen; tog('tb-freeze', frozen); status(frozen ? 'Frozen: the screens hold what they show while you prepare. Press Freeze again to send your changes.' : 'Unfrozen.'); if (!frozen) send(true); };
   $('tb-ticktext').value = store.get('ticker', '');
-  $('tb-ticker').onclick = () => { S.ticker = $('tb-ticktext').value.trim(); store.set('ticker', S.ticker); S.tickerOn = !S.tickerOn && !!S.ticker; tog('tb-ticker', S.tickerOn); changed(); };
+  $('tb-ticker').onclick = () => { S.ticker = $('tb-ticktext').value.trim(); store.set('ticker', S.ticker); S.tickerOn = !S.tickerOn && !!S.ticker; tog('tb-ticker', S.tickerOn); $('tb-ticker').textContent = S.tickerOn ? 'Hide ticker' : 'Show ticker'; if (S.tickerOn) setMsgMode('ticker'); changed(); };
   $('tb-ticktext').oninput = () => { if (S.tickerOn) { S.ticker = $('tb-ticktext').value.trim(); changed(); } };
-  $('tb-alert').onclick = () => { if (S.alert) S.alert = ''; else S.alert = $('tb-alerttext').value.trim(); if (!S.alert && !$('tb-alerttext').value.trim()) status('Type the alert first.'); tog('tb-alert', S.alert); $('tb-alert').textContent = S.alert ? 'Clear alert' : 'Alert'; send(true); render(); };
+  $('tb-alert').onclick = () => { if (S.alert) S.alert = ''; else S.alert = $('tb-alerttext').value.trim(); if (!S.alert && !$('tb-alerttext').value.trim()) status('Type the alert first.'); tog('tb-alert', S.alert); $('tb-alert').textContent = S.alert ? 'Clear alert' : 'Show alert'; if (S.alert) setMsgMode('alert'); send(true); render(); };
+  // One message row: the toggle picks ticker or alert editing.
+  function setMsgMode(mode) {
+    document.querySelectorAll('[data-msgmode]').forEach(b => {
+      const on = b.dataset.msgmode === mode;
+      b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+    });
+    $('tb-ticktext').hidden = mode !== 'ticker'; $('tb-ticker').hidden = mode !== 'ticker';
+    $('tb-alerttext').hidden = mode !== 'alert'; $('tb-alert').hidden = mode !== 'alert';
+  }
+  document.querySelectorAll('[data-msgmode]').forEach(b => b.onclick = () => setMsgMode(b.dataset.msgmode));
   $('logofile').onchange = e => { const f = e.target.files[0]; if (!f) return; S.logo = f; idb.put('logo', f); status('Logo saved. Press Logo to show it.'); changed(); };
   idb.get('logo').then(b => { if (b) { S.logo = asFile(b, 'logo'); changed(); } });
   // bring back the videos and audio added last time
@@ -1783,7 +1873,7 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
 
   // ================= sermon topic and points =================
   // Works without AI: listens for "my topic today is …", "my first point is …", "secondly …", "point number three …".
-  let PT = store.get('points', {topic:'', items:[]}); let ptWait = null;
+  let PT = cleanPoints(store.get('points', {topic:'', items:[]})); let ptWait = null;
   const savePT = () => store.set('points', PT);
   const ORD = {first:1, firstly:1, one:1, second:2, secondly:2, two:2, third:3, thirdly:3, three:3, fourth:4, fourthly:4, four:4, fifth:5, fifthly:5, five:5, sixth:6, sixthly:6, six:6, seventh:7, seven:7, eighth:8, eight:8, ninth:9, nine:9, tenth:10, ten:10};
   const ORDW = Object.keys(ORD).join('|');
@@ -1880,7 +1970,7 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   $('obstest').onclick = async () => { status('Connecting to OBS…'); try { const r = await obsCall('GetStreamStatus'); status('Connected to OBS. The stream is ' + (r.outputActive ? 'ON.' : 'off.')); } catch (e) { status('Could not connect to OBS: ' + e.message + '. Is OBS open with the WebSocket server turned on?'); } };
   let live = false, liveAt = 0, liveTimer = null;
   const fmtT = s => { const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
-  function drawLive() { $('livepill').classList.toggle('on', live); $('livetxt').textContent = live ? 'LIVE ' + fmtT(Math.floor((Date.now() - liveAt) / 1000)) : 'GO LIVE'; }
+  function drawLive() { $('livepill').classList.toggle('on', live); $('livepill').setAttribute('aria-pressed', String(!!live)); $('livetxt').textContent = live ? 'LIVE ' + fmtT(Math.floor((Date.now() - liveAt) / 1000)) : 'GO LIVE'; }
   $('livepill').onclick = async () => {
     const notes = [];
     if (!live) {
@@ -1932,7 +2022,7 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   drawScr();
 
   // ---------- look of the screens (Settings) ----------
-  const lookStage = new Stage($('lookpv'), 'presentation', {preview:true});
+  const lookStage = new Stage($('lookpv'), 'presentation', {preview:true, sample:true});
   stages._look = lookStage;
   const drawLook = () => { const L = S.look || {};
     document.querySelectorAll('[data-lk]').forEach(el => { const k = el.dataset.lk, v = L[k];
@@ -1962,11 +2052,11 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   $('lk-sample').onclick = () => { if (!P) { status(bibleMissingMsg()); return; } const r = P.detect('John 3:16', 'typed', true).refs[0]; if (r) showRef(r, 'typed'); };
   drawLook(); lookStage.render();
   // sermon timer
-  S.timer = {end:0, left:(+$('tb-min').value || 30) * 60, running:false};
-  $('tb-min').onchange = () => { if (!S.timer.running) { S.timer = {end:0, left:(+$('tb-min').value || 30) * 60, running:false}; changed(); } };
+  S.timer = {end:0, left:(+$('tb-min').value || 30) * 60, running:false, started:false};
+  $('tb-min').onchange = () => { if (!S.timer.running) { S.timer = {end:0, left:(+$('tb-min').value || 30) * 60, running:false, started:false}; $('tb-timer').textContent = 'Start timer'; tog('tb-timer', false); changed(); } };
   $('tb-timer').onclick = () => {
-    if (S.timer.running) S.timer = {end:0, left:timerLeft(), running:false};
-    else { const left = S.timer.left > 0 ? S.timer.left : (+$('tb-min').value || 30) * 60; S.timer = {end:Date.now() + left * 1000, left, running:true}; }
+    if (S.timer.running) S.timer = {end:0, left:timerLeft(), running:false, started:true};
+    else { const left = S.timer.left > 0 ? S.timer.left : (+$('tb-min').value || 30) * 60; S.timer = {end:Date.now() + left * 1000, left, running:true, started:true}; }
     $('tb-timer').textContent = S.timer.running ? 'Pause timer' : 'Start timer'; tog('tb-timer', S.timer.running); changed();
   };
   setInterval(() => { const l = timerLeft(); $('tmrshow').textContent = fmt(l); $('tmrshow').style.color = l < 0 ? 'var(--live)' : ''; }, 500);

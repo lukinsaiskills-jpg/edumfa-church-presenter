@@ -8,7 +8,7 @@
 <meta name="description" content="Church presentation app: hears Bible references and shows the verse, makes announcement slides from live speech, plays videos, and drives presentation, livestream and backdrop screens.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&family=Lora:ital,wght@0,500;0,600;0,700;1,500&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Playfair+Display:ital,wght@0,500;0,700;1,500&family=Montserrat:ital,wght@0,500;0,700;0,800;1,500&family=Open+Sans:ital,wght@0,500;0,700;1,500&family=Roboto+Slab:wght@500;700&family=Oswald:wght@500;700&family=Poppins:ital,wght@0,500;0,700;0,800;1,500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=20261219-overlays-templates">
+<link rel="stylesheet" href="css/app.css?v=20261219-interface-fixes">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -24,13 +24,13 @@
 </svg>
 <div class="app">
 <header class="top">
-  <div class="brand"><span class="mark" aria-hidden="true"></span><span>Church presenter</span><span class="build-stamp" title="App version — if this is not the latest build, hard-refresh with Ctrl+Shift+R">Build 2026-12-19 · overlays + templates</span></div>
-  <button class="livepill" id="livepill" title="Go live: open every output, start listening and start the OBS stream. Click again to end."><i></i><span id="livetxt">GO LIVE</span></button>
+  <div class="brand"><span class="mark" aria-hidden="true"></span><span>Church presenter</span><span class="build-stamp" title="App version — if this is not the latest build, hard-refresh with Ctrl+Shift+R">Build 2026-12-19 · interface fixes</span></div>
+  <button class="livepill" id="livepill" aria-pressed="false" title="Go live: open every output, start listening and start the OBS stream. Click again to end."><i></i><span id="livetxt">GO LIVE</span></button>
   <div class="grp">
-    <button id="tb-black" title="Make every screen black (B)">Black</button>
-    <button id="tb-logo" title="Show the church logo on every screen">Logo</button>
-    <button id="tb-freeze" title="Hold the screens as they are while you prepare the next thing">Freeze</button>
-    <button id="tb-follow" title="Songs and sermon notes move on by themselves as they are sung or preached">Following</button>
+    <button id="tb-black" aria-pressed="false" title="Make every screen black (B)">Black</button>
+    <button id="tb-logo" aria-pressed="false" title="Show the church logo on every screen">Logo</button>
+    <button id="tb-freeze" aria-pressed="false" title="Hold the screens as they are while you prepare the next thing">Freeze</button>
+    <button id="tb-follow" aria-pressed="false" title="Songs and sermon notes move on by themselves as they are sung or preached">Following</button>
   </div>
   <div class="grp timer">
     <input type="text" id="tb-min" value="30" inputmode="numeric" aria-label="Timer minutes">
@@ -38,21 +38,18 @@
     <span id="tmrshow">30:00</span>
   </div>
   <div class="grp listen">
-    <select id="lang" aria-label="Speaker's accent" style="width:auto">
-    <option value="en-US">English (US)</option><option value="en-GB">English (UK)</option><option value="en-GH">English (Ghana)</option><option value="en-NG">English (Nigeria)</option><option value="en-KE">English (Kenya)</option><option value="en-ZA">English (South Africa)</option><option value="en-IN">English (India)</option><option value="en-AU">English (Australia)</option><option value="en-CA">English (Canada)</option>
-  </select>
-    <select id="mode" aria-label="What the microphone is listening for" style="width:auto">
-    <option value="sermon">Listening for: Bible verses</option>
-    <option value="ann">Listening for: announcements (AI)</option>
-  </select>
     <button id="listen" class="mic">Start listening</button>
   </div>
 </header>
 <div class="msgbar">
+  <div class="seg msgseg" role="group" aria-label="Message type">
+    <button type="button" data-msgmode="ticker" class="on" aria-pressed="true">Ticker</button>
+    <button type="button" data-msgmode="alert" aria-pressed="false">Alert</button>
+  </div>
   <input type="text" id="tb-ticktext" placeholder="Ticker: Welcome! Offering by MoMo 024 000 0000" aria-label="Ticker text">
-  <button id="tb-ticker">Ticker</button>
-  <input type="text" id="tb-alerttext" placeholder="Urgent alert: Parent of child 12 to the nursery" aria-label="Alert text">
-  <button id="tb-alert">Alert</button>
+  <button id="tb-ticker" aria-pressed="false">Show ticker</button>
+  <input type="text" id="tb-alerttext" placeholder="Urgent alert: Parent of child 12 to the nursery" aria-label="Alert text" hidden>
+  <button id="tb-alert" aria-pressed="false" hidden>Show alert</button>
 </div>
 <div class="work">
   <aside class="side">
@@ -67,13 +64,17 @@
     </nav>
     <div class="panes">
       <div class="pane plan" data-pane="plan" role="tabpanel" id="pane-plan" aria-labelledby="tab-plan">
-      <h2 style="margin:0">Shows</h2>
+      <div class="plansec-head">
+        <button type="button" class="collapse-btn" id="shows-toggle" aria-expanded="true" aria-controls="shows-body"><span class="chev" aria-hidden="true">▾</span> Shows <span class="collapse-sub" id="shows-current"></span></button>
+        <span class="plansec-tools"><button type="button" id="show-export" class="small" title="Save this show as a file to move it to another computer">Export</button>
+        <label class="file small" title="Load a show file from another computer">Import<input type="file" id="show-import" accept=".json,application/json"></label></span>
+      </div>
+      <div id="shows-body" class="plansec-body">
       <p class="hint" style="margin:0">A show is a saved service plan. Build one below, save it with a name like “Sunday morning”, then load it any time. Drag items (or use ↑ ↓) to change the order.</p>
-      <div class="row"><input type="text" id="show-name" placeholder="Show name, for example Sunday morning" aria-label="Show name" style="flex:1 1 160px;width:auto">
-        <button id="show-save" class="go">Save show</button><button id="show-new">New blank</button></div>
+      <input type="text" id="show-name" placeholder="Show name, e.g. Sunday morning" aria-label="Show name">
+      <div class="row"><button id="show-save" class="go">Save show</button><button id="show-new">New blank</button></div>
       <ul class="list showlist" id="showlist"></ul>
-      <div class="row"><button id="show-export">Export show file</button>
-        <label class="file">Import show file<input type="file" id="show-import" accept=".json,application/json"></label></div>
+      </div>
       <div class="row" style="justify-content:space-between"><h2 style="margin:0">Service plan</h2>
         <div class="row"><button id="pl-prev" title="Previous slide (Page Up)">◀ Prev</button><button id="pl-next" title="Next slide (Page Down or Space)">Next ▶</button><button id="pl-add">+ Add</button></div></div>
       <div id="plan"></div>
@@ -92,7 +93,10 @@
         <label class="file" id="ed-imgwrap" hidden>Choose a picture<input type="file" id="ed-img" accept="image/*"></label>
         <div class="row"><button type="submit" class="on">Save</button><button type="button" id="ed-cancel">Cancel</button><button type="button" id="ed-del">Delete</button></div>
       </form><div id="plan-hint"></div>
-      <h2 style="margin:6px 0 0">Song library</h2>
+      <div class="plansec-head">
+        <button type="button" class="collapse-btn" id="songs-toggle" aria-expanded="true" aria-controls="songs-body"><span class="chev" aria-hidden="true">▾</span> Song library</button>
+      </div>
+      <div id="songs-body" class="plansec-body">
       <p class="hint" style="margin:0">Save each song once, then add it to any show. Paste the lyrics and leave a blank line between verses. You can label parts like [Verse 1], [Chorus] or [Bridge] — labels help you, and are not shown to the congregation.</p>
       <input type="search" id="song-search" placeholder="Search songs by title or words" aria-label="Search song library" autocomplete="off">
       <ul class="list songlist" id="songlist"></ul>
@@ -100,12 +104,16 @@
         <input type="text" id="song-title" placeholder="Song title" aria-label="Song title">
         <textarea id="song-text" rows="8" placeholder="[Verse 1]&#10;First line of the verse&#10;Second line&#10;&#10;[Chorus]&#10;Chorus lines here" aria-label="Song lyrics"></textarea>
         <div class="row"><button type="submit" class="on" id="song-save">Save song</button><button type="button" id="song-cancel" hidden>Cancel edit</button></div>
-      </form></div>
+      </form>
+      </div></div>
       <div class="pane" data-pane="bible" role="tabpanel" id="pane-bible" aria-labelledby="tab-bible" hidden><h2>Find a verse</h2><form id="find" class="row" style="flex-wrap:nowrap">
         <input type="search" id="q" aria-label="Find a verse by reference or words" placeholder="John 3:16, Ps 23:1-3, or words like “still waters”" autocomplete="off">
         <button type="submit">Find</button>
       </form>
+      <div class="nowshowing" id="nowshowing" role="status">Nothing on screen yet.</div>
       <ul class="list" id="results"></ul>
+      <h2 style="margin:6px 0 0">Recent verses</h2>
+      <ul class="list" id="recent"></ul>
       <p class="hint">A range like Romans 2:3-6 shows two verses at a time and moves on as it is read aloud. Shortcuts: <kbd>←</kbd> <kbd>→</kbd> previous and next verses, <kbd>Page Up</kbd> <kbd>Page Down</kbd> verse pages, <kbd>Esc</kbd> clear the screen, <kbd>/</kbd> find a verse.</p></div>
       <div class="pane" data-pane="ann" role="tabpanel" id="pane-ann" aria-labelledby="tab-ann" hidden><h2>Announcement templates</h2>
       <p class="hint" style="margin:0">Tap a design to fill in the announcement below, edit the words, then Show or Save. The design is remembered with the announcement.</p>
@@ -117,9 +125,11 @@
           <input type="text" id="a-where" placeholder="Where" aria-label="Where">
         </div>
         <textarea id="a-det" placeholder="Details, one per line" aria-label="Details"></textarea>
-        <div class="row">
-          <button type="submit" id="a-show">Show announcement</button>
+        <div class="row ann-actions">
+          <button type="submit" id="a-show" class="primary">Show announcement</button>
           <button type="button" id="a-hide">Hide</button>
+        </div>
+        <div class="row ann-actions-sub">
           <button type="button" id="a-save">Save to list</button>
           <button type="button" id="a-savetpl" title="Keep this design and wording as your own template">Save as my template</button>
           <button type="button" id="a-new">New</button>
@@ -135,35 +145,37 @@
         <div class="row" style="margin-top:8px">
           <span class="hint" style="margin:0">Play on:</span>
           <label class="switch"><input type="checkbox" data-mt="presentation" checked> Presentation</label>
-          <label class="switch"><input type="checkbox" data-mt="center" checked> Backdrop screen</label>
+          <label class="switch"><input type="checkbox" data-mt="center" checked> Center wall</label>
           <label class="switch"><input type="checkbox" data-mt="stream" checked> Livestream</label>
           <label class="switch"><input type="checkbox" id="mverse"> Verses can cover the video</label>
         </div>
+        <div class="mempty" id="mempty">No video yet — add a file above, then tap it in the list to play it.</div>
         <video id="master" class="mastervid" playsinline controls></video>
-        <div class="row" style="justify-content:space-between"><span class="hint" style="margin:0" id="mcount">No videos or audio yet.</span><button id="mclear" title="Remove every video and song from the list">Remove all</button></div>
+        <div class="row" style="justify-content:space-between"><span class="hint" style="margin:0" id="mcount">No videos or audio yet.</span><button id="mclear" title="Remove every video and song from the list" hidden>Remove all</button></div>
         <ul class="list mlist" id="playlist"></ul>
         <p class="hint">Sound comes from this control window, so connect this computer's audio to the church sound system and to OBS.</p></div>
       <div class="pane" data-pane="bg" role="tabpanel" id="pane-bg" aria-labelledby="tab-bg" hidden><h2>Backdrops</h2><div class="thumbs" id="bgs"></div>
         <div class="row" style="margin-top:10px"><label class="file">Add your own pictures or looping videos<input type="file" id="bgfile" accept="image/*,video/*" multiple></label></div>
         <input type="file" id="bgreplace" accept="image/*,video/*" hidden aria-hidden="true" tabindex="-1">
         <p class="hint">The backdrop fills the main screen and sits behind the verses on the presentation screens. Your own pictures and videos are kept on this computer for next time: use <b>⇄</b> on a tile to replace it, or <b>✕</b> to delete it.</p>
-        <label class="switch"><input type="checkbox" id="topstrip" checked> When a verse shows, also show it big on the backdrop (center) screen</label>
+        <label class="switch"><input type="checkbox" id="topstrip" checked> When a verse shows, also show it big on the Center wall</label>
         <h2 style="margin-top:14px">Overlays</h2>
         <p class="hint" style="margin:0">Finishing touches over the backdrop, under the verse and slide text. All off until you switch them on. They never appear on the see-through lower-thirds output, so OBS transparency stays clean.</p>
         <div class="ovlctl">
-          <div class="ovlrow"><label class="switch"><input type="checkbox" id="ov-vignette"> Vignette (darkened edges)</label>
+          <div class="ovlrow"><div class="ovlhead"><label class="switch"><input type="checkbox" id="ov-vignette"> Vignette (darkened edges)</label><span class="ovlval" id="ov-vignette-v"></span></div>
             <input type="range" id="ov-vignette-i" min="0" max="100" step="5" value="55" aria-label="Vignette strength"></div>
-          <div class="ovlrow"><label class="switch"><input type="checkbox" id="ov-clock"> Clock</label>
+          <div class="ovlrow"><div class="ovlhead"><label class="switch"><input type="checkbox" id="ov-clock"> Clock</label>
             <select id="ov-clock-pos" aria-label="Clock position">
               <option value="top-right">Top right</option><option value="top-left">Top left</option>
-              <option value="bottom-right">Bottom right</option><option value="bottom-left">Bottom left</option></select>
+              <option value="bottom-right">Bottom right</option><option value="bottom-left">Bottom left</option></select></div>
             <label class="switch"><input type="checkbox" id="ov-clock-date" checked> Show the date under the clock</label>
-            <input type="range" id="ov-clock-size" min="60" max="200" step="10" value="100" aria-label="Clock size"></div>
-          <div class="ovlrow"><label class="switch"><input type="checkbox" id="ov-scrimb"> Bottom shade (helps lower text read)</label>
+            <label class="ovlslider">Clock size <span class="ovlval" id="ov-clock-size-v"></span>
+              <input type="range" id="ov-clock-size" min="60" max="200" step="10" value="100" aria-label="Clock size"></label></div>
+          <div class="ovlrow"><div class="ovlhead"><label class="switch"><input type="checkbox" id="ov-scrimb"> Bottom shade (helps lower text read)</label><span class="ovlval" id="ov-scrimb-v"></span></div>
             <input type="range" id="ov-scrimb-i" min="0" max="100" step="5" value="55" aria-label="Bottom shade strength"></div>
-          <div class="ovlrow"><label class="switch"><input type="checkbox" id="ov-scrimt"> Top shade</label>
+          <div class="ovlrow"><div class="ovlhead"><label class="switch"><input type="checkbox" id="ov-scrimt"> Top shade</label><span class="ovlval" id="ov-scrimt-v"></span></div>
             <input type="range" id="ov-scrimt-i" min="0" max="100" step="5" value="40" aria-label="Top shade strength"></div>
-          <div class="ovlrow"><label class="switch"><input type="checkbox" id="ov-glow"> Soft glow</label>
+          <div class="ovlrow"><div class="ovlhead"><label class="switch"><input type="checkbox" id="ov-glow"> Soft glow</label><span class="ovlval" id="ov-glow-v"></span></div>
             <input type="range" id="ov-glow-i" min="0" max="100" step="5" value="40" aria-label="Soft glow strength"></div>
         </div>
         <div class="row"><span class="hint" style="margin:0">Show overlays on:</span>
@@ -198,41 +210,41 @@
         <p class="hint">A theme recolours this control window and the screens together, and pairs itself with a matching backdrop (change the backdrop any time in Looks). Your own verse text colour, verse box colour and title colour below still win over the theme. The livestream keeps high-contrast verse text.</p>
         <h2 style="margin-top:14px">Look of the screens</h2>
         <div class="stage lookpv" id="lookpv"></div>
-        <div class="row"><button id="lk-sample">Show a sample verse</button><button id="lk-reset">Reset to the original look</button></div>
+        <div class="row"><button id="lk-sample">Show sample verse on screens</button><button id="lk-reset">Reset to the original look</button></div>
         <div class="grid2">
-          <label class="f">Font for verses and slides<select id="lk-font" data-lk="font"><option value="">Lora (original)</option><option value="Lora">Lora (book style)</option><option value="Merriweather">Merriweather</option><option value="Playfair Display">Playfair Display (elegant)</option><option value="Georgia">Georgia</option><option value="Roboto Slab">Roboto Slab</option><option value="Outfit">Outfit (clean)</option><option value="Montserrat">Montserrat</option><option value="Poppins">Poppins</option><option value="Open Sans">Open Sans</option><option value="Oswald">Oswald (tall)</option><option value="Arial">Arial</option><option value="Verdana">Verdana (easy to read)</option></select></label>
-          <label class="f">Font for titles<select id="lk-hfont" data-lk="hfont"><option value="">Outfit (original)</option><option value="Lora">Lora (book style)</option><option value="Merriweather">Merriweather</option><option value="Playfair Display">Playfair Display (elegant)</option><option value="Georgia">Georgia</option><option value="Roboto Slab">Roboto Slab</option><option value="Outfit">Outfit (clean)</option><option value="Montserrat">Montserrat</option><option value="Poppins">Poppins</option><option value="Open Sans">Open Sans</option><option value="Oswald">Oswald (tall)</option><option value="Arial">Arial</option><option value="Verdana">Verdana (easy to read)</option></select></label>
+          <label class="f">Font for verses and slides<select id="lk-font" data-lk="font"><option value="">Lora</option><option value="Lora">Lora</option><option value="Merriweather">Merriweather</option><option value="Playfair Display">Playfair Display</option><option value="Georgia">Georgia</option><option value="Roboto Slab">Roboto Slab</option><option value="Outfit">Outfit</option><option value="Montserrat">Montserrat</option><option value="Poppins">Poppins</option><option value="Open Sans">Open Sans</option><option value="Oswald">Oswald</option><option value="Arial">Arial</option><option value="Verdana">Verdana</option></select></label>
+          <label class="f">Font for titles<select id="lk-hfont" data-lk="hfont"><option value="">Outfit</option><option value="Lora">Lora</option><option value="Merriweather">Merriweather</option><option value="Playfair Display">Playfair Display</option><option value="Georgia">Georgia</option><option value="Roboto Slab">Roboto Slab</option><option value="Outfit">Outfit</option><option value="Montserrat">Montserrat</option><option value="Poppins">Poppins</option><option value="Open Sans">Open Sans</option><option value="Oswald">Oswald</option><option value="Arial">Arial</option><option value="Verdana">Verdana</option></select></label>
         </div>
         <div class="row"><label class="switch"><input type="checkbox" data-lk="bold"> Bold</label><label class="switch"><input type="checkbox" data-lk="italic"> Italic</label><label class="switch"><input type="checkbox" data-lk="upper"> ALL CAPITALS</label></div>
         <div class="grid2">
           <label class="f">Text color<input type="color" data-lk="color" value="#ffffff"></label>
-          <label class="f">Title and number color<select data-lk="accentMode"><option value="">Match the backdrop</option><option value="pick">My own color →</option></select></label>
+          <label class="f">Title and number color<select data-lk="accentMode"><option value="">Backdrop</option><option value="pick">My color</option></select></label>
           <label class="f">Your title color<input type="color" data-lk="accent" value="#ffd23f"></label>
           <label class="f">Text effect<select data-lk="effect"><option value="">Soft shadow</option><option value="strong">Strong shadow</option><option value="outline">Black outline</option><option value="none">None</option></select></label>
           <label class="f">Verse box color<input type="color" data-lk="box" value="#0a0a14"></label>
           <label class="f">Verse box see-through <span id="lk-opv"></span><input type="range" data-lk="boxOp" min="0" max="100" step="5" value="58"></label>
           <label class="f">Verse box corners<select data-lk="corners"><option value="">Rounded</option><option value="square">Square</option><option value="pill">Extra round</option></select></label>
-          <label class="f">Verse text lines up<select data-lk="align"><option value="">On the left</option><option value="center">In the middle</option></select></label>
+          <label class="f">Verse text lines up<select data-lk="align"><option value="">Left</option><option value="center">Middle</option></select></label>
           <label class="f">Line spacing<select data-lk="lh"><option value="">Normal</option><option value="1.2">Tight</option><option value="1.6">Wide</option></select></label>
           <label class="f">Blur behind the verse box<select data-lk="blur"><option value="">On</option><option value="off">Off</option></select></label>
         </div>
         <p class="hint">Changes show straight away on every screen and are kept for next time.</p>
         <h2 style="margin-top:14px">Scripture size and position</h2>
-        <p class="hint" style="margin-top:0">For the center and presentation screens, so the congregation can read easily. The livestream screen keeps its own smaller verse size and position. These multiply with the overall A− / A+ text size and each output's own Aa size.</p>
+        <p class="hint" style="margin-top:0">For the Center wall and presentation screens, so the congregation can read easily. The livestream screen keeps its own smaller verse size and position. These multiply with the overall A− / A+ text size and each output's own Aa size.</p>
         <label class="f">Scripture size <span id="scr-size-val">100%</span>
           <input type="range" id="scr-size" min="60" max="200" step="5" value="100" aria-label="Scripture size on center and presentation screens"></label>
         <div class="grid2">
           <label class="f">Scripture sits left to right<select id="scr-h" aria-label="Scripture horizontal position">
-            <option value="left">On the left</option><option value="center" selected>In the middle</option><option value="right">On the right</option></select></label>
+            <option value="left">Left</option><option value="center" selected>Middle</option><option value="right">Right</option></select></label>
           <label class="f">Scripture sits top to bottom<select id="scr-v" aria-label="Scripture vertical position">
-            <option value="top">At the top</option><option value="middle" selected>In the middle</option><option value="bottom">At the bottom</option></select></label>
+            <option value="top">Top</option><option value="middle" selected>Middle</option><option value="bottom">Bottom</option></select></label>
           <label class="f">Move left / right <span id="scr-x-val">0</span>
             <input type="range" id="scr-x" min="-25" max="25" step="1" value="0" aria-label="Move scripture left or right"></label>
           <label class="f">Move up / down <span id="scr-y-val">0</span>
             <input type="range" id="scr-y" min="-25" max="25" step="1" value="0" aria-label="Move scripture up or down"></label>
         </div>
         <div class="row"><button id="scr-reset">Reset scripture size and position</button></div>
-        <p class="hint">Tip: press “Show a sample verse” above, then drag the sliders and watch the preview. A range of verses shows two at a time; use the Verses ◀ ▶ buttons under the previews (or Page Up / Page Down) to move through it by hand.</p>
+        <p class="hint">Tip: the preview above already shows a sample verse — drag the sliders and watch it change. “Show sample verse on screens” puts John 3:16 on the real screens. A range of verses shows two at a time; use the Verses ◀ ▶ buttons under the previews (or Page Up / Page Down) to move through it by hand.</p>
         <h2 style="margin-top:14px">AI and settings</h2><label class="f">Claude API key (only needed for AI announcement slides)
           <input type="password" id="apikey" placeholder="sk-ant-..." autocomplete="off">
         </label>
@@ -249,7 +261,7 @@
           <label class="switch"><input type="checkbox" data-ct="presentation"> Presentation</label>
           <label class="switch"><input type="checkbox" data-ct="stream" checked> Livestream</label>
         </div>
-        <p class="hint build-line">Church presenter · <span class="build-stamp">Build 2026-12-19 · overlays + templates</span>. If a new feature is missing, press Ctrl+Shift+R once to load the latest version.</p></div>
+        <p class="hint build-line">Church presenter · <span class="build-stamp">Build 2026-12-19 · interface fixes</span>. If a new feature is missing, press Ctrl+Shift+R once to load the latest version.</p></div>
     </div>
   </aside>
   <section class="center">
@@ -258,6 +270,7 @@
       <span class="hint" id="canvas-note">Click a preview to make it big</span>
     </div>
     <div class="screens" id="screens"></div>
+    <div class="ctlwrap">
     <div class="ctlbar">
       <button id="prev" title="Previous verse (left arrow)" aria-label="Previous verse">◀</button>
       <button id="toggle" class="primary">Show verse</button>
@@ -273,6 +286,7 @@
       <div class="tsize" title="Overall text size on every output, including the livestream. Scripture size for the center/presentation screens is in Settings."><button id="ts-dn" aria-label="Smaller text">A−</button><span id="ts-val">100%</span><button id="ts-up" aria-label="Bigger text">A+</button></div>
     </div>
     <p id="status" role="status"></p>
+    </div>
     <div class="outputs">
       <div class="ohead"><h2><svg class="ic" aria-hidden="true"><use href="#i-screen"/></svg> Outputs</h2>
         <button id="finddisp" title="Find the projectors and TVs plugged into this computer">Find displays</button>
@@ -284,6 +298,17 @@
   <aside class="right">
     <div class="card">
       <h2><svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg> Transcript</h2>
+      <div class="grid2 listenopts">
+        <label class="f">Speaker's accent
+          <select id="lang" aria-label="Speaker's accent">
+            <option value="en-US">English (US)</option><option value="en-GB">English (UK)</option><option value="en-GH">English (Ghana)</option><option value="en-NG">English (Nigeria)</option><option value="en-KE">English (Kenya)</option><option value="en-ZA">English (South Africa)</option><option value="en-IN">English (India)</option><option value="en-AU">English (Australia)</option><option value="en-CA">English (Canada)</option>
+          </select></label>
+        <label class="f">Listening for
+          <select id="mode" aria-label="What the microphone is listening for">
+            <option value="sermon">Bible verses</option>
+            <option value="ann">Announcements (AI)</option>
+          </select></label>
+      </div>
       <div id="transcript"><i>Press “Start listening” and allow the microphone. In sermon mode, references like “Psalm 1 verse 6” go straight to the screen. In announcement mode, AI turns what is said into a slide.</i></div>
       <label class="switch" style="margin-top:8px"><input type="checkbox" id="auto" checked> Put detected verses on screen automatically</label>
       <label class="switch"><input type="checkbox" id="follow" checked> Follow “verse 7” in the chapter on screen</label>
@@ -310,10 +335,10 @@
 </div>
 </div>
 <div id="outtip"></div>
-<select id="camsel" aria-label="Camera"></select>
+<label id="camsel-wrap" for="camsel">Camera <select id="camsel" aria-label="Camera"></select></label>
 <!-- Classic scripts (not module scripts) so the app also runs when index.html
      is opened by double-clicking it from a local folder (file://). -->
-<script defer src="js/parser.js?v=20261219-overlays-templates"></script>
-<script defer src="js/app.js?v=20261219-overlays-templates"></script>
+<script defer src="js/parser.js?v=20261219-interface-fixes"></script>
+<script defer src="js/app.js?v=20261219-interface-fixes"></script>
 </body>
 </html>

@@ -4,6 +4,54 @@ Fixes for the top issues in `edumfa-church-presenter-review.md` (2026-12-19).
 The original clone was not modified and nothing was pushed to GitHub.
 No licence was added — that decision is still the owner's to make (see below).
 
+## Update — interface fixes (Build 2026-12-19 · interface fixes)
+
+All 24 findings from the visual interface review (30 screenshots, desktop/
+laptop/tablet + output windows) fixed; saved data, settings and behaviour
+preserved — the default look only changes where it was broken.
+
+- **Must-fix:** Bottom shade anchored to the bottom with a soft gradient
+  (was shading the top with a hard edge; top shade checked too); song/text/
+  notes slides get a translucent panel (verse-box colour, so themes and
+  custom colours apply) so lyrics read on light/photo backdrops, with
+  picture slides and the livestream lower-third unchanged; Outputs list is
+  two-line rows (name/status/Open, then Shows/Display/Text size) with
+  nothing truncated; list meta no longer overlaps titles (title shrinks
+  with ellipsis, full name in tooltip); `[hidden]{display:none!important}`
+  so "Choose a picture" only appears for picture slides; clock overlay on
+  a soft pill above the verse panel, readable on bright backdrops.
+- **Should-fix:** plan items are full-width left-aligned rows with a type
+  chip, clear drag handle and "No items yet — tap + Add" placeholders
+  (768px shrink-wrap fixed); slide thumbnails drop the repeated title and
+  clamp lines with a fade, badges clear of text; header fits one row at
+  desktop width (accent + listening-mode moved to the Transcript column,
+  Start listening stays in the header) and ticker/alert share one toggle
+  row; tab switches scroll the pane to the top; Shows collapses once a
+  show is loaded (header names it, Export/Import are small header
+  buttons) and the song library collapses too; shows/songs rows are
+  fixed-height with 40px icon buttons; overlay sliders grey out when off
+  with % value labels and a labelled clock-size slider, each overlay in a
+  bordered row; preview tabs use short names (Center/Stream/Left/Right,
+  full names in captions), verse controls + status pin to the centre
+  column bottom on wide screens; one name per screen everywhere ("Center
+  wall"), "Save show" wording aligned, short Bible version labels;
+  livestream camera errors are plain words that auto-hide, and the camera
+  picker is labelled "Camera".
+- **Polish:** transcript box follows the theme and stage view stays dark;
+  Bible tab shows "Now showing …" plus recent verses; Show announcement
+  is the primary button with Save/template/New grouped smaller; Media
+  Play/Stop disabled until media is loaded with a dashed "No video yet"
+  placeholder; Settings option labels shortened, colour inputs are
+  swatch-sized, and the look preview always shows a sample verse
+  (preview only, never on the real screens); stage timer reads --:--
+  until started; show-name placeholder fits; Black/Logo/Freeze/Following
+  (and GO LIVE) show pressed states with `aria-pressed`; saved sermon
+  points are validated on load (`cleanPoints`) so malformed data can
+  never render "undefined"; small tap targets raised to at least 36px.
+- Asset version `20261219-interface-fixes`, service worker cache
+  `church-presenter-v22`, build stamp "Build 2026-12-19 · interface
+  fixes".
+
 ## Update — overlays + announcement templates (Build 2026-12-19 · overlays + templates)
 
 FreeShow-inspired features chosen by the user. Default behaviour is

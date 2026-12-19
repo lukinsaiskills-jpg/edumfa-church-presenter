@@ -448,3 +448,153 @@ input[type=range]{width:100%;accent-color:var(--acc);min-height:36px}
 .tplgrid .tpl-name{display:block;font-weight:800;font-size:14px;line-height:1.15;margin-top:2px;text-shadow:0 1px 5px rgba(0,0,0,.6)}
 .tplgrid .tpl-del{position:absolute;top:3px;right:3px;width:26px;height:26px;min-height:26px;padding:0;display:grid;place-items:center;border-radius:7px;background:rgba(0,0,0,.55);color:#fff;border:1px solid rgba(255,255,255,.4);font-size:13px}
 .slide-thumb.tpl-thumb{border-color:var(--ta,#888)}
+
+/* ---------- interface fixes (Build 2026-12-19 · interface fixes) ---------- */
+/* hidden must always win (e.g. "Choose a picture" only for picture slides) */
+[hidden]{display:none!important}
+/* bottom/top shade: anchor to the right edge, soft gradient, no hard line.
+   (.ovl>div{inset:0} used to beat .ovl-scrim-bottom{top:auto}, so the
+   "bottom" shade darkened the TOP of the screen with a visible edge.) */
+.ovl>.ovl-scrim-bottom{top:auto;bottom:0;height:46%;background:linear-gradient(to top,rgba(0,0,0,.85) 0%,rgba(0,0,0,.45) 45%,transparent 100%)}
+.ovl>.ovl-scrim-top{bottom:auto;top:0;height:38%;background:linear-gradient(to bottom,rgba(0,0,0,.82) 0%,rgba(0,0,0,.4) 45%,transparent 100%)}
+/* clock overlay: above verse/slide text, on its own soft pill so it stays
+   readable on bright backdrops and never hides behind the verse panel */
+.ovl{z-index:auto}
+.ovl>div{z-index:2}
+.ovl .ovl-clock{z-index:5;background:rgba(8,8,16,.55);border:1px solid rgba(255,255,255,.22);border-radius:1.6cqh;padding:.9cqh 1.6cqw;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+/* song/text/notes slides get a translucent panel like the verse box, so
+   lyrics stay readable on light or busy photo backdrops. The panel uses the
+   same colour as the verse box, so themes and the operator's own box colour
+   apply; on the livestream lower-third the slide itself is already a panel. */
+.slide .spanel{position:relative;max-width:88cqw;max-height:86cqh;overflow:hidden;padding:5cqh 5cqw;border-radius:var(--boxr,2.4cqh);background:var(--boxbg,rgba(10,10,20,.58));backdrop-filter:var(--boxblur,blur(14px) saturate(1.3));-webkit-backdrop-filter:var(--boxblur,blur(14px) saturate(1.3));border:1px solid rgba(255,255,255,.18);box-shadow:0 2cqh 6cqh rgba(0,0,0,.35)}
+.slide .spanel:empty{display:none}
+.slide.has-img .spanel,.slide.lower .spanel{background:transparent;border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;padding:0;max-width:100%}
+.slide.points .spanel{text-align:left}
+.slide.point .spanel{max-width:92cqw}
+/* header: one row at desktop widths now that accent/mode sit with Transcript */
+header.top{gap:10px;padding:8px 14px}
+.brand .build-stamp{font-size:11px}
+button.livepill{min-height:38px}
+.grp button{min-height:38px}
+.grp button[aria-pressed="true"]{background:var(--acc);color:#05201b;font-weight:700}
+#tb-follow[aria-pressed="true"]{background:var(--acc2);color:#fff}
+.listenopts{margin-bottom:8px}
+.listenopts select{min-height:40px;font-size:14px}
+/* ticker/alert: one row, toggle picks which message you are editing */
+.msgbar{gap:8px}
+.msgseg{flex:none}
+.msgseg button{min-height:38px}
+.msgbar input{min-height:38px}
+.msgbar>button{min-height:38px;flex:none}
+.msgbar>button[aria-pressed="true"]{background:var(--acc);color:#05201b;border-color:var(--acc);font-weight:700}
+#tb-alert[aria-pressed="true"]{background:var(--live);border-color:var(--live);color:#fff}
+/* collapsible Plan sections (Shows / Song library) */
+.plansec-head{display:flex;align-items:center;gap:8px;margin-top:2px}
+.collapse-btn{display:flex;align-items:center;gap:7px;min-height:40px;padding:0 10px 0 6px;background:transparent;border:1px solid transparent;font-size:15px;font-weight:700;text-align:left}
+.collapse-btn:hover{background:var(--btn-hover)}
+.collapse-btn .chev{color:var(--dim);font-size:13px;transition:transform .15s}
+.collapse-btn[aria-expanded="false"] .chev{transform:rotate(-90deg)}
+.collapse-btn{min-width:0;flex:1 1 auto}
+.collapse-sub{color:var(--dim);font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.plansec-tools{margin-left:auto;display:flex;gap:6px;align-items:center}
+.plansec-tools .small,button.small,label.file.small{min-height:36px;font-size:13px;padding:0 10px}
+.plansec-body{display:grid;gap:10px;align-content:start}
+/* list rows: title can shrink, meta keeps its own reserved space (no overlap) */
+.list button>span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.list button>small{flex:none}
+#results button>span{white-space:normal}
+.showlist li,.songlist li,#annlist li{align-items:center}
+.showlist li>button:first-child,.songlist li>button:first-child,#annlist li>button:first-child{height:52px;align-items:center}
+.showlist .mini,.songlist .mini{width:40px;height:40px;min-height:40px;min-width:40px;padding:0;font-size:15px}
+#annlist .x{width:40px;height:40px;min-height:40px}
+/* plan items: full-width left-aligned rows, type chip, drag handle clear */
+.plan .sec>div:first-child{padding:2px 2px 2px 0;min-height:36px}
+.plan .sec>div:first-child .secbtns button{min-height:36px;width:36px;font-size:14px}
+.plan .item{width:100%;align-items:stretch}
+.plan .item .drag{width:32px;min-height:44px;display:grid;place-items:center}
+.plan .item>button[data-go]{flex:1 1 auto;min-width:0;text-align:left;min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 12px}
+.plan .item>button[data-go]>span{flex:1 1 auto;min-width:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25}
+.plan .item small.typechip{flex:none;background:var(--btn-hover);border:1px solid var(--line);border-radius:99px;padding:1px 8px;font-size:12px;font-weight:600}
+.plan .item .mini{width:40px;min-height:44px}
+.plan .secempty{border:1px dashed var(--line);border-radius:10px;color:var(--dim);font-size:13px;padding:8px 12px;margin-top:4px}
+.plan .subs button{min-height:36px}
+/* slide grid: label + first lines only (item title is the group heading),
+   lines clamped with a fade, badges clear of the text */
+#slidegrid .gridrow{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.slide-thumb .thumb-body{justify-content:center;padding:20px 10px 16px}
+.slide-thumb .thumb-label{position:absolute;top:5px;left:5px}
+.slide-thumb .thumb-lines{font-size:12.5px;line-height:1.35;-webkit-line-clamp:3;mask-image:linear-gradient(to bottom,#000 78%,transparent);-webkit-mask-image:linear-gradient(to bottom,#000 78%,transparent)}
+.slide-thumb .thumb-num{right:5px;bottom:5px}
+/* outputs list: two-line rows, nothing truncated */
+.orow{display:block;padding:8px;border:1px solid var(--line);border-radius:12px;margin-bottom:8px;background:var(--panel2)}
+.orow+.orow{border-top-color:var(--line)}
+.oline1{display:flex;align-items:center;gap:8px}
+.oline1 input[data-name]{flex:1 1 auto;min-width:0;min-height:40px;font-weight:600}
+.oline1 .ost{flex:none}
+.oline1 button{min-height:40px;flex:none}
+.oline1 button[data-full],.oline1 button[data-del]{width:40px;padding:0}
+.oline1 button.go{padding:0 18px}
+.oline2{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.4fr) auto;gap:8px;margin-top:8px}
+.oline2 label.f{gap:2px;font-size:12px}
+.oline2 select{min-height:40px;font-size:14px;padding:4px 8px;width:100%}
+@media (max-width:560px){.oline2{grid-template-columns:1fr 1fr}.oline2 label:last-child{grid-column:1/-1}}
+/* centre column: preview tabs + pinned verse controls */
+.seg button{min-height:36px}
+.canvasbar{flex-wrap:wrap}
+.canvasbar .hint{margin-left:auto;white-space:nowrap}
+.ctlwrap{display:grid;gap:6px}
+@media (min-width:1251px){.ctlwrap{position:sticky;bottom:0;z-index:6;background:var(--bg);padding:6px 0 2px;box-shadow:0 -12px 24px rgba(0,0,0,.35)}}
+.ctlbar select{flex:1 1 96px}
+/* overlay controls: grouped rows, state is obvious */
+.ovlctl{gap:8px}
+.ovlrow{display:block;border:1px solid var(--line);border-radius:12px;padding:6px 10px 8px;background:var(--panel2)}
+.ovlhead{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.ovlhead .switch{flex:1 1 auto;min-height:40px}
+.ovlhead select{flex:none}
+.ovlval{color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums;flex:none}
+.ovlslider{display:grid;gap:2px;font-size:13px;color:var(--dim)}
+.ovlslider .ovlval{margin-left:6px}
+.ovlrow input[type=range]{min-height:32px;margin:0}
+.ovlrow input[type=range]:disabled{opacity:.3}
+.ovlrow select:disabled{opacity:.45}
+/* announcement actions */
+.ann-actions #a-show{flex:1 1 auto;min-height:48px;font-size:16px}
+.ann-actions-sub button{min-height:38px;font-size:14px;flex:1 1 auto}
+/* media empty state + disabled transport */
+.mempty{border:1px dashed var(--line);border-radius:10px;color:var(--dim);font-size:14px;padding:22px 14px;text-align:center;margin-top:10px}
+button:disabled{opacity:.45;cursor:default}
+button:disabled:hover{background:var(--btn)}
+/* settings look controls */
+input[type=color]{width:72px;height:40px}
+.lookpv .vtxt{font-size:calc(6.2cqh * var(--vts,var(--ts,1)))}
+/* Bible pane now-showing */
+.nowshowing{border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:14px;color:var(--dim);background:var(--panel2)}
+.nowshowing b{color:var(--ink)}
+#recent{max-height:180px}
+/* transcript follows the theme; stage view stays dark and readable */
+#transcript{background:var(--field);color:var(--ink)}
+.stageview{background:#0b0b0f;color:#fff}
+.stageview .nxt{color:#9a9caa}
+/* output-window tip + camera picker: labelled, clear of lower-thirds */
+#outtip{bottom:auto;top:16px}
+#camsel-wrap{position:fixed;z-index:9;right:16px;bottom:16px;display:none;align-items:center;gap:8px;background:rgba(0,0,0,.8);color:#fff;padding:6px 6px 6px 12px;border-radius:10px;font-size:14px;font-weight:600}
+#camsel-wrap.show{display:flex}
+#camsel{position:static;display:block;width:auto;min-height:38px;font-size:14px}
+/* bigger tap targets */
+.thumbs .bgt{width:36px;height:36px;min-height:36px}
+.tplgrid .tpl-del{width:32px;height:32px;min-height:32px}
+.figctl button,.figctl select{min-height:38px}
+.ohead button{min-height:38px}
+/* shows/songs/announcements: meta under the title so names get full width */
+.showlist li>button:first-child,.songlist li>button:first-child,#annlist li>button:first-child{flex-direction:column;align-items:flex-start;justify-content:center;gap:1px}
+.showlist li>button:first-child>span,.songlist li>button:first-child>span,#annlist li>button:first-child>span{flex:none;width:100%}
+.showlist .mini,.songlist .mini,#annlist .x{display:grid;place-items:center;text-align:center}
+/* drag handle must not flex (the old first-child rule stretched it and
+   shrink-wrapped plan items to the right at tablet width) */
+.plan .item>button.drag{flex:none;width:32px}
+.plan .item>button[data-go]{flex:1 1 auto}
+
+.plansec-tools .small,button.small,label.file.small{padding:0 8px;font-size:12px}
+.collapse-btn{gap:5px;padding:0 6px 0 2px}
+.collapse-sub{font-size:12px}
+.plan .item small.typechip{font-size:11px;padding:1px 6px}

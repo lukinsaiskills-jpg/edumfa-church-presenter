@@ -328,7 +328,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
 {
   const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  ok('build stamp moved on from presentation bundle', !html.includes('presentation bundle') && html.includes('Build 2026-12-19'));
+  ok('build stamp moved on from presentation bundle', !html.includes('· presentation bundle') && html.includes('Build 2026-12-19'));
   ok('SW cache + assets versioned (see overlays section)', /church-presenter-v2\d/.test(sw));
   // song lyric splitting, exercised for real
   const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
@@ -387,8 +387,8 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
 {
   const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  ok('build stamp is overlays + templates', html.includes('Build 2026-12-19 · overlays + templates') && app.includes("const BUILD = 'Build 2026-12-19 · overlays + templates'") && app.includes("const ASSET_V = '20261219-overlays-templates'"));
-  ok('SW v21 + overlays-templates assets', sw.includes('church-presenter-v21') && sw.includes('?v=20261219-overlays-templates') && html.includes('css/app.css?v=20261219-overlays-templates'));
+  ok('build stamp moved on from overlays + templates', !html.includes('· overlays + templates') && html.includes('Build 2026-12-19'));
+  ok('SW cache + assets versioned (see interface fixes section)', /church-presenter-v2\d/.test(sw));
   // pure helpers exercised for real
   const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
   const grabConst = name => { const i = app.indexOf('const ' + name); const j = app.indexOf('\n];', i); return app.slice(i, j + 3); };
@@ -413,7 +413,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   ok('overlay screen picker', html.includes('data-ovscreen="presentation"') && html.includes('data-ovscreen="center"') && html.includes('data-ovscreen="stream"') && html.includes('data-ovscreen="stage"'));
   ok('overlay hint: lower-thirds excluded', html.includes('never appear on the see-through lower-thirds output'));
   ok('overlays persisted + synced', app.includes("store.set('overlays', S.overlays)") && app.includes('overlays:cleanOverlays(S.overlays)'));
-  ok('overlay layer below verse text, pointer-events none', css.includes('.ovl{position:absolute;inset:0;z-index:2;pointer-events:none') && app.indexOf('class="ovl"') < app.indexOf('class="verse"'));
+  ok('overlay layer below verse text, pointer-events none', css.includes('.ovl{position:absolute;inset:0;z-index:2;pointer-events:none') && css.includes('.ovl>div{z-index:2}') && app.indexOf('class="ovl"') < app.indexOf('class="verse"'));
   ok('blackout above overlays, off hides overlays', css.includes('.blackout{position:absolute;z-index:7') && css.includes('.stage.off .ovl{display:none}'));
   ok('clock overlay positions + date', css.includes('.ovl-clock.pos-top-right') && css.includes('.ovl-clock.pos-bottom-left') && app.includes('drawOverlayClock') && app.includes("role !== 'stage'"));
   ok('vignette/scrims/glow CSS', css.includes('.ovl-vignette') && css.includes('.ovl-scrim-bottom') && css.includes('.ovl-scrim-top') && css.includes('.ovl-glow'));
@@ -441,6 +441,89 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
     ok('template accent readable on dark panel: ' + t.id, ratio(t.accent, '#0a0a14') > 3.5, ratio(t.accent,'#0a0a14').toFixed(1));
   ok('docs mention overlays + templates', readme.includes('Overlays (Looks)') && readme.includes('Announcement templates (Notices)') && startHere.includes('Overlays and announcement designs'));
 }
+
+// ---------- interface fixes (visual review, all 24 findings) ----------
+{
+  const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
+  const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  ok('build stamp is interface fixes', html.includes('Build 2026-12-19 · interface fixes') && app.includes("const BUILD = 'Build 2026-12-19 · interface fixes'") && app.includes("const ASSET_V = '20261219-interface-fixes'"));
+  ok('SW v22 + interface-fixes assets', sw.includes('church-presenter-v22') && sw.includes('?v=20261219-interface-fixes') && html.includes('css/app.css?v=20261219-interface-fixes'));
+  // 1. bottom shade anchors to the bottom with a soft gradient
+  ok('bottom shade anchored bottom, soft gradient', css.includes('.ovl>.ovl-scrim-bottom{top:auto;bottom:0') && css.includes('linear-gradient(to top,rgba(0,0,0,.85) 0%,rgba(0,0,0,.45) 45%,transparent 100%)'));
+  ok('top shade anchored top, soft gradient', css.includes('.ovl>.ovl-scrim-top{bottom:auto;top:0'));
+  // 2. slide panel for readable lyrics on light/photo backdrops
+  ok('slide text sits on a panel', app.includes('<div class="spanel"><div class="stitle">') && css.includes('.slide .spanel{') && css.includes('background:var(--boxbg'));
+  ok('picture + lower-third slides keep transparent panel', css.includes('.slide.has-img .spanel,.slide.lower .spanel{background:transparent') && app.includes("sl.img ? ' has-img' : ''"));
+  // 3. outputs two-line rows
+  ok('outputs rows are two lines', app.includes('class="oline1"') && app.includes('class="oline2"') && css.includes('.oline2{display:grid'));
+  ok('output selects labelled Shows/Display/Text size', app.includes('>Shows<select data-lay=') && app.includes('>Display<select data-disp') && app.includes('>Text size<select data-ts'));
+  // 4. list meta cannot overlap titles
+  ok('list titles shrink with ellipsis, meta reserved', css.includes('.list button>span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis') && css.includes('.list button>small{flex:none}'));
+  // 5. hidden always wins
+  ok('[hidden] guard', css.includes('[hidden]{display:none!important}'));
+  // 6. clock pill above text
+  ok('clock overlay pill above verse panel', css.includes('.ovl .ovl-clock{z-index:5;') && css.includes('background:rgba(8,8,16,.55)'));
+  // 7. plan items
+  ok('plan item rows full width, title shrinks, type chip', css.includes('.plan .item>button[data-go]{flex:1 1 auto;min-width:0') && css.includes('.plan .item small.typechip') && app.includes('class="typechip"'));
+  ok('empty section placeholder', app.includes('No items yet — tap + Add'));
+  // 8. slide grid thumbnails
+  ok('thumbnails drop repeated title, clamp lines with fade', !app.includes('thumb-title') && css.includes('-webkit-line-clamp:3') && css.includes('mask-image:linear-gradient'));
+  // 9. header + ticker/alert toggle
+  ok('accent/mode moved to Transcript column', html.indexOf('id="lang"') > html.indexOf('Transcript') && html.indexOf('id="mode"') > html.indexOf('Transcript') && html.includes('class="grid2 listenopts"'));
+  ok('Start listening stays in header', html.indexOf('id="listen"') < html.indexOf('class="msgbar"'));
+  ok('ticker/alert one-row toggle', html.includes('data-msgmode="ticker"') && html.includes('data-msgmode="alert"') && app.includes('function setMsgMode'));
+  // 10. tab switch scrolls to top
+  ok('tab switch scrolls pane to top', app.includes("panes.scrollTop = 0"));
+  // 11. collapsible Shows/Songs, export/import in Shows header
+  ok('collapsible Shows + Songs', html.includes('id="shows-toggle"') && html.includes('id="songs-toggle"') && app.includes('function setShowsOpen') && app.includes('function setSongsOpen'));
+  ok('Shows collapses when a show loads', app.includes('setShowsOpen(false);'));
+  ok('export/import in Shows header', html.indexOf('id="show-export"') < html.indexOf('id="shows-body"') && html.indexOf('id="show-import"') < html.indexOf('id="shows-body"'));
+  // 12. shows/songs rows
+  ok('shows/songs fixed-height rows, 40px icon buttons', css.includes('height:52px') && css.includes('.showlist .mini,.songlist .mini{width:40px;height:40px'));
+  // 13. overlay controls state
+  ok('overlay sliders disabled when off + value labels', app.includes("$(slider).disabled = !l.on") && html.includes('id="ov-vignette-v"') && html.includes('Clock size <span class="ovlval" id="ov-clock-size-v">'));
+  ok('overlay rows grouped/bordered', css.includes('.ovlrow{display:block;border:1px solid var(--line)'));
+  // 14. centre column
+  ok('short preview tab labels, full names kept', app.includes('function shortOutName') && app.includes("return 'Center'") && app.includes("return 'Stream'"));
+  ok('verse controls can pin to centre bottom', html.includes('class="ctlwrap"') && css.includes('.ctlwrap{position:sticky;bottom:0'));
+  // 15. naming consistency
+  ok('one name per screen: Center wall', !html.includes('Backdrop screen') && !app.includes('Backdrop screen') && html.includes('data-mt="center" checked> Center wall') && app.includes("center:'Center wall (backdrop + verse)'"));
+  ok('Save show wording consistent', !app.includes('Save as show') && html.includes('id="show-save" class="go">Save show</button>'));
+  ok('short Bible version labels', app.includes('title="${escH(v)}">${k}</option>') && app.includes('No 2nd version'));
+  // 16. camera error plain + labelled picker
+  ok('camera error plain words, auto-hides', app.includes('No camera found, or camera access was blocked') && !app.includes("Could not open the camera (' + (e.name"));
+  ok('camera picker labelled', html.includes('id="camsel-wrap"') && html.includes('>Camera <select id="camsel"'));
+  // 17. light theme transcript + dark stage
+  ok('transcript follows theme', css.includes('#transcript{background:var(--field);color:var(--ink)}'));
+  ok('stage view stays dark', css.includes('.stageview{background:#0b0b0f;color:#fff}'));
+  // 18. Bible pane now showing + recent
+  ok('Bible pane now-showing + recent verses', html.includes('id="nowshowing"') && html.includes('id="recent"') && app.includes('Now showing <b>') && app.includes('data-recent='));
+  // 19. announcement primary action
+  ok('Show announcement is primary, secondary grouped', html.includes('id="a-show" class="primary"') && html.includes('ann-actions-sub'));
+  // 20. media transport + placeholder
+  ok('media Play/Stop disabled until media, dashed placeholder', app.includes("$('mplay').disabled = !S.media.file && !playlist.length") && app.includes("$('mstop').disabled = !S.media.file") && html.includes('id="mempty"') && css.includes('.mempty{border:1px dashed'));
+  // 21. settings look controls
+  ok('short settings option labels', !html.includes('(book style)') && !html.includes('(easy to read)') && !html.includes('Match the backdrop'));
+  ok('swatch-sized colour inputs', css.includes('input[type=color]{width:72px'));
+  ok('sample verse in look preview only', app.includes('sample:true') && app.includes('John 3:16') && app.includes("this.verseKey !== 'sample'"));
+  // 22. stage timer --:-- until started
+  ok('stage timer --:-- until started', app.includes("started ? fmt(left) : '--:--'") && app.includes('started:true') && app.includes('started:false'));
+  // 23. placeholder + pressed states
+  ok('show name placeholder fits', html.includes('placeholder="Show name, e.g. Sunday morning"'));
+  ok('Black/Logo/Freeze/Following pressed states', app.includes("setAttribute('aria-pressed', String(!!on))") && html.includes('id="tb-black" aria-pressed="false"') && css.includes('.grp button[aria-pressed="true"]'));
+  // 24. cleanPoints, exercised for real
+  const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
+  const sb = {}; vm.createContext(sb);
+  vm.runInContext(grab('cleanPoints') + ';globalThis.cleanPoints=cleanPoints;', sb);
+  eq('cleanPoints drops malformed string items', JSON.stringify(sb.cleanPoints({topic:'T', items:['a','b']})), JSON.stringify({topic:'T', items:[]}));
+  eq('cleanPoints keeps valid, sorts, dedupes', JSON.stringify(sb.cleanPoints({topic:'T', items:[{n:2,text:'two'},{n:1,text:'one'},{n:2,text:'TWO'},{n:99,text:'x'},{n:3,text:'  '},{text:'no n'}]}).items), JSON.stringify([{n:1,text:'one'},{n:2,text:'TWO'}]));
+  eq('cleanPoints repairs junk', JSON.stringify(sb.cleanPoints(null)), JSON.stringify({topic:'', items:[]}));
+  ok('points validated on load', app.includes("let PT = cleanPoints(store.get('points'"));
+  // tap targets
+  ok('section arrows + preview tabs at least 36px', css.includes('.plan .sec>div:first-child .secbtns button{min-height:36px;width:36px') && css.includes('.seg button{min-height:36px}'));
+  ok('docs mention interface fixes', readme.includes('interface fixes') && startHere.includes('interface fixes'));
+}
+
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
