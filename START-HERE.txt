@@ -54,6 +54,11 @@ position". Drag the size slider, choose left/middle/right and
 top/middle/bottom, and nudge with the move sliders. The preview
 updates as you drag. "Reset" puts it back to big in the middle.
 
+To change the colours: Settings tab, "Theme" at the top. Pick
+Original dark, Light morning, Midnight blue, Royal purple or Warm
+gold. The control window and the screens change together, with a
+matching backdrop. Your own verse colours still win over the theme.
+
 IMPORTANT — settings are remembered per address
 -----------------------------------------------
 The browser remembers settings, announcements, the service plan,
@@ -76,5 +81,9 @@ If something looks wrong
 - Microphone does not start: use option A or C (not index.html),
   in Chrome or Edge, allow the microphone when the browser asks,
   and check the internet connection.
-- Old version keeps showing on the website: press Ctrl+Shift+R once
-  to reload past the saved offline copy.
+- Old version keeps showing on the website: check the build label
+  next to the "Church presenter" title (for example "Build
+  2026-12-19 - themes"). If it is not the newest, press Ctrl+Shift+R
+  once to reload past the saved offline copy. The app also checks
+  for updates by itself and shows an "update ready" message with a
+  Refresh button when a new version has arrived.

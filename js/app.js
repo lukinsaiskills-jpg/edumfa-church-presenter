@@ -1,4 +1,10 @@
 // Church presenter: one control window drives three screens (presentation, livestream, middle backdrop).
+// Build label shown in the control window so the operator can confirm the latest
+// version actually loaded (browsers and the service worker can cache the old one).
+// Bump ASSET_V with every release: it cache-busts css/js/data URLs in index.html,
+// loadBibleData() and the service worker precache list (keep all three in step).
+const BUILD = 'Build 2026-12-19 · themes';
+const ASSET_V = '20261219-themes';
 const $ = id => document.getElementById(id);
 const escH = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store = {
@@ -29,8 +35,34 @@ const BGS = [
   {n:'Rainbow promise',c:'linear-gradient(120deg,#ff5e62,#ff9966,#ffe259,#56ab2f,#36d1dc,#5b86e5,#9d50bb)',a:'#fff'},
   {n:'Living water',c:'linear-gradient(125deg,#43cea2,#185a9d,#00c9ff,#92fe9d)',a:'#fffbd5'},
   {n:'Green screen',c:'#00b140',a:'#ffd23f',flat:1},
-  {n:'Black',c:'#000',a:'#ffd23f',flat:1}
+  {n:'Black',c:'#000',a:'#ffd23f',flat:1},
+  {n:'Midnight blue',c:'linear-gradient(125deg,#070d1f,#123a7a,#0ea5e9,#1e3a8a)',a:'#7dd3fc'},
+  {n:'Royal purple',c:'linear-gradient(125deg,#2a0a4a,#6d28d9,#c026d3,#4c1d95)',a:'#e9d5ff'},
+  {n:'Warm gold',c:'linear-gradient(125deg,#3a2403,#b45309,#f59e0b,#78350f)',a:'#fde68a'},
+  {n:'Light morning',c:'linear-gradient(125deg,#fff8e7,#fde8c8,#f9d976,#fff3d6)',a:'#b7791f'}
 ];
+
+// Themes (Settings): one choice recolours the control window (CSS variables in
+// app.css, keyed by <html data-theme>) and the screens (accent, verse box and
+// verse text defaults below, plus a matching backdrop preset). A user's own
+// verse text/box/title colours in "Look of the screens" still win over these
+// defaults. 'default' is exactly the original look.
+const THEMES = {
+  default:{name:'Original dark', bg:null, accent:null, box:'#0a0a14', boxOp:58, verse:''},
+  light:{name:'Light morning', bg:14, accent:'#b7791f', box:'#ffffff', boxOp:86, verse:'#1d2433'},
+  midnight:{name:'Midnight blue', bg:11, accent:'#7dd3fc', box:'#081226', boxOp:66, verse:'#ffffff'},
+  purple:{name:'Royal purple', bg:12, accent:'#e9d5ff', box:'#1c0b33', boxOp:66, verse:'#ffffff'},
+  gold:{name:'Warm gold', bg:13, accent:'#fde68a', box:'#241703', boxOp:66, verse:'#fff7e0'}
+};
+function cleanTheme(v) { return Object.prototype.hasOwnProperty.call(THEMES, v) ? v : 'default'; }
+const themeOf = v => THEMES[cleanTheme(v)];
+// Pure decision for the "update ready" notice, kept separate so it is testable:
+// never announce the very first install, and never announce twice in a session
+// (which is what would turn an auto-reload into a reload loop).
+function updateNoticeDecision(state) {
+  if (!state || !state.hadController || state.shown) return 'none';
+  return 'show';
+}
 
 // Scripture size/position for the center + presentation screens (NOT the
 // livestream, which keeps its smaller lower-third/side sizing). size is a
@@ -71,7 +103,7 @@ const S = {
   media:{file:null,playing:false,t:0}, mediaOn:store.get('mediaOn',{presentation:true,center:true,stream:true}), mverse:false,
   caps:store.get('caps',false), capsOn:store.get('capsOn',{presentation:false,stream:true}), caption:'',
   streamVerse:store.get('streamVerse','side'), ver:store.get('ver','KJV'), ver2:store.get('ver2',''),
-  look:store.get('look', {}), scr:scrStart, textSize:store.get('textSize', 100), outSize:store.get('outSize', {}), outputs:store.get('outputs', DEFAULT_OUTPUTS.map(({id, name}) => ({id, name}))), layout:store.get('layout3', Object.fromEntries(DEFAULT_OUTPUTS.map(o => [o.id, o.show]))), topStrip:store.get('topStrip',true),
+  look:store.get('look', {}), theme:cleanTheme(store.get('theme', 'default')), scr:scrStart, textSize:store.get('textSize', 100), outSize:store.get('outSize', {}), outputs:store.get('outputs', DEFAULT_OUTPUTS.map(({id, name}) => ({id, name}))), layout:store.get('layout3', Object.fromEntries(DEFAULT_OUTPUTS.map(o => [o.id, o.show]))), topStrip:store.get('topStrip',true),
   slide:null, slideShow:false, black:false, logoShow:false, logo:null, ticker:'', tickerOn:false, alert:'', timer:{end:0, left:30 * 60, running:false}, next:'', captionTr:''
 };
 // Stored output ids are interpolated into HTML attributes and element ids, so keep
@@ -84,8 +116,9 @@ if (!Array.isArray(S.outputs) || !S.outputs.length) S.outputs = DEFAULT_OUTPUTS.
     used.add(id);
     return {...o, id, name:String((o && o.name) || 'Output')};
   }); }
+document.documentElement.dataset.theme = cleanTheme(S.theme);
 let chan = null; try { chan = 'BroadcastChannel' in window ? new BroadcastChannel('church-presenter') : null; } catch (e) {} // may be unavailable on file://
-const shared = () => ({verse:S.verse,show:S.show,pos:S.pos,ann:S.ann,annShow:S.annShow,bg:S.bg,streamBg:S.streamBg,media:S.media,mediaOn:S.mediaOn,mverse:S.mverse,caps:S.caps,capsOn:S.capsOn,caption:S.caption,layout:S.layout,outputs:S.outputs,look:S.look,scr:S.scr,textSize:S.textSize,outSize:S.outSize,topStrip:S.topStrip,streamVerse:S.streamVerse,slide:S.slide,slideShow:S.slideShow,black:S.black,logoShow:S.logoShow,logo:S.logo,ticker:S.ticker,tickerOn:S.tickerOn,alert:S.alert,timer:S.timer,next:S.next,captionTr:S.captionTr});
+const shared = () => ({verse:S.verse,show:S.show,pos:S.pos,ann:S.ann,annShow:S.annShow,bg:S.bg,streamBg:S.streamBg,media:S.media,mediaOn:S.mediaOn,mverse:S.mverse,caps:S.caps,capsOn:S.capsOn,caption:S.caption,layout:S.layout,outputs:S.outputs,look:S.look,theme:cleanTheme(S.theme),scr:S.scr,textSize:S.textSize,outSize:S.outSize,topStrip:S.topStrip,streamVerse:S.streamVerse,slide:S.slide,slideShow:S.slideShow,black:S.black,logoShow:S.logoShow,logo:S.logo,ticker:S.ticker,tickerOn:S.tickerOn,alert:S.alert,timer:S.timer,next:S.next,captionTr:S.captionTr});
 let frozen = false;
 // Output sync has two paths. BroadcastChannel is primary (https/localhost, and
 // it can carry File objects for videos/backgrounds/logo). As a fallback — the
@@ -152,17 +185,19 @@ class Stage {
     // text size: the size for every output times this output's own size
     const ts = ((S.textSize || 100) / 100) * (((this.pos && S.outSize && S.outSize[this.pos]) || 100) / 100);
     // look chosen in Settings: fonts, colors, verse box
-    const L = S.look || {}, lk = JSON.stringify(L);
+    const L = S.look || {}, th = themeOf(S.theme), lk = JSON.stringify([L, cleanTheme(S.theme)]);
+    if (document.documentElement.dataset.theme !== cleanTheme(S.theme)) document.documentElement.dataset.theme = cleanTheme(S.theme);
     if (lk !== this.lookKey) { this.lookKey = lk; const st = this.root.style, set = (k, v) => v ? st.setProperty(k, v) : st.removeProperty(k);
       const q = f => f ? `"${f}", ${/Outfit|Montserrat|Poppins|Open Sans|Oswald|Arial|Verdana/.test(f) ? 'sans-serif' : 'serif'}` : '';
       set('--tfont', q(L.font)); set('--hfont', q(L.hfont)); set('--tweight', L.bold ? '700' : ''); set('--tstyle', L.italic ? 'italic' : ''); set('--ttrans', L.upper ? 'uppercase' : '');
-      set('--tcolor', L.color && L.color !== '#ffffff' ? L.color : '');
+      set('--tcolor', L.color && L.color !== '#ffffff' ? L.color : (th.verse || ''));
       set('--tshadow', {strong:'0 .4cqh 1.4cqh rgba(0,0,0,.9), 0 0 .4cqh rgba(0,0,0,.8)', outline:'-.15cqh -.15cqh 0 #000, .15cqh -.15cqh 0 #000, -.15cqh .15cqh 0 #000, .15cqh .15cqh 0 #000, 0 .3cqh .8cqh rgba(0,0,0,.6)', none:'none'}[L.effect] || '');
-      const hex = L.box || '#0a0a14', op = L.boxOp == null ? 58 : +L.boxOp;
-      set('--boxbg', (L.box || L.boxOp != null) ? `rgba(${parseInt(hex.slice(1, 3), 16)},${parseInt(hex.slice(3, 5), 16)},${parseInt(hex.slice(5, 7), 16)},${op / 100})` : '');
+      const hex = L.box || th.box, op = L.boxOp == null ? th.boxOp : +L.boxOp;
+      set('--boxbg', `rgba(${parseInt(hex.slice(1, 3), 16)},${parseInt(hex.slice(3, 5), 16)},${parseInt(hex.slice(5, 7), 16)},${op / 100})`);
       set('--boxr', {square:'0', pill:'5cqh'}[L.corners] || ''); set('--talign', L.align || ''); set('--tlh', L.lh || ''); set('--boxblur', L.blur === 'off' ? 'none' : ''); this.root.classList.toggle('lk-center', L.align === 'center');
       this.verseKey = ''; requestAnimationFrame(() => this.fit()); }
     if (L.accentMode === 'pick' && L.accent) this.root.style.setProperty('--vacc', L.accent);
+    else if (th.accent) this.root.style.setProperty('--vacc', th.accent);
     else if (this.accentSet) this.bgKey = '';
     this.accentSet = L.accentMode === 'pick';
     if (ts !== this.ts) { this.ts = ts; this.root.style.setProperty('--ts', ts); this.verseKey = ''; requestAnimationFrame(() => this.fit()); }
@@ -246,6 +281,7 @@ class Stage {
     this.cap.style.bottom = role === 'stream' && this.V.classList.contains('show') ? '38cqh' : '';
     this.extras(role, hideForMedia);
     if (L.accentMode === 'pick' && L.accent) this.root.style.setProperty('--vacc', L.accent);
+    else if (th.accent) this.root.style.setProperty('--vacc', th.accent);
     this.fit();
   }
   extras(role, hideForMedia) {
@@ -346,7 +382,7 @@ function loadBibleData(id) {
   if (Array.isArray(have) && have.length === 66) return Promise.resolve(have);
   return new Promise((ok, no) => {
     const el = document.createElement('script');
-    el.src = 'data/' + id.toLowerCase() + '.js';
+    el.src = 'data/' + id.toLowerCase() + '.js' + (IS_FILE ? '' : '?v=' + ASSET_V);
     el.onload = () => { el.remove(); const d = bibleData()[id];
       if (Array.isArray(d) && d.length === 66) ok(d); else no(new Error('unexpected Bible data')); };
     el.onerror = () => { el.remove(); no(new Error('could not load data/' + id.toLowerCase() + '.js')); };
@@ -1289,7 +1325,21 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     store.set('look', S.look); drawLook(); changed(); };
   document.querySelector('[data-pane="settings"]').addEventListener('input', lookChanged);
   document.querySelector('[data-pane="settings"]').addEventListener('change', lookChanged);
-  $('lk-reset').onclick = () => { S.look = {}; store.set('look', S.look); drawLook(); changed(); status('Back to the original look.'); };
+  $('lk-reset').onclick = () => { S.look = {}; store.set('look', S.look); S.theme = 'default'; store.set('theme', S.theme); drawLook(); drawTheme(); changed(); status('Back to the original look and theme.'); };
+  // ---------- theme (Settings) ----------
+  const drawTheme = () => { document.documentElement.dataset.theme = cleanTheme(S.theme);
+    document.querySelectorAll('[data-theme-pick]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.themePick === cleanTheme(S.theme)))); };
+  document.querySelectorAll('[data-theme-pick]').forEach(b => { b.onclick = () => {
+    S.theme = cleanTheme(b.dataset.themePick); store.set('theme', S.theme);
+    const th = themeOf(S.theme);
+    // Pair the theme with its matching backdrop; the operator can change the
+    // backdrop again straight away in Looks, and their own colours still win.
+    if (th.bg != null) { S.bg = {kind:'preset', i:th.bg}; store.set('bg', th.bg); drawBgs(); }
+    drawTheme(); changed();
+    status(th.name + ' theme on' + (th.bg != null ? ', with its matching backdrop (change it any time in Looks)' : '') + '. Your own verse and title colours still apply.');
+  }; });
+  drawTheme();
+  document.querySelectorAll('.build-stamp').forEach(el => { el.textContent = BUILD; });
   $('lk-sample').onclick = () => { if (!P) { status(bibleMissingMsg()); return; } const r = P.detect('John 3:16', 'typed', true).refs[0]; if (r) showRef(r, 'typed'); };
   drawLook(); lookStage.render();
   // sermon timer
@@ -1330,8 +1380,42 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   else if (IS_FILE) status('Opened from a local file: verses, announcements, plan and previews work here, and output windows try to follow through browser storage. For the microphone, camera, OBS and AI, ' + LAUNCHER_HINT + '.');
 }
 
-// keep the app working without internet once it has been opened (website only)
-if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.claude) navigator.serviceWorker.register('sw.js').catch(() => {});
+// Keep the app working without internet once it has been opened (website only),
+// and make sure updates actually show: updateViaCache:'none' stops the browser
+// serving sw.js itself from its HTTP cache (GitHub Pages sends max-age=600, so
+// a plain registration can sit on the old worker), we ask for an update check
+// on load and whenever the tab becomes visible again, and when a new worker
+// takes over we say so instead of silently running a mix of old and new files.
+// We deliberately do NOT force a reload: that could black out the screens
+// mid-service. The operator refreshes when convenient.
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.claude) {
+  const hadController = !!navigator.serviceWorker.controller;
+  let updateShown = false;
+  const showUpdateNotice = () => {
+    if (updateNoticeDecision({hadController, shown:updateShown}) !== 'show') return;
+    updateShown = true;
+    if (ROLE) { tip('A newer version of Church presenter is ready. Refresh this screen when convenient (Ctrl+Shift+R) to load it.', 0); return; }
+    const bar = document.createElement('div');
+    bar.className = 'updatenotice'; bar.setAttribute('role', 'status');
+    bar.innerHTML = '<span>A newer version is ready.</span>';
+    const go = document.createElement('button'); go.className = 'go'; go.textContent = 'Refresh now';
+    go.onclick = () => location.reload();
+    const later = document.createElement('button'); later.textContent = 'Later';
+    later.onclick = () => bar.remove();
+    bar.append(go, later); document.body.appendChild(bar);
+  };
+  navigator.serviceWorker.addEventListener('controllerchange', showUpdateNotice);
+  navigator.serviceWorker.register('sw.js', {updateViaCache:'none'}).then(reg => {
+    const check = () => { reg.update().catch(() => {}); };
+    check();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+    setInterval(check, 60 * 60 * 1000);
+    reg.addEventListener('updatefound', () => {
+      const w = reg.installing; if (!w) return;
+      w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) showUpdateNotice(); });
+    });
+  }).catch(() => {});
+}
 
 // ---------- console layout: big screen picker, live light ----------
 (function consoleChrome() {

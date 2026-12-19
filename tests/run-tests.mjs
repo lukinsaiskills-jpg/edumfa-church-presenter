@@ -88,24 +88,29 @@ for (const [text, mode, want] of cases) eq(`parse ${mode} "${text}"`, label(text
   const listeners = {};
   const store = new Map();
   const cache = {
-    add: async f => { store.set(f, new Response('cached:' + f)); },
+    add: async f => { const k = typeof f === 'string' ? f : new URL(f.url, 'https://example.test').pathname.replace(/^\//,'') + new URL(f.url, 'https://example.test').search; store.set(k, new Response('cached:' + k)); },
     put: async (req, res) => { store.set(typeof req === 'string' ? req : req.url, res); },
     match: async req => store.get(typeof req === 'string' ? req : req.url),
   };
   let online = true;
   const sandbox = {
     console, URL, Response, Promise,
+    // In a real service worker, relative Request URLs resolve against the
+    // worker scope; Node's Request needs an absolute URL, so shim it.
+    Request: class extends Request { constructor(input, init) { super(new URL(input, 'https://example.test/').href, init); } },
     location: {origin: 'https://example.test'},
     caches: {
       open: async () => cache,
       keys: async () => [...store.keys()],
       delete: async k => store.delete(k),
-      match: async (req) => {
+      match: async (req, opts) => {
         const key = typeof req === 'string' ? req : new URL(req.url).pathname.replace(/^\//, '');
-        return store.get(key) || store.get(req.url);
+        if (store.get(key) || store.get(req.url)) return store.get(key) || store.get(req.url);
+        if (opts && opts.ignoreSearch) for (const k of store.keys()) if (k.split('?')[0] === key) return store.get(k);
+        return undefined;
       },
     },
-    fetch: async req => { if (!online) throw new Error('offline'); return new Response('net:' + req.url, {status: 200}); },
+    fetch: async req => { if (!online) throw new Error('offline'); return new Response('net:' + (typeof req === 'string' ? req : req.url), {status: 200}); },
     self: null,
   };
   sandbox.self = {
@@ -117,8 +122,8 @@ for (const [text, mode, want] of cases) eq(`parse ${mode} "${text}"`, label(text
   vm.runInContext(fs.readFileSync(path.join(root, 'sw.js'), 'utf8'), sandbox);
   const evt = () => { let p; return {waitUntil: x => { p = x; }, done: () => p}; };
   const i = evt(); listeners.install(i); await i.done();
-  ok('SW precaches KJV', store.has('data/kjv.js'));
-  ok('SW does not precache ASV (21MB)', !store.has('data/asv.js'));
+  ok('SW precaches KJV (versioned)', [...store.keys()].some(k => k.startsWith('data/kjv.js?v=')));
+  ok('SW does not precache ASV (21MB)', ![...store.keys()].some(k => k.startsWith('data/asv.js')));
   const fire = async (url, mode = 'cors') => {
     let p; const req = {method: 'GET', url, mode};
     listeners.fetch({request: req, respondWith: x => { p = x; }});
@@ -157,8 +162,8 @@ ok('README has no stale OBS button step', !readme.includes('**Open livestream fo
 ok('README documents secret storage', /not encrypted/.test(readme));
 ok('offline hint is honest', html.includes('saved for offline use after you open it once'));
 // file:// (double-clicked index.html) support
-ok('app.js is a classic script, not a module', !html.includes('type="module"') && html.includes('<script defer src="js/app.js"></script>'));
-ok('parser.js is a classic deferred script', html.includes('<script defer src="js/parser.js"></script>'));
+ok('app.js is a classic script, not a module', !html.includes('type="module"') && /<script defer src="js\/app\.js\?v=[^"]+"><\/script>/.test(html));
+ok('parser.js is a classic deferred script', /<script defer src="js\/parser\.js\?v=[^"]+"><\/script>/.test(html));
 ok('Bible data loads via script tag, not fetch', app.includes('loadBibleData') && app.includes("document.createElement('script')") && !/fetch\('data\//.test(app));
 ok('no early return when Bible load fails', app.includes('bibleError') && !app.includes("catch (e) { status(navigator.onLine"));
 ok('file:// status explains limits', app.includes('Opened from a local file'));
@@ -219,6 +224,56 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   ok('bigger non-livestream base size', app.includes("this.role === 'stream' ? (strip ? .055 : .085) : .115"));
   ok('wide scr panel CSS', css.includes('.verse.scr-h-center') && css.includes('86cqw') && css.includes('.verse.scr-v-middle') && css.includes('--scr-ox'));
   ok('page indicator element', app.includes('class="vpage"') && css.includes('.verse .vpage'));
+}
+
+// ---------- reliable updates + themes ----------
+{
+  const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
+  const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  // one asset version everywhere: index.html, app.js, sw.js precache
+  const vHtml = (html.match(/css\/app\.css\?v=([^"]+)/) || [])[1];
+  ok('asset version in index.html', !!vHtml);
+  ok('app.js ASSET_V matches index.html', app.includes("const ASSET_V = '" + vHtml + "'"));
+  ok('sw.js precache version matches', sw.includes("const V = '?v=" + vHtml + "'"));
+  for (const f of ['css/app.css','js/app.js','js/parser.js'])
+    ok('index.html cache-busts ' + f, html.includes(f + '?v=' + vHtml));
+  for (const f of ['css/app.css','js/app.js','js/parser.js','data/kjv.js'])
+    ok('sw precaches versioned ' + f, sw.includes("'" + f + "' + V"));
+  ok('Bible data load cache-busted off file://', app.includes("IS_FILE ? '' : '?v=' + ASSET_V"));
+  ok('SW cache bumped past v15', /church-presenter-v(1[6-9]|[2-9]\d)/.test(sw));
+  ok('SW precache bypasses HTTP cache', sw.includes("cache:'reload'"));
+  ok('SW revalidates app files', sw.includes("cache:'no-cache'"));
+  ok('SW skipWaiting + clients.claim', sw.includes('skipWaiting') && sw.includes('clients.claim'));
+  ok('SW registered updateViaCache none + update check', app.includes("updateViaCache:'none'") && app.includes('reg.update()'));
+  ok('update notice, no forced reload', app.includes('updatenotice') && app.includes('Refresh now') && !app.includes('controllerchange\', () => location.reload'));
+  ok('build stamp in HTML and JS agree', html.includes('Build 2026-12-19') && app.includes("const BUILD = 'Build 2026-12-19"));
+  ok('build stamp elements present', (html.match(/class="build-stamp"/g) || []).length >= 2);
+  // update-notice guard logic (real function from app.js)
+  const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
+  const sb = {}; vm.createContext(sb);
+  vm.runInContext(grab('updateNoticeDecision'), sb);
+  eq('first install: no notice', sb.updateNoticeDecision({hadController:false, shown:false}), 'none');
+  eq('update takeover: show notice', sb.updateNoticeDecision({hadController:true, shown:false}), 'show');
+  eq('already shown: no repeat (no reload loop)', sb.updateNoticeDecision({hadController:true, shown:true}), 'none');
+  // themes: presets, default, persistence, sync, custom colours win
+  for (const t of ['default','light','midnight','purple','gold']) {
+    ok('theme preset in app.js: ' + t, app.includes(t + ':{name:'));
+    ok('theme swatch button: ' + t, html.includes('data-theme-pick="' + t + '"'));
+    if (t !== 'default') ok('theme CSS vars: ' + t, css.includes(':root[data-theme="' + t + '"]'));
+  }
+  ok('theme swatches keyboard accessible (buttons + aria-pressed)', html.includes('aria-pressed') && html.includes('role="group" aria-label="Theme"'));
+  ok('theme default is original look', app.includes("cleanTheme(store.get('theme', 'default'))") && app.includes("default:{name:'Original dark', bg:null, accent:null"));
+  ok('theme persisted + synced', app.includes("store.set('theme', S.theme)") && app.includes('theme:cleanTheme(S.theme)'));
+  ok('theme applied via data-theme', app.includes('document.documentElement.dataset.theme = cleanTheme(S.theme)'));
+  ok('custom verse/box/title colours win over theme', app.includes('L.box || th.box') && app.includes("L.accentMode === 'pick' && L.accent") && app.includes('th.verse'));
+  ok('theme pairs matching backdrop, changeable in Looks', app.includes('th.bg != null') && html.includes('change the backdrop any time in Looks'));
+  ok('light theme stage ink is dark (contrast)', css.includes('--stage-ink:#1d2433') && app.includes("verse:'#1d2433'"));
+  // contrast: verse text vs verse box for every theme (WCAG ratio > 7)
+  const lum = hex => { const c = [1,3,5].map(i => parseInt(hex.slice(i,i+2),16)/255).map(v => v <= .03928 ? v/12.92 : Math.pow((v+.055)/1.055,2.4)); return .2126*c[0]+.7152*c[1]+.0722*c[2]; };
+  const ratio = (a,b) => { const [x,y] = [lum(a),lum(b)].sort((m,n)=>n-m); return (x+.05)/(y+.05); };
+  for (const [name, verse, box] of [['default','#ffffff','#0a0a14'],['light','#1d2433','#ffffff'],['midnight','#ffffff','#081226'],['purple','#ffffff','#1c0b33'],['gold','#fff7e0','#241703']])
+    ok('verse contrast > 7:1 (' + name + ')', ratio(verse, box) > 7, ratio(verse,box).toFixed(1));
+  ok('docs mention theme + hard refresh', readme.includes('Themes (Settings)') && readme.includes('Ctrl+Shift+R') && startHere.includes('"Theme"'));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

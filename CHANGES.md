@@ -4,6 +4,42 @@ Fixes for the top issues in `edumfa-church-presenter-review.md` (2026-12-19).
 The original clone was not modified and nothing was pushed to GitHub.
 No licence was added — that decision is still the owner's to make (see below).
 
+## Update — reliable updates (cache fix) + themes (Build 2026-12-19 · themes)
+
+User report: the latest features were not showing on the published site
+even though `main` contained them and Pages served the new `index.html` —
+the browser/service-worker/HTTP caches were serving the previous build.
+Also requested: a theme setting.
+
+- **Updates show reliably:** asset URLs in `index.html` and Bible-data
+  loads carry a `?v=20261219-themes` cache-busting version; the service
+  worker cache is bumped to `church-presenter-v16` with a matching
+  versioned precache list, precaches with `cache:'reload'` (never stores
+  HTTP-cached stale files), and revalidates app files with
+  `cache:'no-cache'` instead of trusting the host's `max-age=600`.
+  The page registers the worker with `updateViaCache:'none'`, checks
+  for updates on load, on tab-visible and hourly; `skipWaiting` +
+  `clients.claim` (already present) activate it promptly. On takeover
+  the control window shows an "update ready — Refresh now / Later"
+  notice (output windows get a tip) — deliberately no forced reload,
+  so screens never black out mid-service; a pure
+  `updateNoticeDecision()` guard prevents first-install noise and
+  repeat notices/reload loops. Offline behaviour is unchanged.
+- **Build stamp:** "Build 2026-12-19 · themes" next to the title and at
+  the bottom of Settings, so the operator can confirm the latest build.
+- **Themes (Settings → Theme):** Original dark (default, unchanged
+  look), Light morning, Midnight blue, Royal purple, Warm gold —
+  swatch buttons with `aria-pressed`, live preview. Implemented with
+  CSS variables (`<html data-theme>`) for the control window plus
+  theme accent/verse-box/verse-text defaults and a matching backdrop
+  preset for the screens (four presets appended, existing indices
+  stable). The operator's own verse text/box/title colours still win;
+  the livestream verse panel uses the theme box/text colours, which
+  stay high-contrast (light theme: dark text on a near-white panel).
+  Persisted (`cp.theme`), synced to outputs via BroadcastChannel +
+  storage fallback, works from `file://` and localhost. "Reset to the
+  original look" also resets the theme.
+
 ## Update — bigger scripture, verse-by-verse paging, size/position controls
 
 User request: verses bigger and readable on the center and other screens

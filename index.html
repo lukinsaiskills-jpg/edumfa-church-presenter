@@ -8,7 +8,7 @@
 <meta name="description" content="Church presentation app: hears Bible references and shows the verse, makes announcement slides from live speech, plays videos, and drives presentation, livestream and backdrop screens.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&family=Lora:ital,wght@0,500;0,600;0,700;1,500&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Playfair+Display:ital,wght@0,500;0,700;1,500&family=Montserrat:ital,wght@0,500;0,700;0,800;1,500&family=Open+Sans:ital,wght@0,500;0,700;1,500&family=Roboto+Slab:wght@500;700&family=Oswald:wght@500;700&family=Poppins:ital,wght@0,500;0,700;0,800;1,500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/app.css?v=20261219-themes">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -24,7 +24,7 @@
 </svg>
 <div class="app">
 <header class="top">
-  <div class="brand"><span class="mark" aria-hidden="true"></span><span>Church presenter</span></div>
+  <div class="brand"><span class="mark" aria-hidden="true"></span><span>Church presenter</span><span class="build-stamp" title="App version — if this is not the latest build, hard-refresh with Ctrl+Shift+R">Build 2026-12-19 · themes</span></div>
   <button class="livepill" id="livepill" title="Go live: open every output, start listening and start the OBS stream. Click again to end."><i></i><span id="livetxt">GO LIVE</span></button>
   <div class="grp">
     <button id="tb-black" title="Make every screen black (B)">Black</button>
@@ -137,7 +137,16 @@
         <div class="row"><button id="obstest">Test the OBS connection</button></div>
         <p class="hint">In OBS (version 28 or newer) open Tools, then WebSocket Server Settings, tick “Enable WebSocket server” and copy the password here. Set up your YouTube or Facebook stream key in OBS itself. The password is saved in this browser on this computer (not encrypted), so use a dedicated OBS password and keep the address on this computer (ws://localhost:4455) unless OBS runs on another machine you trust.</p></div>
       <div class="pane" data-pane="settings" role="tabpanel" id="pane-settings" aria-labelledby="tab-settings" hidden>
-        <h2>Look of the screens</h2>
+        <h2>Theme</h2>
+        <div class="themeswatches" role="group" aria-label="Theme">
+          <button type="button" data-theme-pick="default" aria-pressed="true"><span class="sw" style="background:linear-gradient(125deg,#0b0c10,#2ee6c5)"></span>Original dark</button>
+          <button type="button" data-theme-pick="light" aria-pressed="false"><span class="sw" style="background:linear-gradient(125deg,#fff8e7,#f3d9a4)"></span>Light morning</button>
+          <button type="button" data-theme-pick="midnight" aria-pressed="false"><span class="sw" style="background:linear-gradient(125deg,#070d1f,#2563eb)"></span>Midnight blue</button>
+          <button type="button" data-theme-pick="purple" aria-pressed="false"><span class="sw" style="background:linear-gradient(125deg,#2a0a4a,#9333ea)"></span>Royal purple</button>
+          <button type="button" data-theme-pick="gold" aria-pressed="false"><span class="sw" style="background:linear-gradient(125deg,#3a2403,#f59e0b)"></span>Warm gold</button>
+        </div>
+        <p class="hint">A theme recolours this control window and the screens together, and pairs itself with a matching backdrop (change the backdrop any time in Looks). Your own verse text colour, verse box colour and title colour below still win over the theme. The livestream keeps high-contrast verse text.</p>
+        <h2 style="margin-top:14px">Look of the screens</h2>
         <div class="stage lookpv" id="lookpv"></div>
         <div class="row"><button id="lk-sample">Show a sample verse</button><button id="lk-reset">Reset to the original look</button></div>
         <div class="grid2">
@@ -189,7 +198,8 @@
         <div class="row"><span class="hint" style="margin:0">Captions on:</span>
           <label class="switch"><input type="checkbox" data-ct="presentation"> Presentation</label>
           <label class="switch"><input type="checkbox" data-ct="stream" checked> Livestream</label>
-        </div></div>
+        </div>
+        <p class="hint build-line">Church presenter · <span class="build-stamp">Build 2026-12-19 · themes</span>. If a new feature is missing, press Ctrl+Shift+R once to load the latest version.</p></div>
     </div>
   </aside>
   <section class="center">
@@ -253,7 +263,7 @@
 <select id="camsel" aria-label="Camera"></select>
 <!-- Classic scripts (not module scripts) so the app also runs when index.html
      is opened by double-clicking it from a local folder (file://). -->
-<script defer src="js/parser.js"></script>
-<script defer src="js/app.js"></script>
+<script defer src="js/parser.js?v=20261219-themes"></script>
+<script defer src="js/app.js?v=20261219-themes"></script>
 </body>
 </html>

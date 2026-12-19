@@ -13,6 +13,7 @@ For a see-through livestream overlay, set an output to *Lower thirds only* and a
 
 ## What it does
 
+- **Themes (Settings):** Original dark, Light morning, Midnight blue, Royal purple and Warm gold. One tap recolours the control window and the screens together and pairs itself with a matching backdrop (change the backdrop any time in Looks); your own verse text/box/title colours still win over the theme, and the livestream verse stays high-contrast.
 - **Look of the screens (Settings):** fonts for verses and titles, bold, italic, all capitals, text and title colors, shadow or outline, verse box color, see-through, corners, alignment, line spacing and blur, with a live preview.
 - **Big scripture, two verses at a time:** on the center and presentation screens verses show large in a wide panel (position adjustable, see below) so the congregation can read them; the livestream keeps its smaller verse. A range like Romans 2:3-6 is split into pages of at most two verses (3–4, then 5–6, with the reference and a small 1/2 indicator updating per page). While listening, the page advances by itself as the preacher reads to the end of the verses on screen, and the backdrop only returns after the final page. By hand: the **Verses ◀ ▶** buttons under the previews, Page Up / Page Down, the arrow keys (which page through the range first), clicking the verse in the big preview, or saying “next verse”.
 - **Scripture size and position (Settings):** a 60–200% scripture size slider plus left/middle/right, top/middle/bottom and fine move sliders for the center/presentation verse panel, with live preview and a reset button. These multiply with the overall A− / A+ text size and each output's own Aa size, and do not affect the livestream verse.
@@ -37,6 +38,8 @@ For a see-through livestream overlay, set an output to *Lower thirds only* and a
 **Settings are per address:** the browser remembers settings, announcements, plan, keys and passwords separately for `http://localhost:8765`, for the double-clicked file, and for the website. Pick one way of running it and stick to it.
 
 **From the website (also the full app):** open it in **Google Chrome or Microsoft Edge** (speech recognition needs one of them and an internet connection). Allow the microphone, and pop-ups so the screen windows can open.
+
+**Updates:** the control window shows its build (for example “Build 2026-12-19 · themes”) next to the title and at the bottom of Settings, so you can confirm the latest version loaded. The app checks for a new version on load and shows an “update ready — refresh” notice instead of reloading mid-service. If a feature still looks missing, press **Ctrl+Shift+R** once to reload past the browser's saved copy.
 
 1. Click **Find displays**, choose a display for each output, and press **Open** next to that output.
 2. Click each window once for full screen. Use the menu under each preview to change what it shows.
