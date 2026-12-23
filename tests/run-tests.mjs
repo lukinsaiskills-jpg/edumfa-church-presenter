@@ -333,7 +333,9 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   // song lyric splitting, exercised for real
   const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
   const sb = {}; vm.createContext(sb);
-  vm.runInContext(grab('parseSongSlides') + '\n' + grab('cleanPlanData') + '\n' + grab('ensurePlanIds'), sb);
+  const grabConst = name => { const i = app.indexOf('const ' + name); const j = app.indexOf('\n];', i); return app.slice(i, j + 3); };
+  vm.runInContext(grabConst('SLIDE_DESIGNS') + '\nconst designOf = id => SLIDE_DESIGNS.find(d => d.id === id) || null;\n' +
+    grab('parseSongSlides') + '\n' + grab('cleanPlanData') + '\n' + grab('ensurePlanIds'), sb);
   const song = sb.parseSongSlides('[Verse 1]\nAmazing grace how sweet\nThat saved a wretch\n\n[Chorus]\nPraise Him\nPraise Him\n\nBridge:\nHe leads me\n\nLast line alone', 'Amazing Grace');
   eq('song slides split by labels + blank lines', song.length, 4);
   eq('song labels captured', song.map(x => x.label).join('|'), 'Verse 1|Chorus|Bridge|');
@@ -395,7 +397,10 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   const sb = {}; vm.createContext(sb);
   const ovlDefault = app.slice(app.indexOf('const OVL_DEFAULT'), app.indexOf('};', app.indexOf('const OVL_DEFAULT')) + 2);
   const annTplFn = app.slice(app.indexOf('const annTemplate'), app.indexOf('function cleanAnn'));
-  vm.runInContext(ovlDefault + '\n' + grab('cleanOverlays') + '\n' + grab('overlayApplies') + '\n' + grabConst('ANN_TEMPLATES') + '\n' + annTplFn + grab('cleanAnn') + '\nglobalThis.cleanOverlays=cleanOverlays;globalThis.overlayApplies=overlayApplies;globalThis.ANN_TEMPLATES=ANN_TEMPLATES;globalThis.cleanAnn=cleanAnn;', sb);
+  vm.runInContext(ovlDefault + '\n' + grab('cleanOverlays') + '\n' + grab('overlayApplies') + '\n' + grabConst('SLIDE_DESIGNS') +
+    '\nconst designOf = id => SLIDE_DESIGNS.find(d => d.id === id) || null;\n' + grab('cleanDesign') + '\n' + grab('guessDesign') +
+    '\n' + grabConst('ANN_TEMPLATES') + '\n' + annTplFn + grab('cleanAnn') +
+    '\nglobalThis.cleanOverlays=cleanOverlays;globalThis.overlayApplies=overlayApplies;globalThis.ANN_TEMPLATES=ANN_TEMPLATES;globalThis.cleanAnn=cleanAnn;globalThis.SLIDE_DESIGNS=SLIDE_DESIGNS;globalThis.cleanDesign=cleanDesign;globalThis.guessDesign=guessDesign;', sb);
   const dflt = sb.cleanOverlays(null);
   ok('overlays all off by default', !dflt.vignette.on && !dflt.clock.on && !dflt.scrimBottom.on && !dflt.scrimTop.on && !dflt.glow.on);
   eq('overlay screens default presentation+center', JSON.stringify(dflt.screens), JSON.stringify({presentation:true,center:true,stream:false,stage:false}));
@@ -422,18 +427,23 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   eq('template set', ids.join(','), 'classic,welcome,offering,prayer,biblestudy,youth,thanksgiving,event,birthday');
   ok('every template has design + starting words', sb.ANN_TEMPLATES.every(t => t.name && t.kick && /^#[0-9a-f]{6}$/i.test(t.accent) && (t.id === 'classic' || (t.title && t.details.length))));
   eq('cleanAnn keeps known template', sb.cleanAnn({title:'Hi', tpl:'welcome'}).tpl, 'welcome');
-  ok('cleanAnn drops classic/unknown template (old rendering)', !('tpl' in sb.cleanAnn({title:'Hi', tpl:'classic'})) && !('tpl' in sb.cleanAnn({title:'Hi', tpl:'bogus'})) && !('tpl' in sb.cleanAnn({title:'Hi'})));
+  ok('cleanAnn drops classic/unknown template id', !('tpl' in sb.cleanAnn({title:'Hi', tpl:'classic'})) && !('tpl' in sb.cleanAnn({title:'Hi', tpl:'bogus'})) && !('tpl' in sb.cleanAnn({title:'Hi'})));
+  eq('old announcement without design gets a full-screen default', sb.cleanAnn({title:'Welcome to church'}).design, 'blue');
+  eq('template brings its design', sb.cleanAnn({title:'Offering time', tpl:'offering'}).design, 'gold');
+  eq('explicit classic design kept (old panel)', sb.cleanAnn({title:'Hi', design:'classic'}).design, 'classic');
+  eq('bogus design repaired', sb.cleanAnn({title:'Hi', design:'bogus'}).design, 'blue');
+  eq('cleanAnn keeps background picture id', sb.cleanAnn({title:'Hi', imgId:'annbg:abc'}).imgId, 'annbg:abc');
   eq('cleanAnn keeps custom template', sb.cleanAnn({title:'Hi', tpl:'custom-1'}, [{id:'custom-1', custom:true}]).tpl, 'custom-1');
   ok('template picker in Notices', html.includes('id="anntpl"') && html.includes('Announcement templates') && html.includes('id="a-savetpl"'));
   ok('template click fills form + design', app.includes('data-anntpl') && app.includes('fill({title:t.title') && app.includes('drawAnnTpl()'));
   ok('saved announcements remember design', app.includes('const form = () => cleanAnn(') && app.includes('annTpl = a.tpl'));
   ok('custom templates persisted + deletable', app.includes("localStorage.setItem('cp.annTemplates'") && app.includes('data-anntpl-del'));
-  ok('template design renders on outputs', app.includes("' tpl tpl-' + atpl.id") && app.includes("setProperty('--ann-acc'") && css.includes('.ann.tpl .adeco') && css.includes('.ann.tpl .akick'));
+  ok('template design renders on outputs', app.includes("' tpl tpl-' + atpl.id") && app.includes("setProperty('--ann-acc'") && css.includes('.ann.design .adeco') && css.includes('.ann.design .akick'));
   ok('template kicker replaces Announcement label', app.includes('this.akick.textContent = atpl ? atpl.kick'));
-  ok('livestream lower-third template variant', css.includes('.ann.tpl.lower'));
+  ok('livestream lower-third design variant', css.includes('.ann.lower[class*="design-"]'));
   ok('plan announcements carry template', app.includes('tpl:it.tpl') && app.includes('out.tpl = it.tpl'));
-  ok('slide grid thumbnail template accent', app.includes('tpl-thumb') && css.includes('.slide-thumb.tpl-thumb'));
-  ok('AI announcement keeps selected design', app.includes('cleanAnn({...aiDraft, tpl:annTpl}'));
+  ok('slide grid thumbnail design look', app.includes('design-thumb') && css.includes('.slide-thumb.design-thumb'));
+  ok('AI announcement keeps selected design', app.includes('cleanAnn({...aiDraft, tpl:annTpl, design:annDesign'));
   // template accent contrast vs dark + light announcement panels
   const lum = hex => { const c = [1,3,5].map(i => parseInt(hex.slice(i,i+2),16)/255).map(v => v <= .03928 ? v/12.92 : Math.pow((v+.055)/1.055,2.4)); return .2126*c[0]+.7152*c[1]+.0722*c[2]; };
   const ratio = (a,b) => { const [x,y] = [lum(a),lum(b)].sort((m,n)=>n-m); return (x+.05)/(y+.05); };
@@ -446,13 +456,13 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
 {
   const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  ok('build stamp moved on from interface fixes', !html.includes('· interface fixes') && html.includes('Build 2026-12-23 · timer overlay'));
+  ok('build stamp moved on from interface fixes', !html.includes('· interface fixes') && html.includes('Build 2026-12-23 · slide designs'));
   ok('SW cache + assets versioned (see timer overlay section)', /church-presenter-v2\d/.test(sw));
   // 1. bottom shade anchors to the bottom with a soft gradient
   ok('bottom shade anchored bottom, soft gradient', css.includes('.ovl>.ovl-scrim-bottom{top:auto;bottom:0') && css.includes('linear-gradient(to top,rgba(0,0,0,.85) 0%,rgba(0,0,0,.45) 45%,transparent 100%)'));
   ok('top shade anchored top, soft gradient', css.includes('.ovl>.ovl-scrim-top{bottom:auto;top:0'));
   // 2. slide panel for readable lyrics on light/photo backdrops
-  ok('slide text sits on a panel', app.includes('<div class="spanel"><div class="stitle">') && css.includes('.slide .spanel{') && css.includes('background:var(--boxbg'));
+  ok('slide text sits on a panel', app.includes('<div class="spanel"><div class="skick"></div><div class="stitle">') && css.includes('.slide .spanel{') && css.includes('background:var(--boxbg'));
   ok('picture + lower-third slides keep transparent panel', css.includes('.slide.has-img .spanel,.slide.lower .spanel{background:transparent') && app.includes("sl.img ? ' has-img' : ''"));
   // 3. outputs two-line rows
   ok('outputs rows are two lines', app.includes('class="oline1"') && app.includes('class="oline2"') && css.includes('.oline2{display:grid'));
@@ -530,8 +540,8 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
   const changes = fs.readFileSync(path.join(root, 'CHANGES.md'), 'utf8');
-  ok('build stamp is timer overlay', html.includes('Build 2026-12-23 · timer overlay') && app.includes("const BUILD = 'Build 2026-12-23 · timer overlay'") && app.includes("const ASSET_V = '20261223-timer-overlay'"));
-  ok('SW v23 + timer-overlay assets', sw.includes('church-presenter-v23') && sw.includes('?v=20261223-timer-overlay') && html.includes('css/app.css?v=20261223-timer-overlay'));
+  ok('build stamp moved on from timer overlay', !html.includes('· timer overlay</span>') && html.includes('Build 2026-12-23 · slide designs'));
+  ok('SW cache + assets versioned (see slide designs section)', /church-presenter-v2\d/.test(sw));
   // pure helpers exercised for real
   const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
   const sb = {}; vm.createContext(sb);
@@ -600,6 +610,105 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
      app.includes("started ? fmt(left) : '--:--'"));
   ok('docs mention timer overlay', readme.includes('Timer overlay (Looks)') && startHere.includes('Timer overlay') &&
      changes.includes('Update — timer overlay (Build 2026-12-23 · timer overlay)'));
+}
+
+// ---------- slide designs (full-screen flyer-style slides) ----------
+{
+  const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
+  const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  const changes = fs.readFileSync(path.join(root, 'CHANGES.md'), 'utf8');
+  ok('build stamp is slide designs', html.includes('Build 2026-12-23 · slide designs') &&
+     app.includes("const BUILD = 'Build 2026-12-23 · slide designs'") &&
+     app.includes("const ASSET_V = '20261223-slide-designs'"));
+  ok('SW v24 + slide-designs assets', sw.includes('church-presenter-v24') &&
+     sw.includes('?v=20261223-slide-designs') && html.includes('css/app.css?v=20261223-slide-designs') &&
+     html.includes('js/app.js?v=20261223-slide-designs'));
+  const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
+  const grabConst = name => { const i = app.indexOf('const ' + name); const j = app.indexOf('\n];', i); return app.slice(i, j + 3); };
+  const sb = {escH: x => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;')}; vm.createContext(sb);
+  const annTplFn = app.slice(app.indexOf('const annTemplate'), app.indexOf('function cleanAnn'));
+  vm.runInContext(grabConst('SLIDE_DESIGNS') +
+    '\nconst designOf = id => SLIDE_DESIGNS.find(d => d.id === id) || null;\n' +
+    grab('cleanDesign') + '\n' + grab('guessDesign') + '\n' + grab('accentTitle') + '\n' +
+    grabConst('ANN_TEMPLATES') + '\n' + annTplFn + grab('cleanAnn') + '\n' + grab('cleanPlanData') +
+    '\nglobalThis.SLIDE_DESIGNS=SLIDE_DESIGNS;globalThis.cleanDesign=cleanDesign;globalThis.guessDesign=guessDesign;' +
+    'globalThis.accentTitle=accentTitle;globalThis.ANN_TEMPLATES=ANN_TEMPLATES;globalThis.cleanAnn=cleanAnn;globalThis.cleanPlanData=cleanPlanData;', sb);
+  const ids = sb.SLIDE_DESIGNS.map(d => d.id);
+  eq('six full-screen designs + classic', ids.join(','), 'blue,fire,gold,midnight,teal,purple,classic');
+  ok('every design has name, accents and artwork', sb.SLIDE_DESIGNS.every(d =>
+    d.name && /^#[0-9a-f]{6}$/i.test(d.accent) && /^#[0-9a-f]{6}$/i.test(d.accent2) && /gradient/.test(d.bg)));
+  ok('design names are plain language', ['Blue worship','Fire & glory','Royal gold','Midnight','Fresh teal','Celebration purple','Classic panel']
+    .every(n => sb.SLIDE_DESIGNS.some(d => d.name === n)));
+  // template -> design mapping
+  const map = Object.fromEntries(sb.ANN_TEMPLATES.map(t => [t.id, t.design]));
+  eq('template design mapping', JSON.stringify(map), JSON.stringify({
+    classic:'classic', welcome:'blue', offering:'gold', prayer:'purple', biblestudy:'midnight',
+    youth:'teal', thanksgiving:'fire', event:'purple', birthday:'purple'}));
+  // defaults for old data
+  eq('guessDesign welcome', sb.guessDesign('Welcome to our service'), 'blue');
+  eq('guessDesign offering', sb.guessDesign('Offering time'), 'gold');
+  eq('guessDesign prayer', sb.guessDesign('Prayer meeting'), 'purple');
+  eq('guessDesign youth', sb.guessDesign('Youth service'), 'teal');
+  eq('guessDesign revival', sb.guessDesign('Revival night'), 'fire');
+  eq('cleanDesign keeps classic', sb.cleanDesign('classic'), 'classic');
+  eq('cleanDesign repairs junk to blue', sb.cleanDesign('neon'), 'blue');
+  eq('cleanDesign fallback respected', sb.cleanDesign(null, 'gold'), 'gold');
+  // accent headline treatment, escaped
+  eq('accentTitle picks out last word', sb.accentTitle('Welcome to our service'),
+     'Welcome to our <span class="accword">service</span>');
+  eq('accentTitle single word plain', sb.accentTitle('Welcome'), 'Welcome');
+  ok('accentTitle escapes HTML', !sb.accentTitle('<b>Hi</b> there').includes('<b>'));
+  // plan items keep design + picture; junk design dropped
+  const plan = sb.cleanPlanData({sections:[{name:'Opening', items:[
+    {type:'text', title:'Welcome', text:'hi', design:'fire', imgId:'img1'},
+    {type:'ann', title:'Offering', text:'x', design:'bogus'},
+    {type:'song', title:'S', text:'la'}]}]});
+  eq('plan text item keeps design + picture', plan.sections[0].items[0].design + '/' + plan.sections[0].items[0].imgId, 'fire/img1');
+  ok('plan junk design dropped (default applies at render)', !('design' in plan.sections[0].items[1]));
+  // rendering wiring
+  ok('announcement full-screen design class, stream excluded',
+     app.includes("const aFull = !!(adesign && adesign.id !== 'classic' && role !== 'stream')") &&
+     app.includes("(aFull ? ' design' : '')"));
+  ok('announcement shows on center wall too', app.includes("this.A.classList.toggle('show', role !== 'stage'"));
+  ok('plan text slide design class, stream excluded',
+     app.includes("const sFull = !!(sdesign && sdesign.id !== 'classic' && role !== 'stream')") &&
+     app.includes("kind:'text'"));
+  ok('text slide shows on center, songs keep old screens',
+     app.includes("(role !== 'center' || (sl && sl.kind === 'text'))"));
+  ok('song/notes slides get no design', app.includes("sl && sl.kind === 'text' ? designOf"));
+  ok('own picture behind announcement + text slide',
+     app.includes('class="abgimg"') && app.includes('class="sbgimg"') &&
+     app.includes('slidePic(S.ann.imgId') && app.includes('slidePic(sl.imgId, sl.bgImg'));
+  ok('picture loads from IndexedDB on output windows', app.includes('idbFiles.get(id)'));
+  ok('auto-fit shrinks long designed titles', app.includes("S.slide.kind === 'text' && this.SL.classList.contains('design')") &&
+     app.includes('A.scrollWidth > A.clientWidth'));
+  // controls
+  for (const id of ['anndesign','a-bgfile','a-bgremove','ed-design','ed-designwrap','ed-imglabel','ed-imgremove'])
+    ok('design control present: ' + id, html.includes('id="' + id + '"'));
+  ok('design pickers use visual swatches', app.includes('designSwatches') && css.includes('.design-swatch') &&
+     app.includes('data-anndesign') && app.includes('data-eddesign'));
+  ok('editor design picker only for text/announcement',
+     app.includes("$('ed-designwrap').hidden = !(t === 'text' || t === 'ann')"));
+  ok('editor picture chooser for text/announcement/image',
+     app.includes("$('ed-imgwrap').hidden = !(t === 'image' || t === 'text' || t === 'ann')"));
+  ok('saved announcement keeps design + picture', app.includes('design:annDesign, imgId:annImgId'));
+  ok('plan editor saves design', app.includes("if (it.type === 'text' || it.type === 'ann') it.design = edDesign;"));
+  ok('custom template keeps design', app.includes('design:d.id') && app.includes('design:cleanDesign(t.design'));
+  // CSS: full-bleed, huge type, no centred box
+  ok('designed announcement fills the screen', css.includes('.ann.design{inset:0;border-radius:0;border:0'));
+  ok('designed text slide fills the screen', css.includes('.slide.design{padding:0') &&
+     css.includes('.slide.design .spanel{position:relative;z-index:2;width:100%'));
+  ok('huge headline type', css.includes('font-size:calc(13.5cqh * var(--ts,1))') &&
+     css.includes('text-transform:uppercase'));
+  for (const d of ['blue','fire','gold','midnight','teal','purple'])
+    ok('design background CSS: ' + d, css.includes('.ann.design-' + d + ',.slide.design-' + d + '{background:'));
+  ok('accent word treatment', css.includes('.ann.design .accword,.slide.design .accword'));
+  ok('own-picture shade for readability', css.includes('.ann.design.has-bgimg .adeco::before') &&
+     css.includes('.slide.design.has-bgimg::before'));
+  ok('classic panel CSS untouched', css.includes('.ann{position:absolute;z-index:4;left:8cqw'));
+  ok('verse + song panel CSS untouched', css.includes('.slide .spanel{position:relative;max-width:88cqw'));
+  ok('docs mention slide designs', readme.includes('Slide designs') && startHere.includes('Slide designs') &&
+     changes.includes('Update — slide designs (Build 2026-12-23 · slide designs)'));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -116,6 +116,19 @@ The other overlays in Looks add finishing touches over the
 backdrop: a vignette, a clock (with date), top/bottom shades and a
 soft glow. Those are off until you switch them on, and you choose
 which screens they show on.
+Slide designs
+-------------
+Announcement slides and Plan text slides now fill the whole screen
+like a designed church flyer - big headline words over a rich
+background - instead of a small box in the middle. There are six
+designs (Blue worship, Fire & glory, Royal gold, Midnight, Fresh
+teal, Celebration purple) plus Classic panel, which is the old box.
+Pick a design from the picture swatches in Notices, or in the Plan
+editor when you edit a text or announcement item. You can also put
+your own picture behind a slide with "Background picture". On the
+livestream the slide still shows along the bottom, so the camera is
+never covered. Verses and songs look the same as before.
+
 In Notices, tap an announcement template (Welcome, Offering, Prayer
 and more) to fill in the words and design, edit them, then Show or
 Save. "Save as my template" keeps your own design for next time.
@@ -134,7 +147,7 @@ If something looks wrong
   and check the internet connection.
 - Old version keeps showing on the website: check the build label
   next to the "Church presenter" title (for example "Build
-  2026-12-23 - timer overlay"). If it is not the newest, press Ctrl+Shift+R
+  2026-12-23 - slide designs"). If it is not the newest, press Ctrl+Shift+R
   once to reload past the saved offline copy. The app also checks
   for updates by itself and shows an "update ready" message with a
   Refresh button when a new version has arrived.

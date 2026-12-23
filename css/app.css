@@ -612,3 +612,97 @@ input[type=color]{width:72px;height:40px}
 .ovl-timer.pos-top-left{top:3.5cqh;left:3.5cqw}
 .ovl-timer.pos-bottom-right{bottom:3.5cqh;right:3.5cqw}
 .ovl-timer.pos-bottom-left{bottom:3.5cqh;left:3.5cqw}
+
+/* ---------- slide designs (Build 2026-12-23 · slide designs) ----------
+   Full-screen, flyer-style announcement + Plan text slides: layered
+   gradient/glow artwork (original, CSS only), huge headline type with the
+   last word picked out, supporting lines and a details row. The livestream
+   keeps its lower-third in the design's accent colours; Classic panel keeps
+   the old centred box. An operator picture can sit behind any design. */
+.ann.design,.slide.design{color:#fff}
+.ann.design{inset:0;border-radius:0;border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;
+  padding:8cqh 8cqw;justify-content:center;align-items:center;text-align:center;transform:none}
+.ann.design>*{position:relative;z-index:2}
+.ann .abgimg,.slide .sbgimg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0}
+.ann.design .adeco{display:block;position:absolute;inset:0;z-index:1;pointer-events:none;overflow:hidden;border-radius:0}
+.ann.design .adeco::before{content:"";position:absolute;inset:0;height:auto;
+  background:radial-gradient(ellipse at center,transparent 46%,rgba(0,0,0,.5) 100%),linear-gradient(to top,rgba(0,0,0,.55),transparent 42%)}
+.ann.design .adeco::after{content:"";position:absolute;left:50%;top:50%;width:170cqh;height:170cqh;border-radius:50%;
+  transform:translate(-50%,-50%);opacity:.13;
+  background:repeating-conic-gradient(from 0deg,rgba(255,255,255,.9) 0deg 4deg,transparent 4deg 14deg);
+  -webkit-mask-image:radial-gradient(circle,transparent 18%,#000 55%,transparent 72%);
+  mask-image:radial-gradient(circle,transparent 18%,#000 55%,transparent 72%)}
+.ann.design.has-bgimg .adeco::before{background:linear-gradient(rgba(2,4,14,.62),rgba(2,4,14,.5) 45%,rgba(2,4,14,.78)),radial-gradient(ellipse at center,transparent 40%,rgba(0,0,0,.55) 100%)}
+.slide.design{padding:0;text-align:center;overflow:hidden}
+.slide.design::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;
+  background:radial-gradient(ellipse at center,transparent 46%,rgba(0,0,0,.5) 100%),linear-gradient(to top,rgba(0,0,0,.55),transparent 42%)}
+.slide.design::after{content:"";position:absolute;left:50%;top:50%;width:170cqh;height:170cqh;border-radius:50%;z-index:1;
+  transform:translate(-50%,-50%);opacity:.13;pointer-events:none;
+  background:repeating-conic-gradient(from 0deg,rgba(255,255,255,.9) 0deg 4deg,transparent 4deg 14deg);
+  -webkit-mask-image:radial-gradient(circle,transparent 18%,#000 55%,transparent 72%);
+  mask-image:radial-gradient(circle,transparent 18%,#000 55%,transparent 72%)}
+.slide.design.has-bgimg::before{background:linear-gradient(rgba(2,4,14,.62),rgba(2,4,14,.5) 45%,rgba(2,4,14,.78)),radial-gradient(ellipse at center,transparent 40%,rgba(0,0,0,.55) 100%)}
+.slide.design .spanel{position:relative;z-index:2;width:100%;max-width:none;max-height:none;height:100%;
+  display:flex;flex-direction:column;justify-content:center;align-items:center;
+  padding:8cqh 8cqw;background:transparent;border:0;box-shadow:none;border-radius:0;
+  backdrop-filter:none;-webkit-backdrop-filter:none;overflow:hidden}
+/* design backgrounds */
+.ann.design-blue,.slide.design-blue{background:radial-gradient(circle at 82% 12%,rgba(56,189,248,.55),transparent 46%),radial-gradient(circle at 12% 88%,rgba(37,99,235,.5),transparent 52%),linear-gradient(135deg,#04122e 0%,#0a2a63 48%,#06204d 78%,#020a1e 100%)}
+.ann.design-fire,.slide.design-fire{background:radial-gradient(circle at 18% 82%,rgba(255,190,40,.75),transparent 42%),radial-gradient(circle at 85% 18%,rgba(255,90,31,.55),transparent 48%),linear-gradient(135deg,#2b0600 0%,#7a1500 42%,#c33d00 72%,#3d0a00 100%)}
+.ann.design-gold,.slide.design-gold{background:radial-gradient(circle at 50% -10%,rgba(245,197,66,.5),transparent 52%),radial-gradient(circle at 88% 92%,rgba(180,83,9,.55),transparent 50%),linear-gradient(140deg,#170d00 0%,#3a2403 45%,#6b4206 75%,#140a00 100%)}
+.ann.design-midnight,.slide.design-midnight{background:radial-gradient(circle at 78% 16%,rgba(165,180,252,.4),transparent 44%),radial-gradient(circle at 10% 90%,rgba(99,102,241,.45),transparent 52%),linear-gradient(135deg,#030712 0%,#111827 50%,#1e1b4b 82%,#02040a 100%)}
+.ann.design-teal,.slide.design-teal{background:radial-gradient(circle at 84% 14%,rgba(46,230,197,.45),transparent 46%),radial-gradient(circle at 10% 86%,rgba(13,148,136,.55),transparent 52%),linear-gradient(135deg,#01211c 0%,#064e43 48%,#0a6b5c 78%,#01120f 100%)}
+.ann.design-purple,.slide.design-purple{background:radial-gradient(circle at 82% 12%,rgba(240,171,252,.45),transparent 46%),radial-gradient(circle at 12% 90%,rgba(162,28,175,.55),transparent 52%),linear-gradient(135deg,#1c0533 0%,#4c1d95 48%,#701a75 80%,#12021f 100%)}
+/* headline treatment */
+.stage .ann.design .akick,.stage .slide.design .skick{font-family:Outfit,sans-serif;font-size:calc(3.2cqh * var(--ts,1));
+  font-weight:800;letter-spacing:.34em;text-transform:uppercase;color:var(--ann-acc,#38bdf8);
+  margin-bottom:2.6cqh;text-shadow:0 .3cqh 1.2cqh rgba(0,0,0,.6)}
+.stage .slide.design .skick:empty{display:none}
+.stage .ann.design .atitle,.stage .slide.design .stitle{font-family:Outfit,sans-serif;font-weight:800;
+  font-size:calc(13.5cqh * var(--ts,1));line-height:.98;letter-spacing:-.01em;text-transform:uppercase;
+  color:#fff;margin-bottom:3.4cqh;text-shadow:0 .5cqh 2.4cqh rgba(0,0,0,.55);max-width:92cqw}
+.stage .ann.design .atitle::after,.stage .slide.design .stitle::after{content:"";display:block;
+  width:16cqh;height:.9cqh;border-radius:1cqh;margin:3cqh auto 0;
+  background:linear-gradient(90deg,var(--ann-acc,#38bdf8),var(--ann-acc2,var(--ann-acc,#38bdf8)))}
+.ann.design .accword,.slide.design .accword{font-family:"Playfair Display",Lora,Georgia,serif;font-style:italic;
+  font-weight:700;text-transform:none;letter-spacing:0;color:var(--ann-acc,#38bdf8)}
+.ann.design-fire .atitle,.slide.design-fire .stitle{font-family:Oswald,Outfit,sans-serif;letter-spacing:.01em}
+.ann.design-midnight .atitle,.slide.design-midnight .stitle{font-family:Oswald,Outfit,sans-serif}
+.ann.design-gold .atitle,.slide.design-gold .stitle{font-family:"Playfair Display",Lora,Georgia,serif;text-transform:none}
+.ann.design-teal .atitle,.slide.design-teal .stitle{font-family:Poppins,Outfit,sans-serif}
+.ann.design-purple .atitle,.slide.design-purple .stitle{font-family:Montserrat,Outfit,sans-serif}
+/* left-aligned flyer layouts */
+.ann.design-fire,.ann.design-midnight{align-items:flex-start;text-align:left}
+.slide.design-fire .spanel,.slide.design-midnight .spanel{align-items:flex-start;text-align:left}
+.stage .ann.design-fire .atitle::after,.stage .ann.design-midnight .atitle::after,
+.stage .slide.design-fire .stitle::after,.stage .slide.design-midnight .stitle::after{margin-left:0;margin-right:auto}
+/* supporting lines + details row */
+.stage .ann.design .adet{order:3;list-style:none;padding:0;margin:0;font-family:Outfit,sans-serif;
+  font-size:calc(4.6cqh * var(--ts,1));line-height:1.35;font-weight:600;color:rgba(255,255,255,.96);
+  text-shadow:0 .3cqh 1.2cqh rgba(0,0,0,.65)}
+.ann.design .adet li{margin-bottom:.7cqh}
+.ann.design .ameta{order:4;margin:4.6cqh 0 0;justify-content:center}
+.ann.design-fire .ameta,.ann.design-midnight .ameta{justify-content:flex-start}
+.ann.design .ameta span{background:rgba(0,0,0,.42);color:#fff;border:.35cqh solid var(--ann-acc,#38bdf8);
+  font-size:calc(3.4cqh * var(--ts,1));padding:1cqh 2.6cqh;letter-spacing:.04em}
+.stage .slide.design .sbody{font-family:Outfit,sans-serif;font-size:calc(5.2cqh * var(--ts,1));
+  line-height:1.35;font-weight:600;color:rgba(255,255,255,.96);text-shadow:0 .3cqh 1.2cqh rgba(0,0,0,.65);max-width:88cqw}
+/* livestream lower-third keeps the design accent, never covers the camera */
+.ann.lower[class*="design-"],.slide.lower[class*="design-"]{border-top:.7cqh solid var(--ann-acc,#38bdf8)}
+.ann.lower .akick{color:var(--ann-acc,#ffd23f);text-transform:uppercase;letter-spacing:.14em;font-weight:800}
+/* design picker swatches (Notices + Plan editor) */
+.designgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+.design-swatch{position:relative;aspect-ratio:16/10;border-radius:10px;overflow:hidden;text-align:left;
+  padding:8px;color:#fff;border:2px solid transparent;display:flex;flex-direction:column;justify-content:flex-end;gap:1px}
+.design-swatch[aria-pressed="true"]{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
+.design-swatch .ds-aa{font-family:"Playfair Display",Georgia,serif;font-style:italic;font-weight:700;font-size:22px;line-height:1;text-shadow:0 1px 6px rgba(0,0,0,.6)}
+.design-swatch .ds-name{font-weight:800;font-size:13px;line-height:1.15;text-shadow:0 1px 5px rgba(0,0,0,.7)}
+/* slide-grid thumbnails for designed slides */
+.slide-thumb.design-thumb{border-color:var(--ta,#888)}
+.slide-thumb .thumb-designed{justify-content:center;padding:10px 12px;gap:4px}
+.slide-thumb .thumb-dtitle{font-weight:800;font-size:16px;line-height:1.08;text-transform:uppercase;
+  text-shadow:0 1px 6px rgba(0,0,0,.75);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.slide-thumb .thumb-dline{font-size:11.5px;font-weight:600;color:rgba(255,255,255,.92);
+  text-shadow:0 1px 5px rgba(0,0,0,.75);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+
+.slide:not(.design) .skick{display:none}

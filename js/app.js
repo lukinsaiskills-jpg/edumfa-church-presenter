@@ -3,8 +3,8 @@
 // version actually loaded (browsers and the service worker can cache the old one).
 // Bump ASSET_V with every release: it cache-busts css/js/data URLs in index.html,
 // loadBibleData() and the service worker precache list (keep all three in step).
-const BUILD = 'Build 2026-12-23 · timer overlay';
-const ASSET_V = '20261223-timer-overlay';
+const BUILD = 'Build 2026-12-23 · slide designs';
+const ASSET_V = '20261223-slide-designs';
 const $ = id => document.getElementById(id);
 const escH = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store = {
@@ -27,6 +27,17 @@ const cleanShow = (v, id) => SHOWS[v] ? v : defaultShowFor(id);
 // status line: flashes so a message after a button press is easy to notice
 const IS_FILE = location.protocol === 'file:'; // opened by double-clicking index.html
 const LAUNCHER_HINT = 'double-click START-WINDOWS.bat in the app folder (START-MAC.command on a Mac, START-LINUX.sh on Linux) and use the http://localhost:8765 page it opens';
+// Files kept on this computer (backdrops, media, logo, plan/slide pictures)
+// live in IndexedDB. Defined up top so output windows can load a slide's
+// background picture themselves when the storage sync path cannot carry it.
+const idbFiles = {
+  db: null,
+  open() { return this.db || (this.db = new Promise((ok, no) => { const r = indexedDB.open('church-presenter', 1); r.onupgradeneeded = () => r.result.createObjectStore('files'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); })); },
+  async put(k, v) { try { const d = await this.open(); await new Promise((ok, no) => { const t = d.transaction('files', 'readwrite'); t.objectStore('files').put(v, k); t.oncomplete = ok; t.onerror = () => no(t.error); t.onabort = () => no(t.error); }); return true; } catch (e) { return false; } },
+  async del(k) { try { const d = await this.open(); d.transaction('files', 'readwrite').objectStore('files').delete(k); } catch (e) {} },
+  async get(k) { try { const d = await this.open(); return await new Promise(ok => { const r = d.transaction('files').objectStore('files').get(k); r.onsuccess = () => ok(r.result || null); r.onerror = () => ok(null); }); } catch (e) { return null; } }
+};
+const asFile = (blob, id) => blob ? (blob instanceof File ? blob : new File([blob], id, {type:blob.type, lastModified:0})) : null;
 const status = s => { const el = $('status'); if (!el) return; el.textContent = s; el.classList.remove('flash'); void el.offsetWidth; if (s) el.classList.add('flash'); };
 
 const BGS = [
@@ -128,22 +139,68 @@ function timerOverlayApplies(ovl, role, alpha, timer) {
   return t.on && !!t.screens[role];
 }
 
-// Announcement templates (Notices): ready-made designs. Picking one fills
-// the form with sensible starting words and selects its design; the
+// Slide designs: full-screen, flyer-style looks for announcement slides and
+// Plan text slides (original CSS artwork — layered gradients and glows, no
+// external pictures). The design fills the whole screen with huge headline
+// type; the livestream keeps a lower-third in the design's accent colours,
+// and 'classic' keeps the old centred panel for anyone who prefers it.
+// An operator's own picture can sit behind any design (darkened for
+// readability). Design colours win for the slide; the UI theme is unchanged.
+const SLIDE_DESIGNS = [
+  {id:'blue', name:'Blue worship', accent:'#38bdf8', accent2:'#2563eb',
+   bg:'radial-gradient(circle at 82% 12%,rgba(56,189,248,.55),transparent 46%),radial-gradient(circle at 12% 88%,rgba(37,99,235,.5),transparent 52%),linear-gradient(135deg,#04122e 0%,#0a2a63 48%,#06204d 78%,#020a1e 100%)'},
+  {id:'fire', name:'Fire & glory', accent:'#ffb020', accent2:'#ff5a1f',
+   bg:'radial-gradient(circle at 18% 82%,rgba(255,190,40,.75),transparent 42%),radial-gradient(circle at 85% 18%,rgba(255,90,31,.55),transparent 48%),linear-gradient(135deg,#2b0600 0%,#7a1500 42%,#c33d00 72%,#3d0a00 100%)'},
+  {id:'gold', name:'Royal gold', accent:'#f5c542', accent2:'#b45309',
+   bg:'radial-gradient(circle at 50% -10%,rgba(245,197,66,.5),transparent 52%),radial-gradient(circle at 88% 92%,rgba(180,83,9,.55),transparent 50%),linear-gradient(140deg,#170d00 0%,#3a2403 45%,#6b4206 75%,#140a00 100%)'},
+  {id:'midnight', name:'Midnight', accent:'#a5b4fc', accent2:'#6366f1',
+   bg:'radial-gradient(circle at 78% 16%,rgba(165,180,252,.4),transparent 44%),radial-gradient(circle at 10% 90%,rgba(99,102,241,.45),transparent 52%),linear-gradient(135deg,#030712 0%,#111827 50%,#1e1b4b 82%,#02040a 100%)'},
+  {id:'teal', name:'Fresh teal', accent:'#2ee6c5', accent2:'#0d9488',
+   bg:'radial-gradient(circle at 84% 14%,rgba(46,230,197,.45),transparent 46%),radial-gradient(circle at 10% 86%,rgba(13,148,136,.55),transparent 52%),linear-gradient(135deg,#01211c 0%,#064e43 48%,#0a6b5c 78%,#01120f 100%)'},
+  {id:'purple', name:'Celebration purple', accent:'#f0abfc', accent2:'#a21caf',
+   bg:'radial-gradient(circle at 82% 12%,rgba(240,171,252,.45),transparent 46%),radial-gradient(circle at 12% 90%,rgba(162,28,175,.55),transparent 52%),linear-gradient(135deg,#1c0533 0%,#4c1d95 48%,#701a75 80%,#12021f 100%)'},
+  {id:'classic', name:'Classic panel', accent:'#ffd23f', accent2:'#f59e0b',
+   bg:'linear-gradient(135deg,#262833,#14161c)'}
+];
+const designOf = id => SLIDE_DESIGNS.find(d => d.id === id) || null;
+function cleanDesign(v, fallback) {
+  if (designOf(v)) return v;
+  return designOf(fallback) ? fallback : 'blue';
+}
+// Sensible default design from the words on the slide, so old saved
+// announcements and plan items (no design saved) open in a fitting look.
+function guessDesign(title, tpl) {
+  const t = String(title || '').toLowerCase();
+  if (/offering|giving|tithe|thanksgiving|harvest/.test(t)) return 'gold';
+  if (/prayer|vigil|intercession/.test(t)) return 'purple';
+  if (/youth|young|teen/.test(t)) return 'teal';
+  if (/birthday|celebrat|anniversary|wedding/.test(t)) return 'purple';
+  if (/revival|fire|glory|power|pentecost/.test(t)) return 'fire';
+  if (/bible study|teaching|class/.test(t)) return 'midnight';
+  return cleanDesign(tpl, 'blue');
+}
+// Headline with the last word picked out in the accent treatment, flyer-style.
+function accentTitle(title) {
+  const words = String(title || '').trim().split(/\s+/).filter(Boolean);
+  if (words.length < 2) return escH(title || '');
+  return escH(words.slice(0, -1).join(' ')) + ' <span class="accword">' + escH(words[words.length - 1]) + '</span>';
+}
+
+// Announcement templates (Notices): ready-made wording. Picking one fills
+// the form with sensible starting words and selects its slide design; the
 // operator edits, then shows/saves as usual. Saved announcements remember
-// their design id in `tpl`; old ones without it render exactly as before.
-// Accents are chosen dark/light enough to stay readable on the verse-box
-// background in every theme (checked in tests).
+// their template in `tpl` and their design in `design`; old ones without a
+// design get the template's design (or a guessed one) automatically.
 const ANN_TEMPLATES = [
-  {id:'classic', name:'Blank / classic', kick:'Announcement', accent:'#ffd23f', accent2:'#f59e0b', title:'', when:'', where:'', details:[]},
-  {id:'welcome', name:'Welcome', kick:'You are welcome', accent:'#2ee6c5', accent2:'#20b9e6', title:'Welcome to church!', when:'Today', where:'Main auditorium', details:['We are glad you are here','Please see an usher if you need anything']},
-  {id:'offering', name:'Offering', kick:'Giving', accent:'#fbbf24', accent2:'#b45309', title:'Offering time', when:'', where:'', details:['Give as the Lord has blessed you','Thank you for your generosity']},
-  {id:'prayer', name:'Prayer', kick:'Let us pray', accent:'#a78bfa', accent2:'#6d28d9', title:'Prayer meeting', when:'Wednesday, 6:30 pm', where:'Main auditorium', details:['Come and let us seek God together','Bring a friend']},
-  {id:'biblestudy', name:'Bible study', kick:'Digging deep', accent:'#38bdf8', accent2:'#2563eb', title:'Bible study', when:'Tuesday, 6:30 pm', where:'', details:['Bring your Bible and a notebook','Questions are welcome']},
-  {id:'youth', name:'Youth service', kick:'Young and on fire', accent:'#fb7185', accent2:'#e11d48', title:'Youth service', when:'Friday, 5:00 pm', where:'Youth hall', details:['Music, word and fellowship','Invite a friend']},
-  {id:'thanksgiving', name:'Thanksgiving', kick:'With grateful hearts', accent:'#f59e0b', accent2:'#92400e', title:'Thanksgiving service', when:'', where:'', details:['Come with your thanksgiving offering','Testimonies are welcome']},
-  {id:'event', name:'Special programme', kick:'Special programme', accent:'#34d399', accent2:'#047857', title:'Special programme', when:'', where:'', details:['Ministering: ','Do not miss it']},
-  {id:'birthday', name:'Birthday / celebration', kick:'Celebration', accent:'#f472b6', accent2:'#be185d', title:'Happy birthday!', when:'', where:'', details:['We celebrate you today','May God bless your new year']}
+  {id:'classic', name:'Blank / classic', design:'classic', kick:'Announcement', accent:'#ffd23f', accent2:'#f59e0b', title:'', when:'', where:'', details:[]},
+  {id:'welcome', name:'Welcome', design:'blue', kick:'You are welcome', accent:'#2ee6c5', accent2:'#20b9e6', title:'Welcome to church!', when:'Today', where:'Main auditorium', details:['We are glad you are here','Please see an usher if you need anything']},
+  {id:'offering', name:'Offering', design:'gold', kick:'Giving', accent:'#fbbf24', accent2:'#b45309', title:'Offering time', when:'', where:'', details:['Give as the Lord has blessed you','Thank you for your generosity']},
+  {id:'prayer', name:'Prayer', design:'purple', kick:'Let us pray', accent:'#a78bfa', accent2:'#6d28d9', title:'Prayer meeting', when:'Wednesday, 6:30 pm', where:'Main auditorium', details:['Come and let us seek God together','Bring a friend']},
+  {id:'biblestudy', name:'Bible study', design:'midnight', kick:'Digging deep', accent:'#38bdf8', accent2:'#2563eb', title:'Bible study', when:'Tuesday, 6:30 pm', where:'', details:['Bring your Bible and a notebook','Questions are welcome']},
+  {id:'youth', name:'Youth service', design:'teal', kick:'Young and on fire', accent:'#fb7185', accent2:'#e11d48', title:'Youth service', when:'Friday, 5:00 pm', where:'Youth hall', details:['Music, word and fellowship','Invite a friend']},
+  {id:'thanksgiving', name:'Thanksgiving', design:'fire', kick:'With grateful hearts', accent:'#f59e0b', accent2:'#92400e', title:'Thanksgiving service', when:'', where:'', details:['Come with your thanksgiving offering','Testimonies are welcome']},
+  {id:'event', name:'Special programme', design:'purple', kick:'Special programme', accent:'#34d399', accent2:'#047857', title:'Special programme', when:'', where:'', details:['Ministering: ','Do not miss it']},
+  {id:'birthday', name:'Birthday / celebration', design:'purple', kick:'Celebration', accent:'#f472b6', accent2:'#be185d', title:'Happy birthday!', when:'', where:'', details:['We celebrate you today','May God bless your new year']}
 ];
 const annTemplate = (id, custom) => ANN_TEMPLATES.find(t => t.id === id) ||
   (Array.isArray(custom) ? custom.find(t => t && t.id === id) : null) || null;
@@ -154,6 +211,8 @@ function cleanAnn(a, custom) {
     details:(Array.isArray(a.details) ? a.details : []).map(x => String(x).slice(0, 200)).filter(Boolean).slice(0, 8)};
   const t = annTemplate(a.tpl, custom);
   if (t && t.id !== 'classic') out.tpl = t.id;
+  out.design = cleanDesign(a.design, t ? t.design : guessDesign(out.title));
+  if (typeof a.imgId === 'string' && /^[\w:-]+$/.test(a.imgId)) out.imgId = a.imgId;
   return out;
 }
 // Pure decision for the "update ready" notice, kept separate so it is testable:
@@ -252,6 +311,7 @@ function cleanPlanData(raw) {
       if (typeof it.imgId === 'string' && /^[\w-]+$/.test(it.imgId)) out.imgId = it.imgId;
       if (typeof it.songId === 'string' && /^[\w-]+$/.test(it.songId)) out.songId = it.songId;
       if (typeof it.tpl === 'string' && /^[\w-]+$/.test(it.tpl)) out.tpl = it.tpl;
+      if (designOf(it.design)) out.design = it.design;
       return out;
     }).filter(Boolean)
   }));
@@ -272,7 +332,7 @@ function ensurePlanIds(plan) {
 // ---------- shared state: the control window owns it, screens mirror it ----------
 const S = {
   verse:null, show:false, pos:store.get('pos','left'),
-  ann:null, annShow:false, annCustom:store.get('annTemplates', []),
+  ann:null, annShow:false, annBg:null, annCustom:store.get('annTemplates', []),
   bg:{kind:'preset',i:store.get('bg',0)}, streamBg:store.get('streamBg','camera'),
   media:{file:null,playing:false,t:0}, mediaOn:store.get('mediaOn',{presentation:true,center:true,stream:true}), mverse:false,
   caps:store.get('caps',false), capsOn:store.get('capsOn',{presentation:false,stream:true}), caption:'',
@@ -307,7 +367,7 @@ if (!Array.isArray(S.outputs) || !S.outputs.length) S.outputs = DEFAULT_OUTPUTS.
   try { localStorage.removeItem('cp.timerPrev'); } catch (e) {} }
 document.documentElement.dataset.theme = cleanTheme(S.theme);
 let chan = null; try { chan = 'BroadcastChannel' in window ? new BroadcastChannel('church-presenter') : null; } catch (e) {} // may be unavailable on file://
-const shared = () => ({verse:S.verse,show:S.show,pos:S.pos,ann:S.ann,annShow:S.annShow,annCustom:S.annCustom,bg:S.bg,streamBg:S.streamBg,media:S.media,mediaOn:S.mediaOn,mverse:S.mverse,caps:S.caps,capsOn:S.capsOn,caption:S.caption,layout:S.layout,outputs:S.outputs,look:S.look,theme:cleanTheme(S.theme),overlays:cleanOverlays(S.overlays),scr:S.scr,textSize:S.textSize,outSize:S.outSize,topStrip:S.topStrip,streamVerse:S.streamVerse,slide:S.slide,slideShow:S.slideShow,black:S.black,logoShow:S.logoShow,logo:S.logo,ticker:S.ticker,tickerOn:S.tickerOn,alert:S.alert,timer:S.timer,next:S.next,captionTr:S.captionTr});
+const shared = () => ({verse:S.verse,show:S.show,pos:S.pos,ann:S.ann,annShow:S.annShow,annBg:S.annBg,annCustom:S.annCustom,bg:S.bg,streamBg:S.streamBg,media:S.media,mediaOn:S.mediaOn,mverse:S.mverse,caps:S.caps,capsOn:S.capsOn,caption:S.caption,layout:S.layout,outputs:S.outputs,look:S.look,theme:cleanTheme(S.theme),overlays:cleanOverlays(S.overlays),scr:S.scr,textSize:S.textSize,outSize:S.outSize,topStrip:S.topStrip,streamVerse:S.streamVerse,slide:S.slide,slideShow:S.slideShow,black:S.black,logoShow:S.logoShow,logo:S.logo,ticker:S.ticker,tickerOn:S.tickerOn,alert:S.alert,timer:S.timer,next:S.next,captionTr:S.captionTr});
 let frozen = false;
 // Output sync has two paths. BroadcastChannel is primary (https/localhost, and
 // it can carry File objects for videos/backgrounds/logo). As a fallback — the
@@ -329,7 +389,8 @@ function sharedForStorage() {
   if (s.bg && s.bg.kind === 'file') s.bg = {kind:'preset', i:0};
   if (s.media) s.media = {file:null, playing:false, t:0};
   s.logo = null; s.logoShow = false;
-  if (s.slide) s.slide = {...s.slide, img:null};
+  if (s.annBg) s.annBg = {id:s.annBg.id, file:null};
+  if (s.slide) s.slide = {...s.slide, img:null, bgImg:null};
   return s;
 }
 function send(force) {
@@ -346,6 +407,17 @@ const revokeUrl = f => { const k = fileKey(f); if (urls[k]) { try { URL.revokeOb
 const urls = {};
 const urlFor = f => urls[fileKey(f)] || (urls[fileKey(f)] = URL.createObjectURL(f));
 
+const slidePicCache = {};
+function slidePic(id, file, stage) {
+  if (!id) return null;
+  if (file) { slidePicCache[id] = file; return file; }
+  if (slidePicCache[id]) return slidePicCache[id];
+  if (!slidePicCache['loading:' + id]) {
+    slidePicCache['loading:' + id] = true;
+    idbFiles.get(id).then(b => { const f = asFile(b, id); if (f) { slidePicCache[id] = f; if (stage) stage.render(); } });
+  }
+  return null;
+}
 class Stage {
   constructor(root, role, opts = {}) {
     this.root = root; this.fixedRole = role; this.pos = opts.pos || null; this.preview = !!opts.preview; this.sample = !!opts.sample; this.master = false;
@@ -354,15 +426,15 @@ class Stage {
       <video class="media" playsinline></video><div class="mlabel"></div>
       <div class="ovl" aria-hidden="true"><div class="ovl-glow"></div><div class="ovl-scrim-top"></div><div class="ovl-scrim-bottom"></div><div class="ovl-vignette"></div><div class="ovl-clock"><span class="ovl-time"></span><span class="ovl-date"></span></div><div class="ovl-timer"></div></div>
       <div class="verse"><div class="vref"></div><div class="vtxt"></div><div class="vver">KJV</div><div class="vpage"></div></div>
-      <div class="ann"><div class="adeco" aria-hidden="true"></div><div class="akick">Announcement</div><div class="atitle"></div><div class="ameta"></div><ul class="adet"></ul></div>
+      <div class="ann"><img class="abgimg" alt="" hidden><div class="adeco" aria-hidden="true"></div><div class="akick">Announcement</div><div class="atitle"></div><div class="ameta"></div><ul class="adet"></ul></div>
       <div class="cap"><span></span></div>
-      <div class="slide"><img class="simg" alt="" hidden><div class="spanel"><div class="stitle"></div><div class="sbody"></div></div></div>
+      <div class="slide"><img class="sbgimg" alt="" hidden><img class="simg" alt="" hidden><div class="spanel"><div class="skick"></div><div class="stitle"></div><div class="sbody"></div></div></div>
       <div class="logo"><img alt=""></div><div class="ticker"><span></span></div><div class="blackout"></div><div class="alertbar"></div>
       <div class="stageview"><div class="clock"><span class="now"></span><span class="tmr"></span></div><div class="cur"></div><div class="nxt"></div></div>`;
     const q = s => root.querySelector(s);
     Object.assign(this, {bgEl:q('.bg'), img:q('.bgimg'), vid:q('.bgvid'), cam:q('.cam'), camlabel:q('.camlabel'), media:q('.media'), mlabel:q('.mlabel'), V:q('.verse'), vref:q('.vref'), vtxt:q('.vtxt'), vpage:q('.vpage'), A:q('.ann'), atitle:q('.atitle'), ameta:q('.ameta'), adet:q('.adet'), cap:q('.cap'), capText:q('.cap span'), ovl:q('.ovl'), ovlClock:q('.ovl-clock'), ovlTime:q('.ovl-time'), ovlDate:q('.ovl-date'), ovlTimer:q('.ovl-timer')});
     this.bgKey = ''; this.mediaKey = ''; this.verseKey = ''; this.annKey = ''; this.slideKey = ''; this.logoKey = '';
-    Object.assign(this, {akick:q('.akick'), SL:q('.slide'), simg:q('.simg'), stitle:q('.stitle'), sbody:q('.sbody'), LG:q('.logo'), lgimg:q('.logo img'), TK:q('.ticker'), tktext:q('.ticker span'), BO:q('.blackout'), AL:q('.alertbar'), SV:q('.stageview')});
+    Object.assign(this, {akick:q('.akick'), abgimg:q('.abgimg'), SL:q('.slide'), simg:q('.simg'), sbgimg:q('.sbgimg'), skick:q('.skick'), stitle:q('.stitle'), sbody:q('.sbody'), LG:q('.logo'), lgimg:q('.logo img'), TK:q('.ticker'), tktext:q('.ticker span'), BO:q('.blackout'), AL:q('.alertbar'), SV:q('.stageview')});
     this.media.muted = true;
     new ResizeObserver(() => this.fit()).observe(root);
   }
@@ -489,20 +561,32 @@ class Stage {
       }
       this.V.className = 'verse scr scr-h-center scr-v-middle show';
     }
-    // announcement
+    // announcement: a full-screen designed slide on the presentation,
+    // center and side screens; a readable lower-third (design accents) on
+    // the livestream, so the camera is never covered.
     const atpl = S.ann ? annTemplate(S.ann.tpl, S.annCustom) : null;
-    this.A.className = 'ann' + (role === 'stream' ? ' lower' : '') + (atpl && atpl.id !== 'classic' ? ' tpl tpl-' + atpl.id : '');
-    if (atpl) { this.A.style.setProperty('--ann-acc', atpl.accent); this.A.style.setProperty('--ann-acc2', atpl.accent2 || atpl.accent); }
+    const adesign = S.ann ? designOf(cleanDesign(S.ann.design, atpl ? atpl.design : guessDesign(S.ann.title))) : null;
+    const aFull = !!(adesign && adesign.id !== 'classic' && role !== 'stream');
+    this.A.className = 'ann' + (role === 'stream' ? ' lower' : '') +
+      (atpl && atpl.id !== 'classic' ? ' tpl tpl-' + atpl.id : '') +
+      (adesign ? ' design-' + adesign.id : '') + (aFull ? ' design' : '');
+    const aacc = adesign || atpl;
+    if (aacc) { this.A.style.setProperty('--ann-acc', aacc.accent); this.A.style.setProperty('--ann-acc2', aacc.accent2 || aacc.accent); }
     else { this.A.style.removeProperty('--ann-acc'); this.A.style.removeProperty('--ann-acc2'); }
-    const ak = JSON.stringify(S.ann);
+    const annPic = S.ann && aFull ? slidePic(S.ann.imgId, S.annBg && S.annBg.id === S.ann.imgId ? S.annBg.file : null, this) : null;
+    this.A.classList.toggle('has-bgimg', !!annPic);
+    const ak = JSON.stringify(S.ann) + '|' + aFull + '|' + fileKey(annPic);
     if (S.ann && ak !== this.annKey) {
       this.annKey = ak;
       this.akick.textContent = atpl ? atpl.kick : 'Announcement';
-      this.atitle.textContent = S.ann.title || '';
+      if (aFull) this.atitle.innerHTML = accentTitle(S.ann.title || '');
+      else this.atitle.textContent = S.ann.title || '';
       this.ameta.innerHTML = [S.ann.when, S.ann.where].filter(Boolean).map(x => `<span>${escH(x)}</span>`).join('');
       this.adet.innerHTML = (S.ann.details || []).filter(Boolean).slice(0, 5).map(x => `<li>${escH(x)}</li>`).join('');
+      if (annPic) { this.abgimg.src = urlFor(annPic); this.abgimg.hidden = false; }
+      else { this.abgimg.hidden = true; this.abgimg.removeAttribute('src'); }
     }
-    this.A.classList.toggle('show', role !== 'center' && !!(S.annShow && S.ann && !hideForMedia));
+    this.A.classList.toggle('show', role !== 'stage' && !!(S.annShow && S.ann && !hideForMedia));
     // captions
     const capOn = S.caps && S.capsOn[role] && S.caption && role !== 'center' && !(S.annShow && role === 'stream');
     this.cap.classList.toggle('show', !!capOn);
@@ -515,16 +599,31 @@ class Stage {
   }
   extras(role, hideForMedia) {
     // slides (text, song, notes, pictures)
-    const sl = S.slide, sk = sl ? JSON.stringify([sl.title, sl.lines, sl.kicker, fileKey(sl.img)]) : '';
+    const sl = S.slide;
+    // Plan text slides get the full-screen design treatment, like
+    // announcements. Songs, notes, points and picture slides are unchanged.
+    const sdesign = sl && sl.kind === 'text' ? designOf(cleanDesign(sl.design, guessDesign(sl.title))) : null;
+    const sFull = !!(sdesign && sdesign.id !== 'classic' && role !== 'stream');
+    const slidePicFile = sl && sFull ? slidePic(sl.imgId, sl.bgImg, this) : null;
+    const sk = sl ? JSON.stringify([sl.title, sl.lines, sl.kicker, sl.kind, sl.design, fileKey(sl.img), fileKey(slidePicFile), sFull]) : '';
     if (sk !== this.slideKey) {
       this.slideKey = sk;
-      this.stitle.textContent = sl ? sl.title || '' : '';
+      if (sFull) this.stitle.innerHTML = accentTitle(sl.title || '');
+      else this.stitle.textContent = sl ? sl.title || '' : '';
+      this.skick.textContent = sFull ? (sl.kicker || '') : '';
       this.sbody.textContent = sl ? (sl.lines || []).join('\n') : '';
       this.SL.dataset.kicker = sl && sl.kicker ? sl.kicker : '';
       if (sl && sl.img) { this.simg.src = urlFor(sl.img); this.simg.hidden = false; } else { this.simg.hidden = true; this.simg.removeAttribute('src'); }
+      if (slidePicFile) { this.sbgimg.src = urlFor(slidePicFile); this.sbgimg.hidden = false; }
+      else { this.sbgimg.hidden = true; this.sbgimg.removeAttribute('src'); }
     }
-    this.SL.className = 'slide' + (role === 'stream' ? ' lower' : '') + (sl && sl.kind ? ' ' + sl.kind : '') + (sl && sl.img ? ' has-img' : '');
-    this.SL.classList.toggle('show', role !== 'center' && role !== 'stage' && !!(S.slideShow && sl && !hideForMedia));
+    this.SL.className = 'slide' + (role === 'stream' ? ' lower' : '') + (sl && sl.kind ? ' ' + sl.kind : '') +
+      (sl && sl.img ? ' has-img' : '') + (sdesign ? ' design-' + sdesign.id : '') + (sFull ? ' design' : '') +
+      (slidePicFile ? ' has-bgimg' : '');
+    if (sdesign) { this.SL.style.setProperty('--ann-acc', sdesign.accent); this.SL.style.setProperty('--ann-acc2', sdesign.accent2 || sdesign.accent); }
+    // text slides show on the center wall too (full-screen design);
+    // songs/notes/pictures keep their previous screens
+    this.SL.classList.toggle('show', role !== 'stage' && (role !== 'center' || (sl && sl.kind === 'text')) && !!(S.slideShow && sl && !hideForMedia));
     // captions with an optional translation underneath
     this.cap.innerHTML = S.captionTr ? `<span><small>${escH(S.caption)}</small>${escH(S.captionTr)}</span>` : `<span>${escH(S.caption)}</span>`;
     // logo, ticker, alert, black
@@ -563,8 +662,18 @@ class Stage {
     }
     if (S.ann) {
       const A = this.A; let s = 1; this.A.style.fontSize = '';
-      for (const el of [this.atitle, this.adet]) el.style.zoom = '';
-      for (let i = 0; i < 8 && A.scrollHeight > A.clientHeight + 1; i++) { s *= .88; this.atitle.style.zoom = s; this.adet.style.zoom = s; }
+      const els = [this.akick, this.atitle, this.ameta, this.adet];
+      for (const el of els) el.style.zoom = '';
+      const overA = () => A.scrollHeight > A.clientHeight + 1 || A.scrollWidth > A.clientWidth + 1;
+      for (let i = 0; i < 14 && overA(); i++) { s *= .9; for (const el of els) el.style.zoom = s; }
+    }
+    if (S.slide && S.slide.kind === 'text' && this.SL.classList.contains('design')) {
+      const SL = this.SL; let s = 1;
+      const els = [this.skick, this.stitle, this.sbody];
+      for (const el of els) el.style.zoom = '';
+      const panel = this.SL.querySelector('.spanel');
+      const overS = () => panel.scrollHeight > panel.clientHeight + 1 || panel.scrollWidth > panel.clientWidth + 1;
+      for (let i = 0; i < 14 && overS(); i++) { s *= .9; for (const el of els) el.style.zoom = s; }
     }
   }
 }
@@ -816,6 +925,7 @@ async function initConsole() {
       accent:/^#[0-9a-f]{6}$/i.test(t.accent || '') ? t.accent : '#ffd23f',
       accent2:/^#[0-9a-f]{6}$/i.test(t.accent2 || '') ? t.accent2 : '#f59e0b',
       title:String(t.title || ''), when:String(t.when || ''), where:String(t.where || ''),
+      design:cleanDesign(t.design, guessDesign(t.title)),
       details:(Array.isArray(t.details) ? t.details : []).map(String).slice(0, 8)}));
   let saved = (Array.isArray(store.get('announcements', [])) ? store.get('announcements', []) : [])
     .map(a => cleanAnn(a, S.annCustom)).filter(a => a && a.title);
@@ -1089,14 +1199,7 @@ async function initConsole() {
 
   // Files kept on this computer (backdrops, media list, logo, plan pictures)
   // live in IndexedDB; their names/order live in localStorage via store.
-  const idb = {
-    db: null,
-    open() { return this.db || (this.db = new Promise((ok, no) => { const r = indexedDB.open('church-presenter', 1); r.onupgradeneeded = () => r.result.createObjectStore('files'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); })); },
-    async put(k, v) { try { const d = await this.open(); await new Promise((ok, no) => { const t = d.transaction('files', 'readwrite'); t.objectStore('files').put(v, k); t.oncomplete = ok; t.onerror = () => no(t.error); t.onabort = () => no(t.error); }); return true; } catch (e) { return false; } },
-    async del(k) { try { const d = await this.open(); d.transaction('files', 'readwrite').objectStore('files').delete(k); } catch (e) {} },
-    async get(k) { try { const d = await this.open(); return await new Promise(ok => { const r = d.transaction('files').objectStore('files').get(k); r.onsuccess = () => ok(r.result || null); r.onerror = () => ok(null); }); } catch (e) { return null; } }
-  };
-  const asFile = (blob, id) => blob ? (blob instanceof File ? blob : new File([blob], id, {type:blob.type, lastModified:0})) : null;
+  const idb = idbFiles;
 
   // ---------- backdrops ----------
   // The operator's own backdrop pictures/videos are kept on this computer
@@ -1234,12 +1337,45 @@ async function initConsole() {
   $('results').onclick = e => { const b = e.target.closest('button'); if (b) showRef(found[+b.dataset.i], 'typed'); };
 
   // ---------- announcements ----------
-  let annTpl = ''; // design selected in the template picker ('' = classic)
-  const form = () => cleanAnn({title:$('a-title').value.trim(), when:$('a-when').value.trim(), where:$('a-where').value.trim(), details:$('a-det').value.split('\n').map(s => s.trim()).filter(Boolean), tpl:annTpl}, S.annCustom);
-  const fill = a => { $('a-title').value = a.title || ''; $('a-when').value = a.when || ''; $('a-where').value = a.where || ''; $('a-det').value = (a.details || []).join('\n'); annTpl = a.tpl || ''; drawAnnTpl(); };
+  let annTpl = ''; // wording template selected in the picker ('' = blank)
+  let annDesign = 'blue', annImgId = '';
+  const form = () => cleanAnn({title:$('a-title').value.trim(), when:$('a-when').value.trim(), where:$('a-where').value.trim(), details:$('a-det').value.split('\n').map(s => s.trim()).filter(Boolean), tpl:annTpl, design:annDesign, imgId:annImgId}, S.annCustom);
+  const fill = a => { $('a-title').value = a.title || ''; $('a-when').value = a.when || ''; $('a-where').value = a.where || ''; $('a-det').value = (a.details || []).join('\n');
+    annTpl = a.tpl || ''; const t = annTemplate(annTpl, S.annCustom);
+    annDesign = cleanDesign(a.design, t ? t.design : guessDesign(a.title)); annImgId = a.imgId || '';
+    drawAnnTpl(); drawAnnDesign(); };
+  // visual design swatches, shared by Notices and the Plan editor
+  const designSwatches = (current, attr) => SLIDE_DESIGNS.map(d =>
+    `<button type="button" class="design-swatch" ${attr}="${d.id}" aria-pressed="${current === d.id}" title="Use the ${escH(d.name)} slide design" style="background:${d.bg}"><span class="ds-aa" style="color:${d.accent}">Aa</span><span class="ds-name">${escH(d.name)}</span></button>`).join('');
+  function drawAnnDesign() {
+    $('anndesign').innerHTML = designSwatches(annDesign, 'data-anndesign');
+    $('a-bgremove').hidden = !annImgId;
+    $('a-bgname').textContent = annImgId ? 'Your picture is behind this slide.' : '';
+  }
+  $('anndesign').onclick = e => {
+    const b = e.target.closest('[data-anndesign]'); if (!b) return;
+    annDesign = cleanDesign(b.dataset.anndesign); drawAnnDesign();
+    if (S.annShow) { S.ann = form(); changed(); }
+    status(designOf(annDesign).name + ' design chosen for this announcement.');
+  };
+  $('a-bgfile').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    if (!/^image\//.test(f.type || '')) { status('That file is not a picture, so it was not used as the slide background.'); return; }
+    annImgId = 'annbg:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    f._id = annImgId; S.annBg = {id:annImgId, file:f};
+    const kept = await idb.put(annImgId, f);
+    drawAnnDesign();
+    if (S.annShow) { S.ann = form(); changed(); }
+    status(kept ? 'Your picture is now behind this announcement slide.' : 'Picture is showing now, but this browser could not keep it for next time.');
+  };
+  $('a-bgremove').onclick = () => {
+    annImgId = ''; drawAnnDesign();
+    if (S.annShow) { S.ann = form(); changed(); }
+    status('Background picture removed. The design colours are behind the slide again.');
+  };
   function drawAnnTpl() {
     const all = [...ANN_TEMPLATES, ...(Array.isArray(S.annCustom) ? S.annCustom : [])];
-    $('anntpl').innerHTML = all.map(t => `<span class="tplwrap"><button type="button" data-anntpl="${escH(t.id)}" aria-pressed="${(annTpl || 'classic') === t.id}" style="--ta:${escH(t.accent2 || t.accent)};--tb:${escH(t.accent)}" title="Use the ${escH(t.name)} design"><span class="tpl-kick">${escH(t.kick)}</span><span class="tpl-name">${escH(t.name)}</span></button>${t.custom ? `<button type="button" class="tpl-del" data-anntpl-del="${escH(t.id)}" aria-label="Delete my ${escH(t.name)} template" title="Delete this template">✕</button>` : ''}</span>`).join('');
+    $('anntpl').innerHTML = all.map(t => `<span class="tplwrap"><button type="button" data-anntpl="${escH(t.id)}" aria-pressed="${(annTpl || 'classic') === t.id}" style="--ta:${escH(t.accent2 || t.accent)};--tb:${escH(t.accent)};background:${(designOf(t.design) || SLIDE_DESIGNS[0]).bg}" title="Use the ${escH(t.name)} template"><span class="tpl-kick">${escH(t.kick)}</span><span class="tpl-name">${escH(t.name)}</span></button>${t.custom ? `<button type="button" class="tpl-del" data-anntpl-del="${escH(t.id)}" aria-label="Delete my ${escH(t.name)} template" title="Delete this template">✕</button>` : ''}</span>`).join('');
   }
   $('anntpl').onclick = e => {
     const del = e.target.closest('[data-anntpl-del]');
@@ -1250,16 +1386,17 @@ async function initConsole() {
       return; }
     const b = e.target.closest('[data-anntpl]'); if (!b) return;
     const t = annTemplate(b.dataset.anntpl, S.annCustom); if (!t) return;
-    fill({title:t.title, when:t.when, where:t.where, details:t.details, tpl:t.id === 'classic' ? '' : t.id});
+    fill({title:t.title, when:t.when, where:t.where, details:t.details, tpl:t.id === 'classic' ? '' : t.id, design:t.design});
     if (S.annShow) { S.ann = form(); changed(); }
-    status(t.id === 'classic' ? 'Classic announcement design. Fill in the words below.' : t.name + ' design chosen. Edit the words below, then Show announcement.');
+    status(t.name + ' template chosen (' + designOf(t.design).name + ' design). Edit the words below, then Show announcement.');
     $('a-title').focus();
   };
   $('a-savetpl').onclick = () => {
     const a = form(); if (!a.title) { status('Give the announcement a title first, then save it as your template.'); return; }
     const base = annTemplate(annTpl, S.annCustom) || ANN_TEMPLATES[0];
+    const d = designOf(annDesign) || designOf(base.design) || SLIDE_DESIGNS[0];
     const t = {id:'custom-' + Date.now().toString(36), custom:true, name:a.title.slice(0, 40),
-      kick:base.kick, accent:base.accent, accent2:base.accent2 || base.accent,
+      kick:base.kick, accent:d.accent, accent2:d.accent2 || d.accent, design:d.id,
       title:a.title, when:a.when, where:a.where, details:a.details};
     S.annCustom = [...(Array.isArray(S.annCustom) ? S.annCustom : []), t];
     try { localStorage.setItem('cp.annTemplates', JSON.stringify(S.annCustom)); }
@@ -1267,17 +1404,19 @@ async function initConsole() {
     annTpl = t.id; drawAnnTpl(); changed();
     status('Saved “' + t.name + '” as your template. It is in the template grid above.');
   };
-  drawAnnTpl();
+  drawAnnTpl(); drawAnnDesign();
   function drawAnnList() {
-    $('annlist').innerHTML = saved.map((a, i) => { const t = annTemplate(a.tpl, S.annCustom); return `<li><button data-i="${i}" title="Show announcement: ${escH(a.title || 'Untitled')}"><span>${escH(a.title || 'Untitled')}</span><small>${escH([t && t.id !== 'classic' ? t.name : '', a.when].filter(Boolean).join(' · '))}</small></button><button class="x" data-del="${i}" aria-label="Delete">✕</button></li>`; }).join('');
+    $('annlist').innerHTML = saved.map((a, i) => { const t = annTemplate(a.tpl, S.annCustom); const d = designOf(a.design); return `<li><button data-i="${i}" title="Show announcement: ${escH(a.title || 'Untitled')}"><span>${escH(a.title || 'Untitled')}</span><small>${escH([d ? d.name : (t && t.id !== 'classic' ? t.name : ''), a.when].filter(Boolean).join(' · '))}</small></button><button class="x" data-del="${i}" aria-label="Delete">✕</button></li>`; }).join('');
   }
   $('annform').onsubmit = e => { e.preventDefault(); const a = form(); if (!a.title) { status('Give the announcement a title first.'); return; } S.ann = a; S.annShow = true; S.slideShow = false; changed(); };
   $('a-hide').onclick = () => { S.annShow = false; changed(); };
   $('a-save').onclick = () => { const a = form(); if (!a.title) return; const i = saved.findIndex(x => x.title === a.title); if (i >= 0) saved[i] = a; else saved.unshift(a); store.set('announcements', saved); drawAnnList(); status('Saved “' + a.title + '”.'); };
   $('a-new').onclick = () => { fill({}); annBuf = ''; aiDraft = null; $('aistatus').textContent = ''; };
-  $('annlist').onclick = e => {
+  $('annlist').onclick = async e => {
     const d = e.target.closest('[data-del]'); if (d) { saved.splice(+d.dataset.del, 1); store.set('announcements', saved); drawAnnList(); return; }
-    const b = e.target.closest('button[data-i]'); if (!b) return; const a = saved[+b.dataset.i]; fill(a); S.ann = a; S.annShow = true; S.slideShow = false; changed();
+    const b = e.target.closest('button[data-i]'); if (!b) return; const a = saved[+b.dataset.i]; fill(a);
+    if (a.imgId && !(S.annBg && S.annBg.id === a.imgId && S.annBg.file)) { const f = asFile(await idb.get(a.imgId), a.imgId); if (f) S.annBg = {id:a.imgId, file:f}; }
+    S.ann = a; S.annShow = true; S.slideShow = false; changed();
   };
   // live typing updates the slide while it is showing
   for (const id of ['a-title', 'a-when', 'a-where', 'a-det']) $(id).addEventListener('input', () => { if (S.annShow) { S.ann = form(); changed(); } });
@@ -1342,7 +1481,7 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
       aiDraft = {title:out.title, when:out.when, where:out.where, details:(out.details || []).slice(0, 4)};
       fill(aiDraft);
       $('aistatus').textContent = 'AI updated the slide at ' + new Date().toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}) + '.';
-      if ($('annauto').checked) { S.ann = cleanAnn({...aiDraft, tpl:annTpl}, S.annCustom); S.annShow = true; S.slideShow = false; changed(); }
+      if ($('annauto').checked) { S.ann = cleanAnn({...aiDraft, tpl:annTpl, design:annDesign, imgId:annImgId}, S.annCustom); S.annShow = true; S.slideShow = false; changed(); }
     } catch (e) {
       const A = Anthropic;
       if (A && e instanceof A.AuthenticationError) $('aistatus').textContent = 'The API key was not accepted. Check it under “AI and settings”.';
@@ -1504,7 +1643,9 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   function slidesOf(it) {
     if (it.type === 'song') return parseSongSlides(it.text, it.title);
     if (it.type === 'notes') { const blocks = String(it.text || '').split(/\n\s*\n/); const parts = blocks.length > 1 ? blocks.map(lines) : lines(it.text).map(l => [l]); return parts.filter(p => p.length).map(p => ({title:it.title, lines:p})); }
-    if (it.type === 'text') return [{title:it.title, lines:lines(it.text)}];
+    if (it.type === 'text') return [{title:it.title, lines:lines(it.text), kind:'text',
+      design:cleanDesign(it.design, guessDesign(it.title)), imgId:it.imgId || '',
+      kicker:/welcome/i.test(it.title || '') ? 'You are welcome' : ''}];
     return [{title:it.title, lines:[]}];
   }
   const flat = () => { const out = []; plan.sections.forEach((s, si) => s.items.forEach((it, ii) => slidesOf(it).forEach((sl, k) => out.push({si, ii, k, it, sl})))); return out; };
@@ -1513,9 +1654,15 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     const it = plan.sections[si] && plan.sections[si].items[ii]; if (!it) return;
     cur = {si, ii, k};
     if (it.type === 'verse') { if (!P) { status(bibleMissingMsg()); } const r = P ? P.detect(it.text || it.title, 'typed', true).refs : []; if (r.length) showRef(r[r.length - 1], 'typed'); else status('Could not read the reference “' + (it.text || it.title) + '”.'); }
-    else if (it.type === 'ann') { const l = lines(it.text); S.ann = cleanAnn({title:it.title, when:l[0] || '', where:l[1] || '', details:l.slice(2), tpl:it.tpl}, S.annCustom); S.annShow = true; S.slideShow = false; S.show = false; }
+    else if (it.type === 'ann') { const l = String(it.text || '').split('\n').map(x => x.trim());
+      S.ann = cleanAnn({title:it.title, when:l[0] || '', where:l[1] || '', details:l.slice(2), tpl:it.tpl,
+        design:cleanDesign(it.design, guessDesign(it.title, it.tpl)), imgId:it.imgId || ''}, S.annCustom); // details filtered in cleanAnn
+      if (it.imgId && !(S.annBg && S.annBg.id === it.imgId && S.annBg.file)) { const f = asFile(await idb.get(it.imgId), it.imgId); if (f) S.annBg = {id:it.imgId, file:f}; }
+      S.annShow = true; S.slideShow = false; S.show = false; }
     else if (it.type === 'image') { const f = asFile(await idb.get(it.imgId), it.imgId); S.slide = {title:'', lines:[], img:f}; S.slideShow = true; S.show = false; S.annShow = false; if (!f) status('That picture is not saved on this computer. Edit the slide and choose it again.'); }
-    else { S.slide = slidesOf(it)[k]; S.slideShow = true; S.show = false; S.annShow = false; }
+    else { S.slide = slidesOf(it)[k];
+      if (it.type === 'text' && it.imgId) { const f = asFile(await idb.get(it.imgId), it.imgId); if (f) S.slide = {...S.slide, bgImg:f}; }
+      S.slideShow = true; S.show = false; S.annShow = false; }
     const f = flat(), n = f[posOf(cur) + 1];
     S.next = n ? (n.it.title || TYPES[n.it.type]) + (n.sl.label ? ' · ' + n.sl.label : '') + (n.sl.lines[0] ? ' · ' + n.sl.lines[0] : '') : '';
     followArm(); changed(); drawPlan();
@@ -1529,6 +1676,10 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   // ---- visual slide grid ----
   const thumbImgs = {};
   function thumbBg(it) {
+    if (it.type === 'text' || it.type === 'ann') {
+      const d = designOf(cleanDesign(it.design, guessDesign(it.title, it.tpl)));
+      if (d && d.id !== 'classic') return 'background:' + d.bg;
+    }
     if (it.type === 'image') return 'background:#14161c';
     if (S.bg && S.bg.kind === 'preset') { const p = BGS[S.bg.i] || BGS[0]; return 'background:' + p.c; }
     if (S.bg && S.bg.kind === 'file' && S.bg.file && S.bg.file.type.startsWith('image')) return "background-image:url('" + urlFor(S.bg.file) + "')";
@@ -1560,11 +1711,17 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
         lastKey = key;
       }
       const on = cur && cur.si === x.si && cur.ii === x.ii && cur.k === x.k && (S.slideShow || S.show || S.annShow);
-      const imgAttr = x.it.type === 'image' && x.it.imgId ? ` data-thumb-img="${escH(x.it.imgId)}"` : '';
+      const designed = (x.it.type === 'text' || x.it.type === 'ann') &&
+        cleanDesign(x.it.design, guessDesign(x.it.title, x.it.tpl)) !== 'classic';
+      const imgAttr = x.it.imgId && (x.it.type === 'image' || designed) ? ` data-thumb-img="${escH(x.it.imgId)}"` : '';
       const tpl = x.it.type === 'ann' ? annTemplate(x.it.tpl, S.annCustom) : null;
-      html += `<button type="button" class="slide-thumb${on ? ' cur' : ''}${tpl ? ' tpl-thumb' : ''}"${tpl ? ` style="--ta:${escH(tpl.accent)}"` : ''} data-grid="${x.si},${x.ii},${x.k}" aria-label="Show slide ${n}: ${escH(x.it.title || 'Untitled')}${x.sl.label ? ', ' + escH(x.sl.label) : ''}"${on ? ' aria-current="true"' : ''}>` +
+      const dsn = designed ? designOf(cleanDesign(x.it.design, guessDesign(x.it.title, x.it.tpl))) : null;
+      const firstLine = thumbLines(x.it, x.sl).split('\n')[0] || '';
+      html += `<button type="button" class="slide-thumb${on ? ' cur' : ''}${tpl ? ' tpl-thumb' : ''}${designed ? ' design-thumb' : ''}"${dsn ? ` style="--ta:${escH(dsn.accent)}"` : tpl ? ` style="--ta:${escH(tpl.accent)}"` : ''} data-grid="${x.si},${x.ii},${x.k}" aria-label="Show slide ${n}: ${escH(x.it.title || 'Untitled')}${x.sl.label ? ', ' + escH(x.sl.label) : ''}"${on ? ' aria-current="true"' : ''}>` +
         `<span class="thumb-bg" style="${thumbBg(x.it)}"${imgAttr}></span><span class="thumb-shade"></span>` +
-        `<span class="thumb-body">${x.sl.label ? `<span class="thumb-label">${escH(x.sl.label)}</span>` : ''}<span class="thumb-lines">${escH(thumbLines(x.it, x.sl))}</span></span>` +
+        (designed
+          ? `<span class="thumb-body thumb-designed"><span class="thumb-dtitle">${escH(x.it.title || 'Untitled')}</span>${firstLine ? `<span class="thumb-dline">${escH(firstLine)}</span>` : ''}</span>`
+          : `<span class="thumb-body">${x.sl.label ? `<span class="thumb-label">${escH(x.sl.label)}</span>` : ''}<span class="thumb-lines">${escH(thumbLines(x.it, x.sl))}</span></span>`) +
         `<span class="thumb-num">${n}</span></button>`;
     }
     el.innerHTML = html + '</div>';
@@ -1851,15 +2008,28 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
       drawSongs(); }
   };
   // editor
-  let editing = null;
+  let editing = null, edDesign = 'blue', edRemoveImg = false;
   $('ed-sec').innerHTML = SECTIONS.map(s => `<option>${s}</option>`).join('');
-  const edType = () => { $('ed-imgwrap').hidden = $('ed-type').value !== 'image'; $('ed-text').hidden = $('ed-type').value === 'image'; };
+  const drawEdDesign = () => { $('ed-design').innerHTML = designSwatches(edDesign, 'data-eddesign'); };
+  $('ed-design').onclick = e => { const b = e.target.closest('[data-eddesign]'); if (!b) return;
+    edDesign = cleanDesign(b.dataset.eddesign); drawEdDesign(); };
+  $('ed-imgremove').onclick = () => { edRemoveImg = true; $('ed-img').value = '';
+    $('ed-imgremove').hidden = true; status('Background picture will be removed when you save.'); };
+  const edType = () => { const t = $('ed-type').value;
+    $('ed-imgwrap').hidden = !(t === 'image' || t === 'text' || t === 'ann');
+    $('ed-text').hidden = t === 'image';
+    $('ed-designwrap').hidden = !(t === 'text' || t === 'ann');
+    $('ed-imglabel').textContent = t === 'image' ? 'Choose a picture' : 'Background picture (optional)';
+  };
   $('ed-type').onchange = () => { edType(); if ($('ed-type').value === 'verse' && !$('ed-text').value && S.verse) { $('ed-text').value = S.verse.ref; $('ed-title').value = S.verse.ref; } };
   function openEditor(si, ii) {
     editing = si == null ? null : {si, ii};
     const it = editing ? plan.sections[si].items[ii] : {type:'text', title:'', text:''};
     $('ed-type').value = it.type; $('ed-title').value = it.title || ''; $('ed-text').value = it.text || '';
     $('ed-sec').value = editing ? plan.sections[si].name : (cur ? plan.sections[cur.si].name : 'Opening');
+    edDesign = cleanDesign(it.design, guessDesign(it.title, it.tpl)); edRemoveImg = false;
+    $('ed-imgremove').hidden = !(editing && it.imgId && (it.type === 'text' || it.type === 'ann'));
+    drawEdDesign();
     $('ed-del').hidden = !editing; $('ed-img').value = ''; edType();
     $('editor').hidden = false; $('ed-title').focus();
   }
@@ -1869,9 +2039,15 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   $('editor').onsubmit = async e => {
     e.preventDefault();
     const old = editing ? plan.sections[editing.si].items[editing.ii] : null;
-    const it = {id:old ? old.id : 'i' + Date.now(), type:$('ed-type').value, title:$('ed-title').value.trim(), text:$('ed-text').value, imgId:old && old.imgId, songId:old && old.songId};
+    const it = {id:old ? old.id : 'i' + Date.now(), type:$('ed-type').value, title:$('ed-title').value.trim(), text:$('ed-text').value,
+      imgId:edRemoveImg ? '' : (old && old.imgId), songId:old && old.songId, tpl:old && old.tpl};
+    if (it.type === 'text' || it.type === 'ann') it.design = edDesign;
     const f = $('ed-img').files[0];
-    if (it.type === 'image' && f) { it.imgId = 'img' + Date.now(); await idb.put(it.imgId, f); if (!it.title) it.title = f.name.replace(/\.[^.]+$/, ''); }
+    if (f && (it.type === 'image' || it.type === 'text' || it.type === 'ann')) {
+      if (!/^image\//.test(f.type || '')) { status('That file is not a picture, so it was not used.'); return; }
+      it.imgId = 'img' + Date.now(); await idb.put(it.imgId, f);
+      if (it.type === 'image' && !it.title) it.title = f.name.replace(/\.[^.]+$/, '');
+    }
     if (it.type === 'image' && !it.imgId) { status('Choose a picture for this slide.'); return; }
     if (!it.title) it.title = lines(it.text)[0] || TYPES[it.type];
     const sec = plan.sections.find(s => s.name === $('ed-sec').value) || plan.sections[0];

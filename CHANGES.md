@@ -4,6 +4,43 @@ Fixes for the top issues in `edumfa-church-presenter-review.md` (2026-12-19).
 The original clone was not modified and nothing was pushed to GitHub.
 No licence was added — that decision is still the owner's to make (see below).
 
+## Update — slide designs (Build 2026-12-23 · slide designs)
+
+Requested from screenshots: announcement/text slides showed as a small
+dark panel centred on a plain backdrop; the operator wants full-screen
+designed slides like church flyers / pre-service template slides.
+Original CSS artwork inspired by that style — no copied flyer, template,
+text, logo or photo.
+
+- **Full-screen slide designs** for announcement slides (Notices) and
+  Plan text/announcement items: layered gradient/glow backgrounds,
+  huge headline typography with the last word picked out in an accent
+  serif-italic treatment, kicker line, supporting lines and a details
+  row. Six designs — Blue worship, Fire & glory, Royal gold, Midnight,
+  Fresh teal, Celebration purple — plus Classic panel (the old centred
+  box). Long titles auto-shrink; nothing clips at 16:9.
+- **Templates bring a design:** Welcome→Blue worship, Offering→Royal
+  gold, Prayer→Celebration purple, Bible study→Midnight, Youth→Fresh
+  teal, Thanksgiving→Fire & glory, Special programme/Birthday→
+  Celebration purple, Blank/classic→Classic panel. The operator can
+  switch design per announcement/item from visual swatches in Notices
+  and in the Plan item editor. Saved announcements, custom templates
+  and plan items remember their design; old saved items without one
+  get a fitting design from their template/title automatically.
+- **Your own picture** can sit behind an announcement or text slide
+  (full-bleed, darkened for readability), chosen in Notices or the Plan
+  editor and kept in IndexedDB on this computer; output windows load
+  it by id when the storage sync path cannot carry the file.
+- **Where it applies:** presentation, center wall and side screens get
+  the full-screen design (announcements and text slides now show on
+  the center wall too). The livestream keeps a readable lower-third in
+  the design's accent colours; verse slides, song/notes slides, stage
+  view, timer overlay and blackout are unchanged. Slide-grid
+  thumbnails show the design full-bleed with the slide title.
+- Asset version `20261223-slide-designs`, service worker cache
+  `church-presenter-v24`, build stamp "Build 2026-12-23 · slide
+  designs".
+
 ## Update — timer overlay (Build 2026-12-23 · timer overlay)
 
 Requested from screenshots of Stage view: when the timer comes on, the
