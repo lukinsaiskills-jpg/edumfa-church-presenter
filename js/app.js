@@ -3,8 +3,8 @@
 // version actually loaded (browsers and the service worker can cache the old one).
 // Bump ASSET_V with every release: it cache-busts css/js/data URLs in index.html,
 // loadBibleData() and the service worker precache list (keep all three in step).
-const BUILD = 'Build 2026-12-23 · upload fix';
-const ASSET_V = '20261223-upload-fix';
+const BUILD = 'Build 2026-12-23 · screen sync fix';
+const ASSET_V = '20261223-screen-sync-fix';
 const $ = id => document.getElementById(id);
 const escH = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let lastSaveWarnAt = 0;
@@ -479,16 +479,33 @@ if (!Array.isArray(S.outputs) || !S.outputs.length) S.outputs = DEFAULT_OUTPUTS.
   try { localStorage.removeItem('cp.timerPrev'); } catch (e) {} }
 document.documentElement.dataset.theme = cleanTheme(S.theme);
 let chan = null; try { chan = 'BroadcastChannel' in window ? new BroadcastChannel('church-presenter') : null; } catch (e) {} // may be unavailable on file://
-const shared = () => ({verse:S.verse,show:S.show,pos:S.pos,ann:S.ann,annShow:S.annShow,annBg:S.annBg,annCustom:S.annCustom,bg:S.bg,streamBg:S.streamBg,media:{...S.media,hasVideo:S.media.file ? S.media.file._hasVideo : undefined},mediaOn:S.mediaOn,mverse:S.mverse,caps:S.caps,capsOn:S.capsOn,caption:S.caption,layout:S.layout,outputs:S.outputs,look:S.look,theme:cleanTheme(S.theme),overlays:cleanOverlays(S.overlays),scr:S.scr,textSize:S.textSize,outSize:S.outSize,topStrip:S.topStrip,streamVerse:S.streamVerse,slide:S.slide,slideShow:S.slideShow,black:S.black,logoShow:S.logoShow,logo:S.logo,ticker:S.ticker,tickerOn:S.tickerOn,alert:S.alert,timer:S.timer,next:S.next,captionTr:S.captionTr});
+const shared = () => ({verse:S.verse,show:S.show,pos:S.pos,ann:S.ann,annShow:S.annShow,annBg:S.annBg,annCustom:S.annCustom,
+  bg:S.bg && S.bg.kind === 'file' ? {...S.bg, id:(S.bg.file && S.bg.file._id) || S.bg.id || '',
+    name:S.bg.file ? S.bg.file.name : S.bg.name || '', type:S.bg.file ? S.bg.file.type : S.bg.type || '',
+    rev:(S.bg.file && S.bg.file._rev) || S.bg.rev || 0} : S.bg,
+  streamBg:S.streamBg,
+  media:{...S.media, id:(S.media.file && S.media.file._id) || S.media.id || '',
+    name:S.media.file ? S.media.file.name : S.media.name || '',
+    type:S.media.file ? S.media.file.type : S.media.type || '',
+    hasVideo:S.media.file ? S.media.file._hasVideo : S.media.hasVideo},
+  mediaOn:S.mediaOn,mverse:S.mverse,caps:S.caps,capsOn:S.capsOn,caption:S.caption,layout:S.layout,outputs:S.outputs,look:S.look,theme:cleanTheme(S.theme),overlays:cleanOverlays(S.overlays),scr:S.scr,textSize:S.textSize,outSize:S.outSize,topStrip:S.topStrip,streamVerse:S.streamVerse,slide:S.slide,slideShow:S.slideShow,black:S.black,logoShow:S.logoShow,logo:S.logo,logoId:S.logo ? 'logo' : (S.logoId || ''),ticker:S.ticker,tickerOn:S.tickerOn,alert:S.alert,timer:S.timer,next:S.next,captionTr:S.captionTr});
 let frozen = false;
 // Output sync has two paths. BroadcastChannel is primary (https/localhost, and
 // it can carry File objects for videos/backgrounds/logo). As a fallback — the
 // best chance on file://, where BroadcastChannel may not link windows — the
 // control window also writes a JSON copy of the state to localStorage, and
 // output windows listen for 'storage' events. Files cannot go through JSON,
-// so the stored copy drops them (preset backdrop, no media/logo/slide picture);
-// a nonce stops the stored copy overwriting the richer BroadcastChannel state.
+// so the stored copy drops the File objects but keeps their IndexedDB ids,
+// and output windows load the exact same backdrop/media/logo/picture files
+// themselves. Every send carries a sequence number: the two paths can
+// deliver out of order, and an older copy must never overwrite a newer one
+// (that left a presenting screen on verse page 1 with a preset gradient
+// while the control preview showed page 2 over the uploaded backdrop).
+// Outputs also report the sequence they last applied in their hello, so the
+// control window re-sends whenever a screen is behind — divergence cannot
+// stick until the next change.
 const WIN_ID = Math.random().toString(36).slice(2);
+const WIN_START = Date.now();
 const SYNC_STATE_KEY = 'cp.sync.state', SYNC_HELLO_KEY = 'cp.sync.hello';
 let syncSeq = 0;
 const syncStore = {
@@ -503,19 +520,54 @@ const syncStore = {
 function sharedForStorage() {
   let s;
   try { s = JSON.parse(JSON.stringify(shared(), (k, v) => (typeof Blob !== 'undefined' && v instanceof Blob) ? null : v)); } catch (e) { return null; }
-  if (s.bg && s.bg.kind === 'file') s.bg = {kind:'preset', i:0};
-  if (s.media) s.media = {file:null, playing:false, t:0};
-  s.logo = null; s.logoShow = false;
+  // Keep the identity of every file so outputs resolve the same file from
+  // IndexedDB instead of silently falling back to a different backdrop.
+  if (s.bg && s.bg.kind === 'file') s.bg = {kind:'file', file:null, id:s.bg.id || '', name:s.bg.name || '', type:s.bg.type || '', rev:s.bg.rev || 0};
+  if (s.media) s.media = {file:null, id:s.media.id || '', name:s.media.name || '', type:s.media.type || '',
+    hasVideo:s.media.hasVideo, playing:!!s.media.playing, t:s.media.t || 0};
+  s.logo = null; // logoShow + logoId stay: the output loads the logo itself
   if (s.annBg) s.annBg = {id:s.annBg.id, file:null};
   if (s.slide) s.slide = {...s.slide, img:null, bgImg:null};
+  if (s.verse) s.verse = {...s.verse, bgImg:null};
   return s;
+}
+// Should an output apply this state copy? `last` is what it last applied
+// ({from, seq, at, via}). Same sender: only newer sequences, plus the rich
+// BroadcastChannel copy upgrading the stored copy of the same sequence.
+// A different sender (control window reloaded) wins only if it is not older.
+function syncAccept(msg, last, via) {
+  if (!msg || !msg.S || typeof msg.S !== 'object') return false;
+  if (!last || !last.from) return true;
+  const seq = +msg.seq || 0, from = msg.from || '', at = +msg.at || 0;
+  if (from === last.from) {
+    if (seq > last.seq) return true;
+    return seq === last.seq && via === 'bc' && last.via === 'storage';
+  }
+  return at >= last.at;
+}
+// Should the control window re-send after an output's hello? Yes when the
+// screen is new, behind the current sequence, following a previous control
+// window, or stuck on the stored copy while BroadcastChannel should have
+// delivered the rich one (throttled). Never while frozen — holding the
+// screens is the point of Freeze.
+function syncNeedsResend(hello, winId, seq, now, lastResendAt, isFrozen, winStart) {
+  if (isFrozen || !hello) return false;
+  // Following a previous control window (it reloaded): take over only if
+  // its last state predates this window, so two live control windows do
+  // not fight over the screens every few seconds.
+  if (hello.from && hello.from !== winId) return (+hello.appliedAt || 0) < (winStart || 0);
+  if ((+hello.seq || 0) < seq) return true;
+  return hello.via !== 'bc' && seq > 0 && now - (lastResendAt || 0) > 10000;
 }
 function send(force) {
   if ((frozen && !force) || ROLE) return;
-  const nonce = WIN_ID + '.' + (++syncSeq) + '.' + Date.now();
-  if (chan) try { chan.postMessage({type:'state', nonce, S:shared()}); } catch (e) {}
+  const msg = {type:'state', seq:++syncSeq, from:WIN_ID, at:Date.now()};
+  if (chan) try { chan.postMessage({...msg, S:shared()}); }
+    catch (e) { const now = Date.now();
+      if (now - lastSaveWarnAt > 8000) { lastSaveWarnAt = now;
+        status('A screen update could not be sent directly; screens will follow through browser storage instead.'); } }
   const slim = sharedForStorage();
-  if (slim) syncStore.set(SYNC_STATE_KEY, {type:'state', nonce, at:Date.now(), from:WIN_ID, S:slim});
+  if (slim) syncStore.set(SYNC_STATE_KEY, {...msg, S:slim});
 }
 
 // ---------- a screen ----------
@@ -524,17 +576,33 @@ const revokeUrl = f => { const k = fileKey(f); if (urls[k]) { try { URL.revokeOb
 const urls = {};
 const urlFor = f => urls[fileKey(f)] || (urls[fileKey(f)] = URL.createObjectURL(f));
 
-const slidePicCache = {};
-function slidePic(id, file, stage) {
-  if (!id) return null;
-  if (file) { slidePicCache[id] = file; return file; }
-  if (slidePicCache[id]) return slidePicCache[id];
-  if (!slidePicCache['loading:' + id]) {
-    slidePicCache['loading:' + id] = true;
-    idbFiles.get(id).then(b => { const f = asFile(b, id); if (f) { slidePicCache[id] = f; if (stage) stage.render(); } });
+// Resolve a file kept in IndexedDB by its key ('bg:<id>', 'm:<id>', 'logo',
+// or a slide picture id). Output windows use this when the storage sync
+// path could not carry the File itself, so they show the exact same
+// backdrop/media/logo/picture as the control preview. A miss retries with
+// backoff — the control window may still be saving a just-uploaded file —
+// instead of giving up and silently showing a different background.
+const idbFileCache = {};
+function idbFile(key, file, stage) {
+  if (!key) return file || null;
+  let e = idbFileCache[key];
+  if (!e) e = idbFileCache[key] = {file:null, tries:0, lastTry:0, waiting:new Set()};
+  if (file) { e.file = file; e.tries = 0; return file; }
+  if (e.file) return e.file;
+  if (stage) e.waiting.add(stage);
+  const now = Date.now();
+  if (!e.loading && e.tries < 12 && now - e.lastTry > Math.min(8000, 400 * Math.pow(2, e.tries))) {
+    e.loading = true; e.lastTry = now; e.tries++;
+    idbFiles.get(key).then(b => { e.loading = false;
+      const f = asFile(b, key);
+      if (f) { e.file = f; e.tries = 0;
+        for (const st of [...e.waiting]) { e.waiting.delete(st); try { st.render(); } catch (err) {} } }
+      else if (e.tries < 12) setTimeout(() => { for (const st of [...e.waiting]) idbFile(key, null, st); }, 600);
+    }).catch(() => { e.loading = false; });
   }
   return null;
 }
+const slidePic = (id, file, stage) => idbFile(id, file, stage);
 // The full-screen background behind a designed slide/announcement/verse.
 // One layer for every kind, so the background source (design artwork,
 // service backdrop, uploaded picture) behaves the same everywhere. The
@@ -638,7 +706,9 @@ class Stage {
     let bg = S.bg;
     if (role === 'stream') bg = S.streamBg === 'backdrop' ? S.bg : S.streamBg === 'green' ? {kind:'preset', i:9} : {kind:'camera'};
     if (alpha) bg = {kind:'none'};
-    const k = bg.kind === 'none' ? 'none' : bg.kind === 'preset' ? 'p' + bg.i : bg.kind === 'camera' ? 'cam' : 'f' + fileKey(bg.file);
+    const bgFile = bg.kind === 'file' ? idbFile(bg.id ? 'bg:' + bg.id : '', bg.file, this) : null;
+    const k = bg.kind === 'none' ? 'none' : bg.kind === 'preset' ? 'p' + bg.i : bg.kind === 'camera' ? 'cam'
+      : 'f' + (bg.id || '') + '|' + (bg.rev || 0) + '|' + (bgFile ? fileKey(bgFile) : 'loading');
     if (k !== this.bgKey) {
       this.bgKey = k;
       this.img.hidden = true; this.vid.hidden = true; this.vid.pause(); this.bgEl.hidden = false;
@@ -652,18 +722,19 @@ class Stage {
         // picture/video that cannot decode shows the gradient, never black.
         this.bgEl.style.background = BGS[1].c; this.bgEl.style.backgroundSize = '400% 400%'; this.bgEl.className = 'bg';
         this.root.style.setProperty('--vacc', '#ffd23f');
-        if (!this.badKeys[k]) {
-          if (bg.file.type.startsWith('video')) { this.vid.src = urlFor(bg.file); this.vid.hidden = false; this.vid.play().catch(() => {}); }
-          else { this.img.src = urlFor(bg.file); this.img.hidden = false; }
+        if (bgFile && !this.badKeys[k]) {
+          if ((bgFile.type || bg.type || '').startsWith('video')) { this.vid.src = urlFor(bgFile); this.vid.hidden = false; this.vid.play().catch(() => {}); }
+          else { this.img.src = urlFor(bgFile); this.img.hidden = false; }
         }
       }
     }
     // media
-    const mf = S.media.file, here = !!mf && !!S.mediaOn[role];
+    const mf = idbFile(S.media.id ? 'm:' + S.media.id : '', S.media.file, this);
+    const here = !!mf && !!S.mediaOn[role];
     // Audio (an MP3, or a video file with no picture track) must never cover
     // the screen with a black video layer: the backdrop stays up and a small
     // label shows what is playing.
-    const audioOnly = !!mf && (S.media.hasVideo === false || mf._hasVideo === false || /^audio\//.test(mf.type || ''));
+    const audioOnly = !!mf && (S.media.hasVideo === false || mf._hasVideo === false || /^audio\//.test(mf.type || S.media.type || ''));
     const realVideo = here && !audioOnly && !this.badKeys['m|' + fileKey(mf)]; // previews play the video too (muted)
     if (fileKey(here ? mf : null) !== this.mediaKey) {
       this.mediaKey = fileKey(here ? mf : null);
@@ -671,7 +742,7 @@ class Stage {
     }
     this.media.classList.toggle('show', realVideo);
     this.mlabel.classList.toggle('show', here && audioOnly);
-    this.mlabel.textContent = mf ? '♪ ' + mf.name : '';
+    this.mlabel.textContent = mf ? '♪ ' + (mf.name || S.media.name || '') : '';
     if (realVideo) {
       if (Math.abs(this.media.currentTime - S.media.t) > 1.5) try { this.media.currentTime = S.media.t; } catch (e) {}
       if (S.media.playing && this.media.paused) this.media.play().catch(() => {});
@@ -807,7 +878,8 @@ class Stage {
       ? designOf(cleanDesign(sl.design, guessDesign(sl.title))) : null;
     const sFull = !!(sdesign && sdesign.id !== 'classic' && role !== 'stream');
     const slidePicFile = null; // the picture itself is the designbg layer now
-    const sk = sl ? JSON.stringify([sl.title, sl.lines, sl.kicker, sl.kind, sl.design, sl.bgSrc, fileKey(sl.img), sFull]) : '';
+    const slImg = sl ? idbFile(sl.imgId || '', sl.img, this) : null;
+    const sk = sl ? JSON.stringify([sl.title, sl.lines, sl.kicker, sl.kind, sl.design, sl.bgSrc, fileKey(slImg), sFull]) : '';
     if (sk !== this.slideKey) {
       this.slideKey = sk;
       if (sFull && sl.kind === 'text') this.stitle.innerHTML = accentTitle(sl.title || '');
@@ -815,12 +887,12 @@ class Stage {
       this.skick.textContent = sFull ? (sl.kicker || '') : '';
       this.sbody.textContent = sl ? (sl.lines || []).join('\n') : '';
       this.SL.dataset.kicker = sl && sl.kicker ? sl.kicker : '';
-      if (sl && sl.img && !this.badKeys[sk]) { this.simg.src = urlFor(sl.img); this.simg.hidden = false; } else { this.simg.hidden = true; this.simg.removeAttribute('src'); }
+      if (slImg && !this.badKeys[sk]) { this.simg.src = urlFor(slImg); this.simg.hidden = false; } else { this.simg.hidden = true; this.simg.removeAttribute('src'); }
       if (slidePicFile) { this.sbgimg.src = urlFor(slidePicFile); this.sbgimg.hidden = false; }
       else { this.sbgimg.hidden = true; this.sbgimg.removeAttribute('src'); }
     }
     this.SL.className = 'slide' + (role === 'stream' ? ' lower' : '') + (sl && sl.kind ? ' ' + sl.kind : '') +
-      (sl && sl.img ? ' has-img' : '') + (sdesign ? ' design-' + sdesign.id : '') + (sFull ? ' design' : '') +
+      (slImg ? ' has-img' : '') + (sdesign ? ' design-' + sdesign.id : '') + (sFull ? ' design' : '') +
       (sFull && cleanBgSrc(sl.bgSrc, sl.imgId) !== 'design' ? ' has-bgimg' : '') +
       (sl && sl.design ? ' bg-' + cleanBgSrc(sl.bgSrc, sl.imgId) : '');
     if (sdesign) { this.SL.style.setProperty('--ann-acc', sdesign.accent); this.SL.style.setProperty('--ann-acc2', sdesign.accent2 || sdesign.accent); }
@@ -830,9 +902,10 @@ class Stage {
     // captions with an optional translation underneath
     this.cap.innerHTML = S.captionTr ? `<span><small>${escH(S.caption)}</small>${escH(S.captionTr)}</span>` : `<span>${escH(S.caption)}</span>`;
     // logo, ticker, alert, black
-    if ((S.logo ? fileKey(S.logo) : '') !== this.logoKey) { this.logoKey = S.logo ? fileKey(S.logo) : ''; if (S.logo) this.lgimg.src = urlFor(S.logo); }
+    const logoFile = idbFile(S.logoId || (S.logo ? 'logo' : ''), S.logo, this);
+    if ((logoFile ? fileKey(logoFile) : '') !== this.logoKey) { this.logoKey = logoFile ? fileKey(logoFile) : ''; if (logoFile) this.lgimg.src = urlFor(logoFile); }
     // A logo picture that cannot decode must not black the screen.
-    this.LG.classList.toggle('show', !!(S.logoShow && S.logo && !this.badKeys[this.logoKey] && role !== 'stage'));
+    this.LG.classList.toggle('show', !!(S.logoShow && logoFile && !this.badKeys[this.logoKey] && role !== 'stage'));
     if (this.tktext.textContent !== S.ticker) { this.tktext.textContent = S.ticker; this.TK.style.setProperty('--tdur', Math.max(12, S.ticker.length / 6) + 's'); }
     this.TK.classList.toggle('show', !!(S.tickerOn && S.ticker && role !== 'stage'));
     this.AL.textContent = S.alert || ''; this.AL.classList.toggle('show', !!S.alert && role !== 'stage');
@@ -975,13 +1048,13 @@ if (ROLE) {
   const setTitle = () => { const o = S.outputs.find(x => x.id === ROLE); document.title = (o ? o.name : {presentation:'Presentation screen', stream:'Livestream for OBS', center:'Center wall'}[ROLE] || 'Screen') + ' · Church presenter'; };
   setTitle();
   const id = Math.random().toString(36).slice(2);
-  let bcNonce = '';
+  // What this screen last applied, so an older copy arriving late on the
+  // other sync path can never put it back on an earlier verse page or a
+  // different backdrop than the control preview.
+  let lastSync = null;
   const applyState = (msg, via) => {
-    if (!msg || !msg.S || typeof msg.S !== 'object') return;
-    // The stored copy of a state the BroadcastChannel already delivered would
-    // strip videos/background files, so ignore that duplicate.
-    if (via === 'storage' && msg.nonce && msg.nonce === bcNonce) return;
-    if (via === 'bc' && msg.nonce) bcNonce = msg.nonce;
+    if (!syncAccept(msg, lastSync, via)) return;
+    lastSync = {from:msg.from || '', seq:+msg.seq || 0, at:+msg.at || 0, via};
     delete msg.S.__proto__; delete msg.S.constructor; delete msg.S.prototype;
     Object.assign(S, msg.S);
     S.timer = cleanTimer(S.timer); S.overlays = cleanOverlays(S.overlays);
@@ -998,11 +1071,20 @@ if (ROLE) {
   // hello below will fetch a fresh copy if a control window is open.
   const savedSync = syncStore.get(SYNC_STATE_KEY);
   if (savedSync && savedSync.at && Date.now() - savedSync.at < 120000) applyState(savedSync, 'storage');
+  // Say hello with the sequence last applied: if this screen is behind
+  // (missed a send, opened before a change, control reloaded), the control
+  // window re-sends the current state straight away.
   const hello = () => {
-    if (chan) try { chan.postMessage({type:'hello', role:ROLE, id}); } catch (e) {}
-    syncStore.set(SYNC_HELLO_KEY, {type:'hello', role:ROLE, id, at:Date.now(), nonce:id + '.' + Date.now()});
+    const d = {type:'hello', role:ROLE, id, at:Date.now(),
+      seq:lastSync ? lastSync.seq : 0, from:lastSync ? lastSync.from : '',
+      via:lastSync ? lastSync.via : '', appliedAt:lastSync ? lastSync.at : 0};
+    if (chan) try { chan.postMessage(d); } catch (e) {}
+    syncStore.set(SYNC_HELLO_KEY, {...d, nonce:id + '.' + Date.now()});
   };
   hello(); setInterval(hello, 3000);
+  addEventListener('visibilitychange', () => { if (!document.hidden) hello(); });
+  addEventListener('focus', hello);
+  addEventListener('pageshow', hello);
   addEventListener('pagehide', () => {
     if (chan) try { chan.postMessage({type:'bye', role:ROLE, id}); } catch (e) {}
     syncStore.set(SYNC_HELLO_KEY, {type:'bye', role:ROLE, id, at:Date.now(), nonce:id + '.' + Date.now()});
@@ -1152,7 +1234,17 @@ async function initConsole() {
   // ---------- which screens are open ----------
   const onPresence = d => {
     if (!d || !d.id) return;
-    if (d.type === 'hello') { const isNew = !seen[d.id]; seen[d.id] = {role:d.role, at:Date.now()}; if (isNew) send(); drawLinks(); }
+    if (d.type === 'hello') {
+      const prev = seen[d.id], now = Date.now();
+      seen[d.id] = {role:d.role, at:now, resendAt:prev ? prev.resendAt : 0};
+      // Re-send whenever a screen reports it is behind — not only when it
+      // first appears — so a missed update heals within seconds instead of
+      // leaving the presenting screen on an older verse/backdrop.
+      if (syncNeedsResend(d, WIN_ID, syncSeq, now, seen[d.id].resendAt, frozen, WIN_START)) {
+        seen[d.id].resendAt = now; send();
+      }
+      drawLinks();
+    }
     if (d.type === 'bye') { delete seen[d.id]; drawLinks(); }
   };
   chan && chan.addEventListener('message', e => onPresence(e.data));
@@ -1963,7 +2055,7 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
         bgSrc:cleanBgSrc(it.bgSrc, it.imgId)}, S.annCustom); // details filtered in cleanAnn
       if (it.imgId && !(S.annBg && S.annBg.id === it.imgId && S.annBg.file)) { const f = asFile(await idb.get(it.imgId), it.imgId); if (f) S.annBg = {id:it.imgId, file:f}; }
       S.annShow = true; S.slideShow = false; S.show = false; }
-    else if (it.type === 'image') { const f = asFile(await idb.get(it.imgId), it.imgId); S.slide = {title:'', lines:[], img:f}; S.slideShow = true; S.show = false; S.annShow = false; if (!f) status('That picture is not saved on this computer. Edit the slide and choose it again.'); }
+    else if (it.type === 'image') { const f = asFile(await idb.get(it.imgId), it.imgId); S.slide = {title:'', lines:[], img:f, imgId:it.imgId || ''}; S.slideShow = true; S.show = false; S.annShow = false; if (!f) status('That picture is not saved on this computer. Edit the slide and choose it again.'); }
     else { S.slide = slidesOf(it)[k];
       if (it.imgId && cleanBgSrc(it.bgSrc, it.imgId) === 'upload') { const f = asFile(await idb.get(it.imgId), it.imgId); if (f) S.slide = {...S.slide, bgImg:f}; }
       S.slideShow = true; S.show = false; S.annShow = false; }

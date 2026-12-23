@@ -175,7 +175,7 @@ ok('START-HERE warns settings are per address', /per address/.test(startHere));
 // local microphone + output sync update
 ok('storage sync fallback present', app.includes('SYNC_STATE_KEY') && app.includes("addEventListener('storage'") && app.includes('sharedForStorage'));
 ok('storage sync drops File/Blob objects', app.includes('instanceof Blob') && app.includes("s.media = {file:null"));
-ok('storage sync nonce guards BroadcastChannel state', app.includes('bcNonce') && app.includes("via === 'storage'"));
+ok('storage sync sequence guards BroadcastChannel state', app.includes('function syncAccept') && app.includes('seq:++syncSeq'));
 ok('stale stored state ignored on load', app.includes('120000'));
 ok('mic on file:// points to launcher', app.includes('Microphone listening does not work from a double-clicked file') && app.includes('START-WINDOWS.bat'));
 ok('mic network error is clear', app.includes('could not reach its online service'));
@@ -458,14 +458,14 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
 {
   const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  ok('build stamp moved on from interface fixes', !html.includes('· interface fixes') && html.includes('Build 2026-12-23 · upload fix'));
+  ok('build stamp moved on from interface fixes', !html.includes('· interface fixes') && html.includes('Build 2026-12-23 · screen sync fix'));
   ok('SW cache + assets versioned (see timer overlay section)', /church-presenter-v2\d/.test(sw));
   // 1. bottom shade anchors to the bottom with a soft gradient
   ok('bottom shade anchored bottom, soft gradient', css.includes('.ovl>.ovl-scrim-bottom{top:auto;bottom:0') && css.includes('linear-gradient(to top,rgba(0,0,0,.85) 0%,rgba(0,0,0,.45) 45%,transparent 100%)'));
   ok('top shade anchored top, soft gradient', css.includes('.ovl>.ovl-scrim-top{bottom:auto;top:0'));
   // 2. slide panel for readable lyrics on light/photo backdrops
   ok('slide text sits on a panel', app.includes('<div class="spanel"><div class="skick"></div><div class="stitle">') && css.includes('.slide .spanel{') && css.includes('background:var(--boxbg'));
-  ok('picture + lower-third slides keep transparent panel', css.includes('.slide.has-img .spanel,.slide.lower .spanel{background:transparent') && app.includes("sl.img ? ' has-img' : ''"));
+  ok('picture + lower-third slides keep transparent panel', css.includes('.slide.has-img .spanel,.slide.lower .spanel{background:transparent') && app.includes("slImg ? ' has-img' : ''"));
   // 3. outputs two-line rows
   ok('outputs rows are two lines', app.includes('class="oline1"') && app.includes('class="oline2"') && css.includes('.oline2{display:grid'));
   ok('output selects labelled Shows/Display/Text size', app.includes('>Shows<select data-lay=') && app.includes('>Display<select data-disp') && app.includes('>Text size<select data-ts'));
@@ -542,7 +542,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
   const changes = fs.readFileSync(path.join(root, 'CHANGES.md'), 'utf8');
-  ok('build stamp moved on from timer overlay', !html.includes('· timer overlay</span>') && html.includes('Build 2026-12-23 · upload fix'));
+  ok('build stamp moved on from timer overlay', !html.includes('· timer overlay</span>') && html.includes('Build 2026-12-23 · screen sync fix'));
   ok('SW cache + assets versioned (see slide designs section)', /church-presenter-v2\d/.test(sw));
   // pure helpers exercised for real
   const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
@@ -619,12 +619,12 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
   const changes = fs.readFileSync(path.join(root, 'CHANGES.md'), 'utf8');
-  ok('build stamp is upload fix', html.includes('Build 2026-12-23 · upload fix') &&
-     app.includes("const BUILD = 'Build 2026-12-23 · upload fix'") &&
-     app.includes("const ASSET_V = '20261223-upload-fix'"));
-  ok('SW v27 + upload-fix assets', sw.includes('church-presenter-v27') &&
-     sw.includes('?v=20261223-upload-fix') && html.includes('css/app.css?v=20261223-upload-fix') &&
-     html.includes('js/app.js?v=20261223-upload-fix'));
+  ok('build stamp is screen sync fix', html.includes('Build 2026-12-23 · screen sync fix') &&
+     app.includes("const BUILD = 'Build 2026-12-23 · screen sync fix'") &&
+     app.includes("const ASSET_V = '20261223-screen-sync-fix'"));
+  ok('SW v28 + screen-sync-fix assets', sw.includes('church-presenter-v28') &&
+     sw.includes('?v=20261223-screen-sync-fix') && html.includes('css/app.css?v=20261223-screen-sync-fix') &&
+     html.includes('js/app.js?v=20261223-screen-sync-fix'));
   const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
   const grabConst = name => { const i = app.indexOf('const ' + name); const j = app.indexOf('\n];', i); return app.slice(i, j + 3); };
   const sb = {escH: x => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;')}; vm.createContext(sb);
@@ -681,7 +681,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   ok('own picture behind announcement + slides via design layer',
      app.includes('class="designbg"') && app.includes('currentDesignLayer') &&
      app.includes("dl.bgSrc === 'upload' ? slidePic(dl.imgId, dl.file, this)"));
-  ok('picture loads from IndexedDB on output windows', app.includes('idbFiles.get(id)'));
+  ok('picture loads from IndexedDB on output windows', app.includes('idbFiles.get(key)'));
   ok('auto-fit shrinks long titles, every slide kind', app.includes("['text','song','notes','point','points'].includes(S.slide.kind) && this.SL.classList.contains('show')") &&
      app.includes('A.scrollWidth > A.clientWidth'));
   // controls
@@ -867,7 +867,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
      app.includes('Use a JPG or PNG picture, or an MP4 video'));
   // audio never covers the screen; label is a pill, not a black overlay
   ok('audio-only media keeps backdrop', app.includes('const audioOnly = !!mf') &&
-     app.includes("S.media.hasVideo === false") && app.includes('hasVideo:S.media.file ? S.media.file._hasVideo : undefined'));
+     app.includes("S.media.hasVideo === false") && app.includes('hasVideo:S.media.file ? S.media.file._hasVideo : S.media.hasVideo'));
   ok('audio label is a pill, not full black', css.includes('.stage .mlabel{position:absolute;z-index:2;left:50%;bottom:4cqh') &&
      !css.includes('.stage .mlabel{position:absolute;z-index:2;inset:0'));
   ok('picture slide letterbox is not black', css.includes('.slide .simg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:transparent}'));
@@ -887,6 +887,69 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   ok('docs mention upload fix', readme.includes('upload fix') &&
      changes.includes('Update — upload fix (Build 2026-12-23 · upload fix)') &&
      startHere.includes('upload fix'));
+}
+
+// ---------- screen sync fix (presenting screen must match the preview) ----------
+{
+  const changes = fs.readFileSync(path.join(root, 'CHANGES.md'), 'utf8');
+  // Pure ordering/resync logic, extracted and exercised for real: an older
+  // copy arriving late on either path must never overwrite a newer state
+  // (the reported bug: output stuck on verse page 1 + preset gradient
+  // while the control preview showed page 2 over the uploaded backdrop).
+  const grab = name => {
+    const m = app.match(new RegExp('function ' + name + '\\([\\s\\S]*?\\n}'));
+    if (!m) return null;
+    const sb = {}; vm.createContext(sb);
+    vm.runInContext(m[0] + ';this.fn = ' + name + ';', sb);
+    return sb.fn;
+  };
+  const syncAccept = grab('syncAccept'), syncNeedsResend = grab('syncNeedsResend');
+  ok('sync ordering functions present', !!syncAccept && !!syncNeedsResend);
+  const st = (seq, from = 'winA', at = 1000 + seq) => ({type:'state', seq, from, at, S:{}});
+  ok('first state applies', syncAccept(st(1), null, 'storage'));
+  ok('newer sequence applies', syncAccept(st(3), {from:'winA', seq:2, at:1002, via:'bc'}, 'storage'));
+  ok('older stored copy cannot overwrite newer state',
+     !syncAccept(st(2), {from:'winA', seq:3, at:1003, via:'bc'}, 'storage'));
+  ok('same-sequence stored copy cannot overwrite rich copy',
+     !syncAccept(st(3), {from:'winA', seq:3, at:1003, via:'bc'}, 'storage'));
+  ok('rich copy upgrades stored copy of same sequence',
+     syncAccept(st(3), {from:'winA', seq:3, at:1003, via:'storage'}, 'bc'));
+  ok('reloaded control window takes over',
+     syncAccept(st(1, 'winB', 5000), {from:'winA', seq:9, at:1009, via:'bc'}, 'bc'));
+  ok('stale copy from previous control window rejected',
+     !syncAccept(st(9, 'winA', 1009), {from:'winB', seq:1, at:5000, via:'bc'}, 'storage'));
+  // hello/resync: behind screens heal, Freeze holds, no two-control fight
+  ok('behind screen triggers resend',
+     syncNeedsResend({from:'winA', seq:2, via:'bc', appliedAt:1002}, 'winA', 3, 9000, 0, false, 500));
+  ok('up-to-date screen does not trigger resend',
+     !syncNeedsResend({from:'winA', seq:3, via:'bc', appliedAt:1003}, 'winA', 3, 9000, 0, false, 500));
+  ok('frozen screens are not resent to',
+     !syncNeedsResend({from:'winA', seq:2, via:'bc', appliedAt:1002}, 'winA', 3, 9000, 0, true, 500));
+  ok('screen following previous control window is adopted',
+     syncNeedsResend({from:'winOld', seq:9, via:'bc', appliedAt:1009}, 'winNew', 0, 9000, 0, false, 5000));
+  ok('two live control windows do not fight',
+     !syncNeedsResend({from:'winB', seq:9, via:'bc', appliedAt:9000}, 'winA', 3, 9500, 0, false, 500));
+  ok('stored-copy screen gets rich resend, throttled',
+     syncNeedsResend({from:'winA', seq:3, via:'storage', appliedAt:1003}, 'winA', 3, 20000, 0, false, 500) &&
+     !syncNeedsResend({from:'winA', seq:3, via:'storage', appliedAt:1003}, 'winA', 3, 20000, 15000, false, 500));
+  // file identities travel in shared state; storage copy keeps ids so
+  // outputs resolve the exact same files from IndexedDB
+  ok('backdrop identity shared', app.includes("id:(S.bg.file && S.bg.file._id) || S.bg.id || ''"));
+  ok('storage copy keeps backdrop identity, not preset fallback',
+     app.includes("s.bg = {kind:'file', file:null, id:s.bg.id || ''") &&
+     !app.includes("s.bg = {kind:'preset', i:0}"));
+  ok('storage copy keeps media/logo identity',
+     app.includes("id:s.media.id || ''") && app.includes('logoId:S.logo'));
+  ok('outputs resolve files by IndexedDB id with retry',
+     app.includes('function idbFile(key, file, stage)') && app.includes('e.tries < 12') &&
+     app.includes("idbFile(bg.id ? 'bg:' + bg.id : ''") &&
+     app.includes("idbFile(S.media.id ? 'm:' + S.media.id : ''"));
+  ok('picture slide keeps imgId in shared state', app.includes("img:f, imgId:it.imgId || ''"));
+  ok('hello reports last applied sequence',
+     app.includes('seq:lastSync ? lastSync.seq : 0') && app.includes("addEventListener('visibilitychange'"));
+  ok('docs mention screen sync fix', readme.includes('screen sync fix') &&
+     changes.includes('Update — screen sync fix (Build 2026-12-23 · screen sync fix)') &&
+     startHere.includes('screen sync fix'));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

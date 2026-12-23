@@ -8,7 +8,7 @@
 <meta name="description" content="Church presentation app: hears Bible references and shows the verse, makes announcement slides from live speech, plays videos, and drives presentation, livestream and backdrop screens.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&family=Lora:ital,wght@0,500;0,600;0,700;1,500&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Playfair+Display:ital,wght@0,500;0,700;1,500&family=Montserrat:ital,wght@0,500;0,700;0,800;1,500&family=Open+Sans:ital,wght@0,500;0,700;1,500&family=Roboto+Slab:wght@500;700&family=Oswald:wght@500;700&family=Poppins:ital,wght@0,500;0,700;0,800;1,500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=20261223-upload-fix">
+<link rel="stylesheet" href="css/app.css?v=20261223-screen-sync-fix">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -24,7 +24,7 @@
 </svg>
 <div class="app">
 <header class="top">
-  <div class="brand"><span class="mark" aria-hidden="true"></span><span>Church presenter</span><span class="build-stamp" title="App version — if this is not the latest build, hard-refresh with Ctrl+Shift+R">Build 2026-12-23 · upload fix</span></div>
+  <div class="brand"><span class="mark" aria-hidden="true"></span><span>Church presenter</span><span class="build-stamp" title="App version — if this is not the latest build, hard-refresh with Ctrl+Shift+R">Build 2026-12-23 · screen sync fix</span></div>
   <button class="livepill" id="livepill" aria-pressed="false" title="Go live: open every output, start listening and start the OBS stream. Click again to end."><i></i><span id="livetxt">GO LIVE</span></button>
   <div class="grp">
     <button id="tb-black" aria-pressed="false" title="Make every screen black (B)">Black</button>
@@ -293,7 +293,7 @@
           <label class="switch"><input type="checkbox" data-ct="presentation"> Presentation</label>
           <label class="switch"><input type="checkbox" data-ct="stream" checked> Livestream</label>
         </div>
-        <p class="hint build-line">Church presenter · <span class="build-stamp">Build 2026-12-23 · upload fix</span>. If a new feature is missing, press Ctrl+Shift+R once to load the latest version.</p></div>
+        <p class="hint build-line">Church presenter · <span class="build-stamp">Build 2026-12-23 · screen sync fix</span>. If a new feature is missing, press Ctrl+Shift+R once to load the latest version.</p></div>
     </div>
   </aside>
   <section class="center">
@@ -370,7 +370,7 @@
 <label id="camsel-wrap" for="camsel">Camera <select id="camsel" aria-label="Camera"></select></label>
 <!-- Classic scripts (not module scripts) so the app also runs when index.html
      is opened by double-clicking it from a local folder (file://). -->
-<script defer src="js/parser.js?v=20261223-upload-fix"></script>
-<script defer src="js/app.js?v=20261223-upload-fix"></script>
+<script defer src="js/parser.js?v=20261223-screen-sync-fix"></script>
+<script defer src="js/app.js?v=20261223-screen-sync-fix"></script>
 </body>
 </html>

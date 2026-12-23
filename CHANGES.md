@@ -4,6 +4,39 @@ Fixes for the top issues in `edumfa-church-presenter-review.md` (2026-12-19).
 The original clone was not modified and nothing was pushed to GitHub.
 No licence was added — that decision is still the owner's to make (see below).
 
+## Update — screen sync fix (Build 2026-12-23 · screen sync fix)
+
+Bug report: the presenting screen did not match the control centre —
+it showed Psalm 23:1–2 (page 1/2) over a plain gradient while the
+control preview showed Psalm 23:3 (page 2/2) over the uploaded
+backdrop picture. Root cause: state reaches output windows on two
+paths (BroadcastChannel and a localStorage copy), and the two can
+deliver out of order. With no sequence check, an older stored copy
+could overwrite a newer update; the stored copy also stripped the
+uploaded backdrop file, so it fell back to a preset gradient. And
+because the control window only re-sent state when a screen first
+appeared, a screen that missed an update stayed wrong until the next
+change.
+
+- **Every state send carries a sequence number.** Output windows
+  ignore older copies arriving late on either path; the rich
+  BroadcastChannel copy still upgrades the stored copy of the same
+  update. A reloaded control window takes over cleanly.
+- **Screens report what they last applied** in their hello (every few
+  seconds, and when the window regains focus), and the control
+  window re-sends whenever a screen is behind — a missed update
+  heals within seconds. Freeze still holds the screens.
+- **Uploaded files resolve by identity on the storage path:** the
+  stored state now names the exact backdrop/media/logo/slide picture
+  kept in IndexedDB, and output windows load that same file
+  (retrying while a just-uploaded file is still being saved) instead
+  of silently showing a different background.
+- Saved data and settings are preserved. After updating, refresh
+  each output window once so it loads the new build too.
+- Asset version `20261223-screen-sync-fix`, service worker cache
+  `church-presenter-v28`, build stamp
+  "Build 2026-12-23 · screen sync fix".
+
 ## Update — upload fix (Build 2026-12-23 · upload fix)
 
 Bug report: “the screen goes black when i try uploading a media from my
