@@ -147,12 +147,18 @@ If something looks wrong
   running. Open http://localhost:8765 in Chrome or Edge — if the
   Church presenter appears, just use that tab. Otherwise close the
   other program and double-click the launcher again.
+- A picture or video will not upload / screen went black on an old
+  build: the browser cannot open that kind of file (phone HEIC
+  photos and some .mov/HEVC videos do this). Convert it first -
+  JPG or PNG for pictures, MP4 for videos, MP3 for audio - then
+  add it again. In this build such a file is refused with a message
+  and the screens do not change; audio plays over the backdrop.
 - Microphone does not start: use option A or C (not index.html),
   in Chrome or Edge, allow the microphone when the browser asks,
   and check the internet connection.
 - Old version keeps showing on the website: check the build label
   next to the "Church presenter" title (for example "Build
-  2026-12-23 - full-check fixes"). If it is not the newest, press Ctrl+Shift+R
+  2026-12-23 - upload fix"). If it is not the newest, press Ctrl+Shift+R
   once to reload past the saved offline copy. The app also checks
   for updates by itself and shows an "update ready" message with a
   Refresh button when a new version has arrived.

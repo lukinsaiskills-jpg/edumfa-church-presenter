@@ -43,8 +43,9 @@ main{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:18px;p
 @keyframes rays{to{transform:rotate(8deg)}}
 .stage>.media{background:#000;z-index:2;display:none}
 .stage>.media.show{display:block}
-.stage .mlabel{position:absolute;z-index:2;inset:0;display:none;place-items:center;background:#000;color:#fff;font-size:calc(7cqh * var(--ts,1));text-align:center;padding:4cqh}
-.stage .mlabel.show{display:grid}
+/* Audio playing: a small label over the backdrop, never a black screen. */
+.stage .mlabel{position:absolute;z-index:2;left:50%;bottom:4cqh;transform:translateX(-50%);display:none;max-width:88cqw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:rgba(0,0,0,.55);color:#fff;font-size:calc(3.6cqh * var(--ts,1));font-weight:600;text-align:center;padding:1.4cqh 3cqw;border-radius:99px;border:1px solid rgba(255,255,255,.25)}
+.stage .mlabel.show{display:block}
 .stage .camlabel{position:absolute;inset:0;display:none;place-items:center;color:rgba(255,255,255,.6);font-size:calc(7cqh * var(--ts,1));background:#222}
 .stage .camlabel.show{display:grid}
 /* verse */
@@ -113,13 +114,14 @@ kbd{background:#262833;border:1px solid var(--line);border-radius:5px;padding:0 
 .screens select{margin-top:6px;min-height:38px;padding:4px 10px;font-size:15px}
 .mastervid{width:100%;max-height:220px;background:#000;border-radius:10px;margin-top:10px;display:none}
 .mastervid.show{display:block}
+.mastervid.audio{height:54px;max-height:54px}
 .stage.off{background:#000}.stage.off>*{display:none!important}
 .verse.top{left:4cqw;right:4cqw;width:auto;top:3cqh;bottom:auto;max-height:30cqh;padding:2.4cqh 3cqw;transform:translateY(-130%)}.verse.top.show{transform:none}
 .verse.top .vref{font-size:calc(4cqh * var(--ts,1));margin-bottom:1cqh}.verse.top .vref::after{display:none}.verse.top .vver{display:none}
 /* ---------- slides, logo, ticker, alert, blackout, stage view ---------- */
 .slide{position:absolute;z-index:3;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:8cqh 8cqw;color:var(--stage-ink,#fff);opacity:0;transition:opacity .45s;pointer-events:none}
 .slide.show{opacity:1}
-.slide .simg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+.slide .simg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:transparent}
 .slide .stitle{position:relative;font-weight:800;font-size:calc(8cqh * var(--ts,1));line-height:1.05;margin-bottom:3cqh;text-shadow:0 .4cqh 1.6cqh rgba(0,0,0,.55)}
 .slide .sbody{position:relative;font-family:Lora,Georgia,serif;font-size:calc(6.2cqh * var(--ts,1));line-height:1.35;text-shadow:0 .3cqh 1.2cqh rgba(0,0,0,.6);white-space:pre-line}
 .slide.lower{inset:auto 4cqw 4cqh 4cqw;max-height:30cqh;padding:2.4cqh 3cqw;border-radius:2cqh;background:rgba(10,10,20,.7)}

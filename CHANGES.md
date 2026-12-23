@@ -4,6 +4,41 @@ Fixes for the top issues in `edumfa-church-presenter-review.md` (2026-12-19).
 The original clone was not modified and nothing was pushed to GitHub.
 No licence was added — that decision is still the owner's to make (see below).
 
+## Update — upload fix (Build 2026-12-23 · upload fix)
+
+Bug report: “the screen goes black when i try uploading a media from my
+pc”. Reproduced in a real browser on every upload path. Root cause: no
+upload was ever test-opened, so a file the browser cannot decode (an
+iPhone HEIC photo, an HEVC/.mov video, a corrupt file) was applied
+straight away — its picture/video layer rendered opaque black over the
+backdrop, was saved, and came back black after every reload. Playing an
+audio file (MP3, or a video file with no picture track) also covered
+the screens with a black video layer.
+
+- **Every upload is test-opened first** (backdrop add/replace, Media
+  add, Plan picture slide, Plan/Notices background picture,
+  apply-to-all picture, logo). Only a file that really opens is applied
+  or kept. A refused file changes nothing on the screens and gets a
+  plain message naming the file: use a JPG or PNG picture, or an MP4
+  video.
+- **Audio plays over the backdrop** with a small ♪ label — never a
+  black screen. The media list marks audio files ♪, including
+  audio-only video files.
+- **Screens can no longer sit black because of one file:** a colourful
+  gradient always sits under an uploaded backdrop, and any
+  picture/video layer that fails to decode hides itself so the
+  backdrop/design underneath shows. Picture-slide letterboxing shows
+  the backdrop instead of black bars.
+- **Files saved by older builds are cleaned up on load:** undecodable
+  backdrops/media/logo are removed with a plain explanation and the
+  screens fall back to a preset backdrop.
+- **Oversized phone photos are shrunk once at upload** (max 2560px) so
+  they cannot exhaust a projector PC's memory or browser storage.
+- Format guidance added to the Media and Looks hints. Saved data and
+  settings are preserved.
+- Asset version `20261223-upload-fix`, service worker cache
+  `church-presenter-v27`, build stamp "Build 2026-12-23 · upload fix".
+
 ## Update — full-check fixes (Build 2026-12-23 · full-check fixes)
 
 A full check of the whole app (every feature exercised in a real browser,

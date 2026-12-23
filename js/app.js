@@ -3,8 +3,8 @@
 // version actually loaded (browsers and the service worker can cache the old one).
 // Bump ASSET_V with every release: it cache-busts css/js/data URLs in index.html,
 // loadBibleData() and the service worker precache list (keep all three in step).
-const BUILD = 'Build 2026-12-23 · full-check fixes';
-const ASSET_V = '20261223-full-check-fixes';
+const BUILD = 'Build 2026-12-23 · upload fix';
+const ASSET_V = '20261223-upload-fix';
 const $ = id => document.getElementById(id);
 const escH = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let lastSaveWarnAt = 0;
@@ -50,6 +50,81 @@ const idbFiles = {
   async get(k) { try { const d = await this.open(); return await new Promise(ok => { const r = d.transaction('files').objectStore('files').get(k); r.onsuccess = () => ok(r.result || null); r.onerror = () => ok(null); }); } catch (e) { return null; } }
 };
 const asFile = (blob, id) => blob ? (blob instanceof File ? blob : new File([blob], id, {type:blob.type, lastModified:0})) : null;
+
+// ---------- upload safety: never put an undecodable file on the screens ----------
+// A file the browser cannot decode (an iPhone HEIC photo, an HEVC/.mov video,
+// a corrupt download) used to be applied straight away: the picture/video
+// layer rendered opaque black over the backdrop, was saved, and came back
+// black after every reload. Every upload is now test-opened FIRST; only a
+// file that really opens is applied or kept, and a refused file changes
+// nothing on the screens.
+const uploadFailMsg = (f, kept) => '“' + (f && f.name ? f.name : 'That file') + '” could not be shown here — this browser cannot open that kind of file (phone HEIC photos and some videos do this). ' +
+  (kept || 'Nothing changed.') + ' Use a JPG or PNG picture, or an MP4 video.';
+function probeImage(f) {
+  return new Promise(res => {
+    if (!f) return res(null);
+    let url; try { url = URL.createObjectURL(f); } catch (e) { return res(null); }
+    const img = new Image(); let done = false;
+    const fin = v => { if (done) return; done = true; clearTimeout(t); try { URL.revokeObjectURL(url); } catch (e) {} res(v); };
+    const t = setTimeout(() => fin(null), 20000);
+    img.onload = () => fin({w:img.naturalWidth || 0, h:img.naturalHeight || 0});
+    img.onerror = () => fin(null);
+    img.src = url;
+  });
+}
+function probeMedia(f) {
+  return new Promise(res => {
+    if (!f) return res(null);
+    let url; try { url = URL.createObjectURL(f); } catch (e) { return res(null); }
+    const v = document.createElement('video'); let done = false;
+    const fin = val => { if (done) return; done = true; clearTimeout(t);
+      try { v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url); } catch (e) {} res(val); };
+    const t = setTimeout(() => fin(null), 20000);
+    v.preload = 'metadata'; v.muted = true; v.playsInline = true;
+    v.onloadedmetadata = () => fin({hasVideo:v.videoWidth > 0 && v.videoHeight > 0, duration:v.duration || 0});
+    v.onerror = () => fin(null);
+    v.src = url;
+  });
+}
+// Very large phone photos can exhaust a projector PC's memory and decode to
+// black. Shrink oversized pictures once, at upload, to a screen-friendly
+// size; the shrunk copy is what is shown and kept.
+async function shrinkImage(f, info) {
+  if (!info || !info.w || /gif|svg/.test(f.type || '')) return f;
+  if (Math.max(info.w, info.h) <= 2560 && f.size <= 8 * 1024 * 1024) return f;
+  try {
+    const bmp = await createImageBitmap(f, {imageOrientation:'from-image'});
+    const scale = Math.min(1, 2560 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(bmp.width * scale));
+    c.height = Math.max(1, Math.round(bmp.height * scale));
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    if (bmp.close) bmp.close();
+    const png = f.type === 'image/png';
+    const blob = await new Promise(r => c.toBlob(r, png ? 'image/png' : 'image/jpeg', 0.87));
+    if (!blob || blob.size >= f.size) return f;
+    return new File([blob], f.name.replace(/\.[^.]+$/, '') + (png ? '.png' : '.jpg'),
+      {type:blob.type, lastModified:f.lastModified || Date.now()});
+  } catch (e) { return f; }
+}
+// Returns a displayable picture file (shrunk if oversized), or null.
+async function prepareImage(f) {
+  if (!f || !/^image\//.test(f.type || '')) return null;
+  const info = await probeImage(f);
+  if (!info) return null;
+  return shrinkImage(f, info);
+}
+// Backdrop file: a picture, or a video that really has a picture track.
+// Returns the file to use, or null (caller keeps the current backdrop).
+async function prepareBackdrop(f) {
+  if (!f) return null;
+  if (/^image\//.test(f.type || '')) return prepareImage(f);
+  if (/^video\//.test(f.type || '')) {
+    const info = await probeMedia(f);
+    return info && info.hasVideo ? f : null;
+  }
+  return null;
+}
 const status = (s, action) => { const el = $('status'); if (!el) return; el.textContent = s;
   if (action && s) { const b = document.createElement('button'); b.type = 'button'; b.className = 'status-action';
     b.textContent = action.label; b.onclick = () => action.fn(); el.append(' ', b); }
@@ -404,7 +479,7 @@ if (!Array.isArray(S.outputs) || !S.outputs.length) S.outputs = DEFAULT_OUTPUTS.
   try { localStorage.removeItem('cp.timerPrev'); } catch (e) {} }
 document.documentElement.dataset.theme = cleanTheme(S.theme);
 let chan = null; try { chan = 'BroadcastChannel' in window ? new BroadcastChannel('church-presenter') : null; } catch (e) {} // may be unavailable on file://
-const shared = () => ({verse:S.verse,show:S.show,pos:S.pos,ann:S.ann,annShow:S.annShow,annBg:S.annBg,annCustom:S.annCustom,bg:S.bg,streamBg:S.streamBg,media:S.media,mediaOn:S.mediaOn,mverse:S.mverse,caps:S.caps,capsOn:S.capsOn,caption:S.caption,layout:S.layout,outputs:S.outputs,look:S.look,theme:cleanTheme(S.theme),overlays:cleanOverlays(S.overlays),scr:S.scr,textSize:S.textSize,outSize:S.outSize,topStrip:S.topStrip,streamVerse:S.streamVerse,slide:S.slide,slideShow:S.slideShow,black:S.black,logoShow:S.logoShow,logo:S.logo,ticker:S.ticker,tickerOn:S.tickerOn,alert:S.alert,timer:S.timer,next:S.next,captionTr:S.captionTr});
+const shared = () => ({verse:S.verse,show:S.show,pos:S.pos,ann:S.ann,annShow:S.annShow,annBg:S.annBg,annCustom:S.annCustom,bg:S.bg,streamBg:S.streamBg,media:{...S.media,hasVideo:S.media.file ? S.media.file._hasVideo : undefined},mediaOn:S.mediaOn,mverse:S.mverse,caps:S.caps,capsOn:S.capsOn,caption:S.caption,layout:S.layout,outputs:S.outputs,look:S.look,theme:cleanTheme(S.theme),overlays:cleanOverlays(S.overlays),scr:S.scr,textSize:S.textSize,outSize:S.outSize,topStrip:S.topStrip,streamVerse:S.streamVerse,slide:S.slide,slideShow:S.slideShow,black:S.black,logoShow:S.logoShow,logo:S.logo,ticker:S.ticker,tickerOn:S.tickerOn,alert:S.alert,timer:S.timer,next:S.next,captionTr:S.captionTr});
 let frozen = false;
 // Output sync has two paths. BroadcastChannel is primary (https/localhost, and
 // it can carry File objects for videos/backgrounds/logo). As a fallback — the
@@ -508,6 +583,17 @@ class Stage {
     Object.assign(this, {DB:q('.designbg'), dbimg:q('.dbimg')});
     Object.assign(this, {akick:q('.akick'), abgimg:q('.abgimg'), SL:q('.slide'), simg:q('.simg'), sbgimg:q('.sbgimg'), skick:q('.skick'), stitle:q('.stitle'), sbody:q('.sbody'), LG:q('.logo'), lgimg:q('.logo img'), TK:q('.ticker'), tktext:q('.ticker span'), BO:q('.blackout'), AL:q('.alertbar'), SV:q('.stageview')});
     this.media.muted = true;
+    // Last line of defence: a picture/video layer that fails to decode
+    // (e.g. saved by an older build) hides itself so the backdrop/design
+    // underneath shows — a screen must never sit black because of one file.
+    this.badKeys = {};
+    const markBad = (el, key) => { if (key) this.badKeys[key] = true; el.hidden = true; el.classList.remove('show'); };
+    this.img.onerror = () => markBad(this.img, this.bgKey);
+    this.vid.onerror = () => markBad(this.vid, this.bgKey);
+    this.dbimg.onerror = () => markBad(this.dbimg, this.designBgKey);
+    this.simg.onerror = () => { markBad(this.simg, this.slideKey); this.SL.classList.remove('has-img'); };
+    this.lgimg.onerror = () => { markBad(this.lgimg, this.logoKey); this.LG.classList.remove('show'); };
+    this.media.onerror = () => { if (this.mediaKey) this.badKeys['m|' + this.mediaKey] = true; this.media.classList.remove('show'); };
     new ResizeObserver(() => this.fit()).observe(root);
   }
   render() {
@@ -561,19 +647,31 @@ class Stage {
       if (bg.kind === 'none') this.bgEl.hidden = true;
       else if (bg.kind === 'camera') { this.bgEl.hidden = true; if (live) startCamera(this.cam); }
       else if (bg.kind === 'preset') { const p = BGS[bg.i] || BGS[0]; this.bgEl.style.background = p.c; this.bgEl.style.backgroundSize = p.flat ? '' : '400% 400%'; this.bgEl.className = 'bg' + (p.flat ? ' flat' : ''); this.root.style.setProperty('--vacc', p.a); }
-      else if (bg.file.type.startsWith('video')) { this.vid.src = urlFor(bg.file); this.vid.hidden = false; this.vid.play().catch(() => {}); this.root.style.setProperty('--vacc', '#ffd23f'); }
-      else { this.img.src = urlFor(bg.file); this.img.hidden = false; this.root.style.setProperty('--vacc', '#ffd23f'); }
+      else {
+        // A colourful gradient always sits under an uploaded backdrop, so a
+        // picture/video that cannot decode shows the gradient, never black.
+        this.bgEl.style.background = BGS[1].c; this.bgEl.style.backgroundSize = '400% 400%'; this.bgEl.className = 'bg';
+        this.root.style.setProperty('--vacc', '#ffd23f');
+        if (!this.badKeys[k]) {
+          if (bg.file.type.startsWith('video')) { this.vid.src = urlFor(bg.file); this.vid.hidden = false; this.vid.play().catch(() => {}); }
+          else { this.img.src = urlFor(bg.file); this.img.hidden = false; }
+        }
+      }
     }
     // media
     const mf = S.media.file, here = !!mf && !!S.mediaOn[role];
-    const realVideo = here; // previews play the video too (muted), so the operator sees what is on screen
-    if (fileKey(realVideo ? mf : null) !== this.mediaKey) {
-      this.mediaKey = fileKey(realVideo ? mf : null);
-      if (realVideo) this.media.src = urlFor(mf); else { this.media.removeAttribute('src'); this.media.load(); }
+    // Audio (an MP3, or a video file with no picture track) must never cover
+    // the screen with a black video layer: the backdrop stays up and a small
+    // label shows what is playing.
+    const audioOnly = !!mf && (S.media.hasVideo === false || mf._hasVideo === false || /^audio\//.test(mf.type || ''));
+    const realVideo = here && !audioOnly && !this.badKeys['m|' + fileKey(mf)]; // previews play the video too (muted)
+    if (fileKey(here ? mf : null) !== this.mediaKey) {
+      this.mediaKey = fileKey(here ? mf : null);
+      if (here) this.media.src = urlFor(mf); else { this.media.removeAttribute('src'); this.media.load(); }
     }
     this.media.classList.toggle('show', realVideo);
-    this.mlabel.classList.toggle('show', here && !realVideo);
-    this.mlabel.textContent = mf ? '▶ ' + mf.name : '';
+    this.mlabel.classList.toggle('show', here && audioOnly);
+    this.mlabel.textContent = mf ? '♪ ' + mf.name : '';
     if (realVideo) {
       if (Math.abs(this.media.currentTime - S.media.t) > 1.5) try { this.media.currentTime = S.media.t; } catch (e) {}
       if (S.media.playing && this.media.paused) this.media.play().catch(() => {});
@@ -659,7 +757,7 @@ class Stage {
       const dlKey = dl ? dl.design + '|' + dl.bgSrc + '|' + fileKey(dlPic) : '';
       if (dlKey !== this.designBgKey) { this.designBgKey = dlKey;
         this.DB.className = 'designbg' + (dl ? ' show design-' + dl.design + ' bg-' + dl.bgSrc : '');
-        if (dlPic) { this.dbimg.src = urlFor(dlPic); this.dbimg.hidden = false; }
+        if (dlPic && !this.badKeys[dlKey]) { this.dbimg.src = urlFor(dlPic); this.dbimg.hidden = false; }
         else { this.dbimg.hidden = true; this.dbimg.removeAttribute('src'); } } }
     // announcement: a full-screen designed slide on the presentation,
     // center and side screens; a readable lower-third (design accents) on
@@ -717,7 +815,7 @@ class Stage {
       this.skick.textContent = sFull ? (sl.kicker || '') : '';
       this.sbody.textContent = sl ? (sl.lines || []).join('\n') : '';
       this.SL.dataset.kicker = sl && sl.kicker ? sl.kicker : '';
-      if (sl && sl.img) { this.simg.src = urlFor(sl.img); this.simg.hidden = false; } else { this.simg.hidden = true; this.simg.removeAttribute('src'); }
+      if (sl && sl.img && !this.badKeys[sk]) { this.simg.src = urlFor(sl.img); this.simg.hidden = false; } else { this.simg.hidden = true; this.simg.removeAttribute('src'); }
       if (slidePicFile) { this.sbgimg.src = urlFor(slidePicFile); this.sbgimg.hidden = false; }
       else { this.sbgimg.hidden = true; this.sbgimg.removeAttribute('src'); }
     }
@@ -733,7 +831,8 @@ class Stage {
     this.cap.innerHTML = S.captionTr ? `<span><small>${escH(S.caption)}</small>${escH(S.captionTr)}</span>` : `<span>${escH(S.caption)}</span>`;
     // logo, ticker, alert, black
     if ((S.logo ? fileKey(S.logo) : '') !== this.logoKey) { this.logoKey = S.logo ? fileKey(S.logo) : ''; if (S.logo) this.lgimg.src = urlFor(S.logo); }
-    this.LG.classList.toggle('show', !!(S.logoShow && role !== 'stage'));
+    // A logo picture that cannot decode must not black the screen.
+    this.LG.classList.toggle('show', !!(S.logoShow && S.logo && !this.badKeys[this.logoKey] && role !== 'stage'));
     if (this.tktext.textContent !== S.ticker) { this.tktext.textContent = S.ticker; this.TK.style.setProperty('--tdur', Math.max(12, S.ticker.length / 6) + 's'); }
     this.TK.classList.toggle('show', !!(S.tickerOn && S.ticker && role !== 'stage'));
     this.AL.textContent = S.alert || ''; this.AL.classList.toggle('show', !!S.alert && role !== 'stage');
@@ -1267,7 +1366,11 @@ async function initConsole() {
     document.querySelectorAll('[data-ct]').forEach(c => c.checked = !!S.capsOn[c.dataset.ct]);
     document.querySelectorAll('[data-lay]').forEach(s => s.value = S.layout[s.dataset.lay]);
     $('master').classList.toggle('show', !!S.media.file);
-    $('mempty').hidden = !!S.media.file;
+    $('master').classList.toggle('audio', !!S.media.file && (S.media.file._hasVideo === false || /^audio\//.test(S.media.file.type || '')));
+    const masterAudio = !!S.media.file && (S.media.file._hasVideo === false || /^audio\//.test(S.media.file.type || ''));
+    $('mempty').hidden = !!S.media.file && !masterAudio;
+    $('mempty').textContent = masterAudio ? '♪ ' + S.media.file.name + ' — audio plays over the backdrop, so the screens will not go black.'
+      : 'No video yet — add a file above, then tap it in the list to play it.';
     $('mplay').textContent = S.media.playing ? 'Pause' : 'Play';
     $('mplay').disabled = !S.media.file && !playlist.length;
     $('mstop').disabled = !S.media.file;
@@ -1366,10 +1469,13 @@ async function initConsole() {
     changed();
   };
   $('bgreplace').onchange = async e => {
-    const f = e.target.files[0]; e.target.value = '';
+    const picked = e.target.files[0]; e.target.value = '';
     const i = replaceAt; replaceAt = -1;
-    if (!f || i < 0 || !userBgs[i]) return; // picker cancelled: nothing changes
-    if (!isBgFile(f)) { status('That file is not a picture or video, so ' + userBgs[i].name + ' was not replaced.'); return; }
+    if (!picked || i < 0 || !userBgs[i]) return; // picker cancelled: nothing changes
+    if (!isBgFile(picked)) { status('That file is not a picture or video, so ' + userBgs[i].name + ' was not replaced.'); return; }
+    status('Checking ' + picked.name + '…');
+    const f = await prepareBackdrop(picked);
+    if (!f) { status(uploadFailMsg(picked, userBgs[i].name + ' stays as the backdrop.')); return; }
     const old = userBgs[i], active = S.bg.kind === 'file' && S.bg.file === old;
     f._id = old._id || bgId(); f._rev = (old._rev || 0) + 1; // same slot, fresh identity for the screens
     userBgs[i] = f;
@@ -1380,14 +1486,20 @@ async function initConsole() {
   };
   $('bgfile').onchange = async e => {
     const all = [...e.target.files]; e.target.value = '';
-    const fs = all.filter(isBgFile);
-    if (!fs.length) { if (all.length) status('Those files are not pictures or videos, so no backdrop was added.'); return; }
+    if (!all.length) return;
+    status('Checking ' + all.map(f => f.name).join(', ') + '…');
+    const fs = [], refused = [];
+    for (const picked of all) {
+      const f = isBgFile(picked) ? await prepareBackdrop(picked) : null;
+      if (f) fs.push(f); else refused.push(picked);
+    }
+    if (!fs.length) { status(uploadFailMsg(refused[0], 'No backdrop was added and the screens did not change.')); return; }
     for (const f of fs) { f._id = bgId(); userBgs.push(f); }
     setBgFile(fs[0]); drawBgs(); changed();
     let lost = 0; for (const f of fs) if (!(await idb.put('bg:' + f._id, f))) lost++;
     saveUserBgs();
     status('Added backdrop ' + fs.map(f => f.name).join(', ') + '. Use ⇄ on its tile to replace it or ✕ to delete it.' +
-      (all.length > fs.length ? ' ' + (all.length - fs.length) + ' file(s) were skipped — not pictures or videos.' : '') +
+      (refused.length ? ' ' + refused.map(f => '“' + f.name + '”').join(', ') + ' could not be shown here, so ' + (refused.length === 1 ? 'it was' : 'they were') + ' not added — use a JPG or PNG picture, or an MP4 video.' : '') +
       (lost ? ' ' + lost + ' file(s) are too big to keep for next time.' : ''));
   };
   drawBgs();
@@ -1397,14 +1509,27 @@ async function initConsole() {
     const b = await idb.get('bg:' + x.id); if (!b) return null;
     const f = b instanceof File ? b : new File([b], x.name || 'backdrop', {type:x.type || b.type, lastModified:x.lastModified || 0});
     f._id = x.id; return f;
-  })).then(fs => {
-    const ok = fs.filter(Boolean);
-    if (!ok.length) { saveUserBgs(); return; }
-    userBgs.unshift(...ok); // saved order first, anything just added stays after
-    const want = store.get('bgFile', '');
-    const active = !bgTouched && want && ok.find(f => f._id === want);
-    if (active) S.bg = {kind:'file', file:active};
-    drawBgs(); changed(); saveUserBgs();
+  })).then(async fs => {
+    // A backdrop saved by an older build may be a file this browser cannot
+    // decode (it would have blacked the screens). Drop those on load and
+    // fall back to a preset, with a plain explanation.
+    const ok = [], dropped = [];
+    for (const f of fs.filter(Boolean)) {
+      if (await prepareBackdrop(f)) ok.push(f);
+      else { dropped.push(f); idb.del('bg:' + f._id); }
+    }
+    if (!ok.length) { saveUserBgs(); }
+    else {
+      userBgs.unshift(...ok); // saved order first, anything just added stays after
+      const want = store.get('bgFile', '');
+      const active = !bgTouched && want && ok.find(f => f._id === want);
+      if (active) S.bg = {kind:'file', file:active};
+      else if (!bgTouched && want && dropped.some(f => f._id === want)) setBgPreset(1);
+      drawBgs(); changed(); saveUserBgs();
+    }
+    if (dropped.length) status(dropped.map(f => '“' + f.name + '”').join(', ') +
+      ' could not be shown here, so ' + (dropped.length === 1 ? 'it was' : 'they were') +
+      ' removed from your backdrops and the screens are on a preset backdrop. Use a JPG or PNG picture, or an MP4 video.');
   });
 
   // ---------- media ----------
@@ -1412,22 +1537,29 @@ async function initConsole() {
   let masterKey = '';
   const syncMaster = () => { const k = fileKey(S.media.file); if (k !== masterKey) { masterKey = k; if (S.media.file) m.src = urlFor(S.media.file); else { m.removeAttribute('src'); m.load(); } } if (S.media.file) { if (S.media.playing && m.paused) m.play().catch(() => {}); if (!S.media.playing && !m.paused) m.pause(); } };
   const baseChanged = changed; changed = () => { baseChanged(); syncMaster(); };
+  const isAudioFile = f => !!f && (f._hasVideo === false || /^audio\//.test(f.type || ''));
   function drawPlaylist() {
-    $('playlist').innerHTML = playlist.map((f, i) => `<li><button data-i="${i}"><span>${f.type.startsWith('audio') ? '♪' : '▶'} ${escH(f.name)}</span><small>${f.type.startsWith('audio') ? 'audio' : 'video'}</small></button><button class="mdel" data-del="${i}" title="Remove from the list" aria-label="Remove ${escH(f.name)}">✕</button></li>`).join('');
+    $('playlist').innerHTML = playlist.map((f, i) => `<li><button data-i="${i}"><span>${isAudioFile(f) ? '♪' : '▶'} ${escH(f.name)}</span><small>${isAudioFile(f) ? 'audio' : 'video'}</small></button><button class="mdel" data-del="${i}" title="Remove from the list" aria-label="Remove ${escH(f.name)}">✕</button></li>`).join('');
     $('mcount').textContent = playlist.length ? playlist.length + (playlist.length === 1 ? ' item' : ' items') + ', kept on this computer' : 'No videos or audio yet.';
     $('mclear').hidden = !playlist.length; drawConsole();
   }
   // the list is kept on this computer (in the browser's storage) so it is still there next time
-  const saveMedia = () => store.set('media', playlist.map(f => ({id:f._id, name:f.name, type:f.type})));
+  const saveMedia = () => store.set('media', playlist.map(f => ({id:f._id, name:f.name, type:f.type, hasVideo:f._hasVideo})));
   const isMediaFile = f => !!f && (/^(video|audio)\//.test(f.type || '') ||
     /\.(mp4|m4v|mov|webm|mkv|mp3|m4a|wav|ogg|oga)$/i.test(f.name || ''));
   $('mfile').onchange = async e => {
     const all = [...e.target.files]; if (!all.length) return; e.target.value = '';
-    const fs = all.filter(isMediaFile);
-    if (!fs.length) { status('Those files are not videos or audio, so nothing was added. Choose a video or audio file.'); return; }
+    status('Checking ' + all.map(f => f.name).join(', ') + '…');
+    const fs = [], refused = [];
+    for (const f of all) {
+      const info = isMediaFile(f) ? await probeMedia(f) : null;
+      if (info) { f._hasVideo = info.hasVideo; fs.push(f); } else refused.push(f);
+    }
+    if (!fs.length) { status(uploadFailMsg(refused[0], 'Nothing was added and the screens did not change.')); return; }
     for (const f of fs) { f._id = 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); playlist.push(f); }
     drawPlaylist(); status('Added ' + fs.length + (fs.length === 1 ? ' file' : ' files') + '. Tap one in the list to play it.' +
-      (all.length > fs.length ? ' ' + (all.length - fs.length) + ' file(s) were skipped — not videos or audio.' : ''));
+      (fs.some(isAudioFile) ? ' Audio plays over the backdrop, so the screens will not go black.' : '') +
+      (refused.length ? ' ' + refused.map(f => '“' + f.name + '”').join(', ') + ' could not be played here, so ' + (refused.length === 1 ? 'it was' : 'they were') + ' not added — use an MP4 video or MP3 audio file.' : ''));
     let lost = 0; for (const f of fs) if (!(await idb.put('m:' + f._id, f))) lost++;
     saveMedia(); if (lost) status(lost + ' file(s) are too big to keep for next time. They will play now, but add them again after closing the app.');
   };
@@ -1506,8 +1638,11 @@ async function initConsole() {
     status(designOf(annDesign).name + ' design chosen for this announcement.');
   };
   $('a-bgfile').onchange = async e => {
-    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-    if (!/^image\//.test(f.type || '')) { status('That file is not a picture, so it was not used as the slide background.'); return; }
+    const picked = e.target.files[0]; e.target.value = ''; if (!picked) return;
+    if (!/^image\//.test(picked.type || '')) { status('That file is not a picture, so it was not used as the slide background.'); return; }
+    status('Checking ' + picked.name + '…');
+    const f = await prepareImage(picked);
+    if (!f) { status(uploadFailMsg(picked, 'The slide background did not change.')); return; }
     annBgSrc = 'upload';
     annImgId = 'annbg:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     f._id = annImgId; S.annBg = {id:annImgId, file:f};
@@ -2225,9 +2360,12 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
       ' to all ' + items.length + ' slides in this show? Slides with their own design will change. You can still change individual slides afterwards.')) return;
     let imgId = '';
     if (edBgSrc === 'upload') {
-      const f = $('ed-img').files[0];
+      const picked = $('ed-img').files[0];
       const old = editing ? plan.sections[editing.si].items[editing.ii] : null;
-      if (f) { if (!/^image\//.test(f.type || '')) { status('That file is not a picture, so it was not used.'); return; }
+      if (picked) { if (!/^image\//.test(picked.type || '')) { status('That file is not a picture, so it was not used.'); return; }
+        status('Checking ' + picked.name + '…');
+        const f = await prepareImage(picked);
+        if (!f) { status(uploadFailMsg(picked, 'No slide was changed.')); return; }
         imgId = 'img' + Date.now(); await idb.put(imgId, f); }
       else if (old && old.imgId && !edRemoveImg) imgId = old.imgId;
       else { status('Choose a picture first, then apply it to all slides.'); return; }
@@ -2290,9 +2428,12 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     const it = {id:old ? old.id : 'i' + Date.now(), type:$('ed-type').value, title:$('ed-title').value.trim(), text:$('ed-text').value,
       imgId:edRemoveImg ? '' : (old && old.imgId), songId:old && old.songId, tpl:old && old.tpl};
     if (it.type !== 'image') { it.design = edDesign; it.bgSrc = edBgSrc; }
-    const f = $('ed-img').files[0];
-    if (f && (it.type === 'image' || edBgSrc === 'upload')) {
-      if (!/^image\//.test(f.type || '')) { status('That file is not a picture, so it was not used.'); return; }
+    const picked = $('ed-img').files[0];
+    if (picked && (it.type === 'image' || edBgSrc === 'upload')) {
+      if (!/^image\//.test(picked.type || '')) { status('That file is not a picture, so it was not used.'); return; }
+      status('Checking ' + picked.name + '…');
+      const f = await prepareImage(picked);
+      if (!f) { status(uploadFailMsg(picked, 'The slide was not saved and the screens did not change.')); return; }
       it.imgId = 'img' + Date.now(); await idb.put(it.imgId, f);
       if (it.type === 'image' && !it.title) it.title = f.name.replace(/\.[^.]+$/, '');
     }
@@ -2364,11 +2505,25 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     $('tb-alerttext').hidden = mode !== 'alert'; $('tb-alert').hidden = mode !== 'alert';
   }
   document.querySelectorAll('[data-msgmode]').forEach(b => b.onclick = () => setMsgMode(b.dataset.msgmode));
-  $('logofile').onchange = e => { const f = e.target.files[0]; if (!f) return; S.logo = f; idb.put('logo', f); status('Logo saved. Press Logo to show it.'); changed(); };
-  idb.get('logo').then(b => { if (b) { S.logo = asFile(b, 'logo'); changed(); } });
-  // bring back the videos and audio added last time
-  Promise.all(store.get('media', []).map(async x => { const b = await idb.get('m:' + x.id); if (!b) return null; const f = b instanceof File ? b : new File([b], x.name, {type:x.type || b.type}); f._id = x.id; return f; }))
-    .then(fs => { const ok = fs.filter(Boolean); if (ok.length) { playlist.unshift(...ok); drawPlaylist(); } saveMedia(); });
+  $('logofile').onchange = async e => { const picked = e.target.files[0]; e.target.value = ''; if (!picked) return;
+    if (!/^image\//.test(picked.type || '')) { status('That file is not a picture, so it was not used as the logo.'); return; }
+    status('Checking ' + picked.name + '…');
+    const f = await prepareImage(picked);
+    if (!f) { status(uploadFailMsg(picked, 'Your logo did not change.')); return; }
+    S.logo = f; const kept = await idb.put('logo', f);
+    status(kept ? 'Logo saved. Press Logo to show it.' : 'Logo is ready now, but this browser could not keep it for next time.'); changed(); };
+  idb.get('logo').then(async b => { if (!b) return; const f = asFile(b, 'logo');
+    if (await probeImage(f)) { S.logo = f; changed(); }
+    else { idb.del('logo'); status('Your saved logo picture could not be shown here, so it was removed. Choose a JPG or PNG logo in Settings.'); } });
+  // bring back the videos and audio added last time; drop anything this
+  // browser cannot play (saved by an older build) instead of blacking a screen
+  Promise.all(store.get('media', []).map(async x => { const b = await idb.get('m:' + x.id); if (!b) return null; const f = b instanceof File ? b : new File([b], x.name, {type:x.type || b.type}); f._id = x.id; f._hasVideo = x.hasVideo; return f; }))
+    .then(async fs => { const ok = [], dropped = [];
+      for (const f of fs.filter(Boolean)) { const info = await probeMedia(f);
+        if (info) { f._hasVideo = info.hasVideo; ok.push(f); } else { dropped.push(f); idb.del('m:' + f._id); } }
+      if (ok.length) { playlist.unshift(...ok); drawPlaylist(); } saveMedia();
+      if (dropped.length) status(dropped.map(f => '“' + f.name + '”').join(', ') + ' could not be played here, so ' +
+        (dropped.length === 1 ? 'it was' : 'they were') + ' removed from the media list. Use an MP4 video or MP3 audio file.'); });
 
   // ================= sermon topic and points =================
   // Works without AI: listens for "my topic today is …", "my first point is …", "secondly …", "point number three …".

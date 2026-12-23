@@ -458,7 +458,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
 {
   const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  ok('build stamp moved on from interface fixes', !html.includes('· interface fixes') && html.includes('Build 2026-12-23 · full-check fixes'));
+  ok('build stamp moved on from interface fixes', !html.includes('· interface fixes') && html.includes('Build 2026-12-23 · upload fix'));
   ok('SW cache + assets versioned (see timer overlay section)', /church-presenter-v2\d/.test(sw));
   // 1. bottom shade anchors to the bottom with a soft gradient
   ok('bottom shade anchored bottom, soft gradient', css.includes('.ovl>.ovl-scrim-bottom{top:auto;bottom:0') && css.includes('linear-gradient(to top,rgba(0,0,0,.85) 0%,rgba(0,0,0,.45) 45%,transparent 100%)'));
@@ -542,7 +542,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
   const changes = fs.readFileSync(path.join(root, 'CHANGES.md'), 'utf8');
-  ok('build stamp moved on from timer overlay', !html.includes('· timer overlay</span>') && html.includes('Build 2026-12-23 · full-check fixes'));
+  ok('build stamp moved on from timer overlay', !html.includes('· timer overlay</span>') && html.includes('Build 2026-12-23 · upload fix'));
   ok('SW cache + assets versioned (see slide designs section)', /church-presenter-v2\d/.test(sw));
   // pure helpers exercised for real
   const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
@@ -619,12 +619,12 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
   const changes = fs.readFileSync(path.join(root, 'CHANGES.md'), 'utf8');
-  ok('build stamp is full-check fixes', html.includes('Build 2026-12-23 · full-check fixes') &&
-     app.includes("const BUILD = 'Build 2026-12-23 · full-check fixes'") &&
-     app.includes("const ASSET_V = '20261223-full-check-fixes'"));
-  ok('SW v26 + full-check-fixes assets', sw.includes('church-presenter-v26') &&
-     sw.includes('?v=20261223-full-check-fixes') && html.includes('css/app.css?v=20261223-full-check-fixes') &&
-     html.includes('js/app.js?v=20261223-full-check-fixes'));
+  ok('build stamp is upload fix', html.includes('Build 2026-12-23 · upload fix') &&
+     app.includes("const BUILD = 'Build 2026-12-23 · upload fix'") &&
+     app.includes("const ASSET_V = '20261223-upload-fix'"));
+  ok('SW v27 + upload-fix assets', sw.includes('church-presenter-v27') &&
+     sw.includes('?v=20261223-upload-fix') && html.includes('css/app.css?v=20261223-upload-fix') &&
+     html.includes('js/app.js?v=20261223-upload-fix'));
   const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
   const grabConst = name => { const i = app.indexOf('const ' + name); const j = app.indexOf('\n];', i); return app.slice(i, j + 3); };
   const sb = {escH: x => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;')}; vm.createContext(sb);
@@ -844,8 +844,49 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   ok('backdrop labels wrap, small buttons raised', css.includes('grid-template-columns:repeat(auto-fill,minmax(108px,1fr))') &&
      css.includes('#mclear{min-height:38px}'));
   ok('docs mention full-check fixes', readme.includes('full-check fixes') &&
-     changes.includes('Update — full-check fixes (Build 2026-12-23 · full-check fixes)') &&
-     startHere.includes('full-check fixes'));
+     changes.includes('Update — full-check fixes (Build 2026-12-23 · full-check fixes)'));
+}
+
+// ---------- upload fix (screen must never go black on an upload) ----------
+{
+  const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
+  const changes = fs.readFileSync(path.join(root, 'CHANGES.md'), 'utf8');
+  // decode probes exist and gate every upload path before state changes
+  ok('image/media probes defined', app.includes('function probeImage(f)') && app.includes('function probeMedia(f)') &&
+     app.includes('async function prepareImage(f)') && app.includes('async function prepareBackdrop(f)'));
+  ok('backdrop add + replace probe first', app.includes('await prepareBackdrop(picked)') &&
+     app.includes('stays as the backdrop') && app.includes('No backdrop was added and the screens did not change'));
+  ok('media add probes + records hasVideo', app.includes('const info = isMediaFile(f) ? await probeMedia(f) : null') &&
+     app.includes('f._hasVideo = info.hasVideo') && app.includes('hasVideo:f._hasVideo'));
+  ok('announcement/plan/apply-all/logo pictures probe first',
+     (app.match(/await prepareImage\(picked\)/g) || []).length >= 4 &&
+     app.includes('The slide background did not change') &&
+     app.includes('The slide was not saved and the screens did not change') &&
+     app.includes('Your logo did not change'));
+  ok('plain upload failure message', app.includes('could not be shown here — this browser cannot open that kind of file') &&
+     app.includes('Use a JPG or PNG picture, or an MP4 video'));
+  // audio never covers the screen; label is a pill, not a black overlay
+  ok('audio-only media keeps backdrop', app.includes('const audioOnly = !!mf') &&
+     app.includes("S.media.hasVideo === false") && app.includes('hasVideo:S.media.file ? S.media.file._hasVideo : undefined'));
+  ok('audio label is a pill, not full black', css.includes('.stage .mlabel{position:absolute;z-index:2;left:50%;bottom:4cqh') &&
+     !css.includes('.stage .mlabel{position:absolute;z-index:2;inset:0'));
+  ok('picture slide letterbox is not black', css.includes('.slide .simg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:transparent}'));
+  // render-layer fallbacks for files saved by older builds
+  ok('stage layers hide themselves on decode error', app.includes('this.img.onerror') &&
+     app.includes('this.vid.onerror') && app.includes('this.dbimg.onerror') &&
+     app.includes('this.simg.onerror') && app.includes('this.lgimg.onerror') && app.includes('this.media.onerror'));
+  ok('gradient always under uploaded backdrop', app.includes('this.bgEl.style.background = BGS[1].c'));
+  ok('broken logo cannot black the screen', app.includes('!this.badKeys[this.logoKey]'));
+  // saved bad files are cleaned up on load, with a plain message
+  ok('saved bad backdrops dropped on load', app.includes('removed from your backdrops'));
+  ok('saved bad media dropped on load', app.includes('removed from the media list'));
+  ok('saved bad logo dropped on load', app.includes('Your saved logo picture could not be shown here'));
+  // oversized pictures shrunk at upload
+  ok('oversized pictures shrunk', app.includes('async function shrinkImage(f, info)') && app.includes('2560'));
+  ok('format guidance in hints', html.includes('phone HEIC photo') && html.includes('MP4 videos and MP3 audio work best'));
+  ok('docs mention upload fix', readme.includes('upload fix') &&
+     changes.includes('Update — upload fix (Build 2026-12-23 · upload fix)') &&
+     startHere.includes('upload fix'));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
