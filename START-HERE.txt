@@ -103,11 +103,18 @@ the Shows list folds away once a show is loaded (tap "Shows" to
 open it again), and the Bible tab shows what is on screen plus
 recent verses. Nothing you saved has moved.
 
-Overlays and announcement designs
----------------------------------
-In Looks, the Overlays section adds finishing touches over the
+Timer overlay, overlays and announcement designs
+-------------------------------------------------
+When you start the sermon timer (top bar), the countdown shows by
+itself over the backdrop on the Presentation and Center wall
+screens - no clock time, no "On screen" text. Pausing or resetting
+the timer hides it. In Looks, under Overlays, you can switch the
+timer overlay off, choose which of those screens it shows on, and
+pick its corner and size. Stage view still shows its own clock,
+timer and now/next; the livestream never gets the countdown.
+The other overlays in Looks add finishing touches over the
 backdrop: a vignette, a clock (with date), top/bottom shades and a
-soft glow. They are all off until you switch them on, and you choose
+soft glow. Those are off until you switch them on, and you choose
 which screens they show on.
 In Notices, tap an announcement template (Welcome, Offering, Prayer
 and more) to fill in the words and design, edit them, then Show or
@@ -127,7 +134,7 @@ If something looks wrong
   and check the internet connection.
 - Old version keeps showing on the website: check the build label
   next to the "Church presenter" title (for example "Build
-  2026-12-19 - interface fixes"). If it is not the newest, press Ctrl+Shift+R
+  2026-12-23 - timer overlay"). If it is not the newest, press Ctrl+Shift+R
   once to reload past the saved offline copy. The app also checks
   for updates by itself and shows an "update ready" message with a
   Refresh button when a new version has arrived.

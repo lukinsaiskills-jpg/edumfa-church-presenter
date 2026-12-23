@@ -246,7 +246,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   ok('SW skipWaiting + clients.claim', sw.includes('skipWaiting') && sw.includes('clients.claim'));
   ok('SW registered updateViaCache none + update check', app.includes("updateViaCache:'none'") && app.includes('reg.update()'));
   ok('update notice, no forced reload', app.includes('updatenotice') && app.includes('Refresh now') && !app.includes('controllerchange\', () => location.reload'));
-  ok('build stamp in HTML and JS agree', html.includes('Build 2026-12-19') && app.includes("const BUILD = 'Build 2026-12-19"));
+  ok('build stamp in HTML and JS agree', html.includes('Build 2026-12-23') && app.includes("const BUILD = 'Build 2026-12-23"));
   ok('build stamp elements present', (html.match(/class="build-stamp"/g) || []).length >= 2);
   // update-notice guard logic (real function from app.js)
   const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
@@ -291,7 +291,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   ok('invalid backdrop files rejected on add + replace', app.includes('isBgFile') && app.includes('was not replaced'));
   ok('user backdrops persisted + restored', app.includes("store.set('userBgs'") && app.includes("store.get('userBgs', [])") && app.includes("idb.put('bg:' + f._id, f)") && app.includes("store.set('bgFile'"));
   ok('media playlist remove persists', app.includes('const removeMedia') && app.includes("idb.del('m:' + f._id)") && app.includes('saveMedia()'));
-  ok('build stamp present', html.includes('Build 2026-12-19'));
+  ok('build stamp present', html.includes('Build 2026-12-23'));
   ok('docs mention backdrop replace/delete', readme.includes('⇄') && startHere.includes('replace it'));
 }
 
@@ -328,7 +328,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
 {
   const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  ok('build stamp moved on from presentation bundle', !html.includes('· presentation bundle') && html.includes('Build 2026-12-19'));
+  ok('build stamp moved on from presentation bundle', !html.includes('· presentation bundle') && html.includes('Build 2026-12-23'));
   ok('SW cache + assets versioned (see overlays section)', /church-presenter-v2\d/.test(sw));
   // song lyric splitting, exercised for real
   const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
@@ -387,7 +387,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
 {
   const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  ok('build stamp moved on from overlays + templates', !html.includes('· overlays + templates') && html.includes('Build 2026-12-19'));
+  ok('build stamp moved on from overlays + templates', !html.includes('· overlays + templates') && html.includes('Build 2026-12-23'));
   ok('SW cache + assets versioned (see interface fixes section)', /church-presenter-v2\d/.test(sw));
   // pure helpers exercised for real
   const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
@@ -439,15 +439,15 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   const ratio = (a,b) => { const [x,y] = [lum(a),lum(b)].sort((m,n)=>n-m); return (x+.05)/(y+.05); };
   for (const t of sb.ANN_TEMPLATES)
     ok('template accent readable on dark panel: ' + t.id, ratio(t.accent, '#0a0a14') > 3.5, ratio(t.accent,'#0a0a14').toFixed(1));
-  ok('docs mention overlays + templates', readme.includes('Overlays (Looks)') && readme.includes('Announcement templates (Notices)') && startHere.includes('Overlays and announcement designs'));
+  ok('docs mention overlays + templates', readme.includes('Overlays (Looks)') && readme.includes('Announcement templates (Notices)') && startHere.includes('announcement designs'));
 }
 
 // ---------- interface fixes (visual review, all 24 findings) ----------
 {
   const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  ok('build stamp is interface fixes', html.includes('Build 2026-12-19 · interface fixes') && app.includes("const BUILD = 'Build 2026-12-19 · interface fixes'") && app.includes("const ASSET_V = '20261219-interface-fixes'"));
-  ok('SW v22 + interface-fixes assets', sw.includes('church-presenter-v22') && sw.includes('?v=20261219-interface-fixes') && html.includes('css/app.css?v=20261219-interface-fixes'));
+  ok('build stamp moved on from interface fixes', !html.includes('· interface fixes') && html.includes('Build 2026-12-23 · timer overlay'));
+  ok('SW cache + assets versioned (see timer overlay section)', /church-presenter-v2\d/.test(sw));
   // 1. bottom shade anchors to the bottom with a soft gradient
   ok('bottom shade anchored bottom, soft gradient', css.includes('.ovl>.ovl-scrim-bottom{top:auto;bottom:0') && css.includes('linear-gradient(to top,rgba(0,0,0,.85) 0%,rgba(0,0,0,.45) 45%,transparent 100%)'));
   ok('top shade anchored top, soft gradient', css.includes('.ovl>.ovl-scrim-top{bottom:auto;top:0'));
@@ -521,9 +521,86 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   ok('points validated on load', app.includes("let PT = cleanPoints(store.get('points'"));
   // tap targets
   ok('section arrows + preview tabs at least 36px', css.includes('.plan .sec>div:first-child .secbtns button{min-height:36px;width:36px') && css.includes('.seg button{min-height:36px}'));
-  ok('docs mention interface fixes', readme.includes('interface fixes') && startHere.includes('interface fixes'));
+  ok('docs mention interface fixes', readme.includes('Interface fixes') && startHere.includes('Interface fixes'));
 }
 
+
+// ---------- timer overlay (countdown pill over the backdrop) ----------
+{
+  const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
+  const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  const changes = fs.readFileSync(path.join(root, 'CHANGES.md'), 'utf8');
+  ok('build stamp is timer overlay', html.includes('Build 2026-12-23 · timer overlay') && app.includes("const BUILD = 'Build 2026-12-23 · timer overlay'") && app.includes("const ASSET_V = '20261223-timer-overlay'"));
+  ok('SW v23 + timer-overlay assets', sw.includes('church-presenter-v23') && sw.includes('?v=20261223-timer-overlay') && html.includes('css/app.css?v=20261223-timer-overlay'));
+  // pure helpers exercised for real
+  const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
+  const sb = {}; vm.createContext(sb);
+  const ovlDefault = app.slice(app.indexOf('const OVL_DEFAULT'), app.indexOf('};', app.indexOf('const OVL_DEFAULT')) + 2);
+  vm.runInContext(ovlDefault + '\n' + grab('cleanOverlays') + '\n' + grab('cleanTimer') + '\n' + grab('timerOverlayApplies') +
+    '\nglobalThis.cleanOverlays=cleanOverlays;globalThis.cleanTimer=cleanTimer;globalThis.timerOverlayApplies=timerOverlayApplies;', sb);
+  const dflt = sb.cleanOverlays(null);
+  ok('timer overlay on by default, both backdrop displays', dflt.timer.on && dflt.timer.screens.presentation && dflt.timer.screens.center);
+  eq('timer overlay default corner', dflt.timer.pos, 'top-right');
+  eq('timer overlay default size', dflt.timer.size, 100);
+  ok('finishing touches still off by default', !dflt.vignette.on && !dflt.clock.on && !dflt.scrimBottom.on && !dflt.scrimTop.on && !dflt.glow.on);
+  // saved settings from older builds (no timer key) gain the defaults
+  const old = sb.cleanOverlays({vignette:{on:true,intensity:55}, screens:{presentation:true,center:true,stream:false,stage:false}});
+  ok('old saved overlays gain timer defaults', old.timer.on && old.timer.screens.presentation && old.timer.screens.center && old.vignette.on);
+  ok('timer overlay explicit off respected', !sb.cleanOverlays({timer:{on:false}}).timer.on);
+  eq('timer overlay pos repaired', sb.cleanOverlays({timer:{pos:'middle'}}).timer.pos, 'top-right');
+  eq('timer overlay size clamped', sb.cleanOverlays({timer:{size:999}}).timer.size, 200);
+  eq('timer overlay size floor', sb.cleanOverlays({timer:{size:1}}).timer.size, 60);
+  ok('timer overlay one screen off respected', !sb.cleanOverlays({timer:{screens:{center:false}}}).timer.screens.center &&
+     sb.cleanOverlays({timer:{screens:{center:false}}}).timer.screens.presentation);
+  ok('malformed timer overlay settings repaired', sb.cleanOverlays({timer:'yes'}).timer.on && sb.cleanOverlays({timer:{screens:'all'}}).timer.screens.center);
+  // cleanTimer repairs junk so nothing renders as NaN / stuck
+  eq('cleanTimer repairs junk', JSON.stringify(sb.cleanTimer('soon')), JSON.stringify({end:0,left:0,running:false,started:false}));
+  ok('cleanTimer running without end is not running', !sb.cleanTimer({running:true,end:0,left:600}).running);
+  ok('cleanTimer keeps a real running timer', sb.cleanTimer({running:true,end:Date.now()+60000,left:60,started:true}).running);
+  // where the countdown may appear
+  const running = {end:Date.now() + 29 * 60000, left:29 * 60, running:true, started:true};
+  ok('countdown on presentation + center while running',
+     sb.timerOverlayApplies(null,'presentation',false,running) && sb.timerOverlayApplies(null,'center',false,running));
+  ok('countdown never on livestream/stage/black', !sb.timerOverlayApplies(null,'stream',false,running) &&
+     !sb.timerOverlayApplies(null,'stage',false,running) && !sb.timerOverlayApplies(null,'off',false,running));
+  ok('countdown never on see-through lower thirds', !sb.timerOverlayApplies(null,'presentation',true,running));
+  ok('countdown hidden when paused', !sb.timerOverlayApplies(null,'center',false,{end:0,left:900,running:false,started:true}));
+  ok('countdown hidden before start / after reset', !sb.timerOverlayApplies(null,'center',false,{end:0,left:1800,running:false,started:false}));
+  ok('countdown hidden when toggle off', !sb.timerOverlayApplies({timer:{on:false}},'center',false,running));
+  ok('countdown hidden on unchecked display', !sb.timerOverlayApplies({timer:{screens:{presentation:false}}},'presentation',false,running) &&
+     sb.timerOverlayApplies({timer:{screens:{presentation:false}}},'center',false,running));
+  ok('countdown hidden for malformed timer', !sb.timerOverlayApplies(null,'center',false,{running:true,end:'soon'}));
+  ok('general overlay screens do not gate the countdown',
+     sb.timerOverlayApplies({screens:{presentation:false,center:false}},'center',false,running));
+  // UI + wiring
+  for (const id of ['ov-timer','ov-timer-pos','ov-timer-size','ov-timer-size-v'])
+    ok('timer overlay control in Looks: ' + id, html.includes('id="' + id + '"'));
+  ok('timer overlay toggle + displays on by default in HTML',
+     html.includes('id="ov-timer" checked') && html.includes('data-tovscreen="presentation" checked') && html.includes('data-tovscreen="center" checked'));
+  ok('timer overlay hint: countdown by itself, pause hides',
+     html.includes('no clock time, no “On screen” text') && html.includes('Pausing or resetting the timer hides it'));
+  ok('timer overlay controls wired + persisted with overlays',
+     app.includes("setOverlays({timer:{on:e.target.checked}})") && app.includes("setOverlays({timer:{pos:e.target.value}})") &&
+     app.includes("setOverlays({timer:{size:+e.target.value}})") && app.includes('data-tovscreen') &&
+     app.includes("store.set('overlays', S.overlays)"));
+  ok('timer overlay synced to outputs', app.includes('overlays:cleanOverlays(S.overlays)') && app.includes('timer:S.timer'));
+  ok('synced timer + overlays validated on output windows',
+     app.includes('S.timer = cleanTimer(S.timer); S.overlays = cleanOverlays(S.overlays);'));
+  ok('countdown pill element in stage template, no clock/on-screen text in it',
+     app.includes('<div class="ovl-timer"></div>') && app.includes("ovlTimer:q('.ovl-timer')"));
+  ok('countdown ticks + overtime colour like stage view',
+     app.includes('function drawTimerOverlay') && app.includes("st.ovlTimer.classList.toggle('over', left < 0)") &&
+     app.includes('for (const st of timerViews) drawTimerOverlay(st)') && css.includes('.ovl .ovl-timer.over{color:#ff4d5e}'));
+  ok('countdown pill styling: dark pill, teal, corners, below blackout',
+     css.includes('.ovl .ovl-timer{inset:auto;display:none;z-index:6') && css.includes('color:#2ee6c5') &&
+     css.includes('.ovl .ovl-timer.show{display:block}') && css.includes('.ovl-timer.pos-top-right') &&
+     css.includes('.ovl-timer.pos-bottom-left') && css.includes('.blackout{position:absolute;z-index:7'));
+  ok('stage view unchanged (clock + timer + now/next)',
+     app.includes("stage:'Stage view (clock, timer, now & next)'") && app.includes('class="stageview"') &&
+     app.includes("started ? fmt(left) : '--:--'"));
+  ok('docs mention timer overlay', readme.includes('Timer overlay (Looks)') && startHere.includes('Timer overlay') &&
+     changes.includes('Update — timer overlay (Build 2026-12-23 · timer overlay)'));
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

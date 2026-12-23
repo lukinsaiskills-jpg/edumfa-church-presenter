@@ -3,8 +3,8 @@
 // version actually loaded (browsers and the service worker can cache the old one).
 // Bump ASSET_V with every release: it cache-busts css/js/data URLs in index.html,
 // loadBibleData() and the service worker precache list (keep all three in step).
-const BUILD = 'Build 2026-12-19 · interface fixes';
-const ASSET_V = '20261219-interface-fixes';
+const BUILD = 'Build 2026-12-23 · timer overlay';
+const ASSET_V = '20261223-timer-overlay';
 const $ = id => document.getElementById(id);
 const escH = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store = {
@@ -63,12 +63,16 @@ function cleanTheme(v) { return Object.prototype.hasOwnProperty.call(THEMES, v) 
 const themeOf = v => THEMES[cleanTheme(v)];
 
 // Overlays (Looks): finishing touches drawn above the backdrop/media but
-// below verse/slide text. Everything is OFF by default, so existing users
-// see no change until they switch something on. The see-through overlay
-// output never gets them (it must stay transparent for OBS).
+// below verse/slide text (the clock and timer pills sit in a corner above
+// the text so they stay readable). The finishing touches are OFF by
+// default; the timer overlay is ON by default, as requested, so starting
+// the sermon timer puts the countdown over the backdrop straight away.
+// The see-through overlay output never gets any of them (it must stay
+// transparent for OBS).
 const OVL_DEFAULT = {
   vignette:{on:false, intensity:55},
   clock:{on:false, date:true, pos:'top-right', size:100},
+  timer:{on:true, pos:'top-right', size:100, screens:{presentation:true, center:true}},
   scrimBottom:{on:false, intensity:55},
   scrimTop:{on:false, intensity:40},
   glow:{on:false, intensity:40},
@@ -78,12 +82,20 @@ function cleanOverlays(v) {
   const src = v && typeof v === 'object' ? v : {};
   const layer = (d, x) => ({on:!!(x && x.on), intensity:Math.max(0, Math.min(100, x && x.intensity != null ? +x.intensity || 0 : d.intensity))});
   const c = src.clock && typeof src.clock === 'object' ? src.clock : {};
+  const t = src.timer && typeof src.timer === 'object' ? src.timer : {};
+  const ts = t.screens && typeof t.screens === 'object' ? t.screens : {};
   const sc = src.screens && typeof src.screens === 'object' ? src.screens : {};
+  const corner = p => ['top-left','top-right','bottom-left','bottom-right'].includes(p) ? p : 'top-right';
   return {
     vignette:layer(OVL_DEFAULT.vignette, src.vignette),
-    clock:{on:!!c.on, date:c.date !== false,
-      pos:['top-left','top-right','bottom-left','bottom-right'].includes(c.pos) ? c.pos : 'top-right',
+    clock:{on:!!c.on, date:c.date !== false, pos:corner(c.pos),
       size:Math.max(60, Math.min(200, +c.size || 100))},
+    // countdown pill over the backdrop displays; on unless switched off,
+    // and only ever on Presentation / Center wall (never livestream,
+    // lower thirds, stage view or black)
+    timer:{on:t.on !== false, pos:corner(t.pos),
+      size:Math.max(60, Math.min(200, +t.size || 100)),
+      screens:{presentation:ts.presentation !== false, center:ts.center !== false}},
     scrimBottom:layer(OVL_DEFAULT.scrimBottom, src.scrimBottom),
     scrimTop:layer(OVL_DEFAULT.scrimTop, src.scrimTop),
     glow:layer(OVL_DEFAULT.glow, src.glow),
@@ -97,6 +109,23 @@ function overlayApplies(ovl, role, alpha) {
   if (alpha || role === 'off') return false;
   const o = cleanOverlays(ovl);
   return !!o.screens[role];
+}
+// Sermon timer state, repaired so a malformed saved/synced value can never
+// render as NaN or a stuck countdown. `end` is the wall-clock finish time
+// while running; `left` is the frozen remainder while paused.
+function cleanTimer(v) {
+  const t = v && typeof v === 'object' ? v : {};
+  const num = x => Number.isFinite(+x) ? +x : 0;
+  return {end:num(t.end), left:num(t.left), running:!!t.running && num(t.end) > 0, started:!!t.started || !!t.running};
+}
+// The countdown overlay: only while the timer is actually running (pause,
+// stop or reset hides it), only on the backdrop displays the operator
+// picked, and never on the livestream, the see-through lower thirds,
+// stage view (which keeps its own clock + timer + now/next) or black.
+function timerOverlayApplies(ovl, role, alpha, timer) {
+  if (alpha || !timer || !cleanTimer(timer).running) return false;
+  const t = cleanOverlays(ovl).timer;
+  return t.on && !!t.screens[role];
 }
 
 // Announcement templates (Notices): ready-made designs. Picking one fills
@@ -323,7 +352,7 @@ class Stage {
     root.innerHTML = `<div class="bg"></div><img class="bgimg" alt="" hidden><video class="bgvid" muted loop playsinline hidden></video>
       <video class="cam" muted playsinline autoplay hidden></video><div class="camlabel">Church camera</div>
       <video class="media" playsinline></video><div class="mlabel"></div>
-      <div class="ovl" aria-hidden="true"><div class="ovl-glow"></div><div class="ovl-scrim-top"></div><div class="ovl-scrim-bottom"></div><div class="ovl-vignette"></div><div class="ovl-clock"><span class="ovl-time"></span><span class="ovl-date"></span></div></div>
+      <div class="ovl" aria-hidden="true"><div class="ovl-glow"></div><div class="ovl-scrim-top"></div><div class="ovl-scrim-bottom"></div><div class="ovl-vignette"></div><div class="ovl-clock"><span class="ovl-time"></span><span class="ovl-date"></span></div><div class="ovl-timer"></div></div>
       <div class="verse"><div class="vref"></div><div class="vtxt"></div><div class="vver">KJV</div><div class="vpage"></div></div>
       <div class="ann"><div class="adeco" aria-hidden="true"></div><div class="akick">Announcement</div><div class="atitle"></div><div class="ameta"></div><ul class="adet"></ul></div>
       <div class="cap"><span></span></div>
@@ -331,7 +360,7 @@ class Stage {
       <div class="logo"><img alt=""></div><div class="ticker"><span></span></div><div class="blackout"></div><div class="alertbar"></div>
       <div class="stageview"><div class="clock"><span class="now"></span><span class="tmr"></span></div><div class="cur"></div><div class="nxt"></div></div>`;
     const q = s => root.querySelector(s);
-    Object.assign(this, {bgEl:q('.bg'), img:q('.bgimg'), vid:q('.bgvid'), cam:q('.cam'), camlabel:q('.camlabel'), media:q('.media'), mlabel:q('.mlabel'), V:q('.verse'), vref:q('.vref'), vtxt:q('.vtxt'), vpage:q('.vpage'), A:q('.ann'), atitle:q('.atitle'), ameta:q('.ameta'), adet:q('.adet'), cap:q('.cap'), capText:q('.cap span'), ovl:q('.ovl'), ovlClock:q('.ovl-clock'), ovlTime:q('.ovl-time'), ovlDate:q('.ovl-date')});
+    Object.assign(this, {bgEl:q('.bg'), img:q('.bgimg'), vid:q('.bgvid'), cam:q('.cam'), camlabel:q('.camlabel'), media:q('.media'), mlabel:q('.mlabel'), V:q('.verse'), vref:q('.vref'), vtxt:q('.vtxt'), vpage:q('.vpage'), A:q('.ann'), atitle:q('.atitle'), ameta:q('.ameta'), adet:q('.adet'), cap:q('.cap'), capText:q('.cap span'), ovl:q('.ovl'), ovlClock:q('.ovl-clock'), ovlTime:q('.ovl-time'), ovlDate:q('.ovl-date'), ovlTimer:q('.ovl-timer')});
     this.bgKey = ''; this.mediaKey = ''; this.verseKey = ''; this.annKey = ''; this.slideKey = ''; this.logoKey = '';
     Object.assign(this, {akick:q('.akick'), SL:q('.slide'), simg:q('.simg'), stitle:q('.stitle'), sbody:q('.sbody'), LG:q('.logo'), lgimg:q('.logo img'), TK:q('.ticker'), tktext:q('.ticker span'), BO:q('.blackout'), AL:q('.alertbar'), SV:q('.stageview')});
     this.media.muted = true;
@@ -374,7 +403,7 @@ class Stage {
       this.root.style.setProperty('--scr-oy', scr.y + 'cqh');
       this.verseKey = ''; requestAnimationFrame(() => this.fit()); }
     this.root.classList.toggle('stagerole', role === 'stage');
-    if (role === 'off') { this.media.pause(); return; }
+    if (role === 'off') { this.media.pause(); timerViews.delete(this); overlayViews.delete(this); return; }
     // background
     let bg = S.bg;
     if (role === 'stream') bg = S.streamBg === 'backdrop' ? S.bg : S.streamBg === 'green' ? {kind:'preset', i:9} : {kind:'camera'};
@@ -419,6 +448,13 @@ class Stage {
       this.ovlClock.style.fontSize = 'calc(' + (4.6 * ovl.clock.size / 100) + 'cqh * var(--ts,1))';
       this.ovlDate.style.display = ovl.clock.date ? '' : 'none';
       if (clockOn) { overlayViews.add(this); drawOverlayClock(this); } else overlayViews.delete(this);
+      // countdown pill over the backdrop: the timer and nothing else — no
+      // clock time, no "On screen" text. Independent of the finishing-
+      // touch screen picker above; blackout (z-index above) still wins.
+      const timerOn = timerOverlayApplies(ovl, role, alpha, S.timer);
+      this.ovlTimer.className = 'ovl-timer pos-' + ovl.timer.pos + (timerOn ? ' show' : '');
+      this.ovlTimer.style.fontSize = 'calc(' + (6.4 * ovl.timer.size / 100) + 'cqh * var(--ts,1))';
+      if (timerOn) { timerViews.add(this); drawTimerOverlay(this); } else timerViews.delete(this);
     }
     // verse (the livestream and the middle screen have their own rules)
     const hideForMedia = here && !S.mverse;
@@ -535,13 +571,13 @@ class Stage {
 // the stage view's clock and countdown keep running between updates
 const stageViews = new Set();
 function tickStage(st) { stageViews.add(st); drawClock(st); }
-function timerLeft() { const t = S.timer; return t.running ? Math.round((t.end - Date.now()) / 1000) : t.left; }
+function timerLeft() { const t = cleanTimer(S.timer); return t.running ? Math.round((t.end - Date.now()) / 1000) : t.left; }
 const fmt = s => (s < 0 ? '+' : '') + Math.floor(Math.abs(s) / 60) + ':' + String(Math.abs(s) % 60).padStart(2, '0');
 function drawClock(st) {
   const left = timerLeft();
   const now = st.SV.querySelector('.now'), tm = st.SV.querySelector('.tmr');
   now.textContent = new Date().toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
-  const started = !!(S.timer && (S.timer.running || S.timer.started));
+  const started = cleanTimer(S.timer).started;
   tm.textContent = started ? fmt(left) : '--:--'; tm.classList.toggle('over', started && left < 0);
 }
 setInterval(() => { for (const st of stageViews) if (st.role === 'stage') drawClock(st); }, 1000);
@@ -552,6 +588,14 @@ function drawOverlayClock(st) {
   st.ovlDate.textContent = now.toLocaleDateString([], {weekday:'short', day:'numeric', month:'short'});
 }
 setInterval(() => { for (const st of overlayViews) drawOverlayClock(st); }, 1000);
+// countdown pill ticking: same numbers and overtime colour as stage view
+const timerViews = new Set();
+function drawTimerOverlay(st) {
+  const left = timerLeft();
+  st.ovlTimer.textContent = fmt(left);
+  st.ovlTimer.classList.toggle('over', left < 0);
+}
+setInterval(() => { for (const st of timerViews) drawTimerOverlay(st); }, 500);
 let camStream = null;
 async function startCamera(video) {
   try {
@@ -620,7 +664,9 @@ if (ROLE) {
     if (via === 'storage' && msg.nonce && msg.nonce === bcNonce) return;
     if (via === 'bc' && msg.nonce) bcNonce = msg.nonce;
     delete msg.S.__proto__; delete msg.S.constructor; delete msg.S.prototype;
-    Object.assign(S, msg.S); stage.render(); setTitle();
+    Object.assign(S, msg.S);
+    S.timer = cleanTimer(S.timer); S.overlays = cleanOverlays(S.overlays);
+    stage.render(); setTitle();
   };
   chan && chan.addEventListener('message', e => { if (e.data && e.data.type === 'state') applyState(e.data, 'bc'); });
   addEventListener('storage', e => {
@@ -735,9 +781,15 @@ async function initConsole() {
     $('ov-clock-pos').value = o.clock.pos; $('ov-clock-pos').disabled = !o.clock.on;
     $('ov-clock-size').value = o.clock.size; $('ov-clock-size').disabled = !o.clock.on;
     $('ov-clock-size-v').textContent = o.clock.size + '%';
+    $('ov-timer').checked = o.timer.on;
+    $('ov-timer-pos').value = o.timer.pos; $('ov-timer-pos').disabled = !o.timer.on;
+    $('ov-timer-size').value = o.timer.size; $('ov-timer-size').disabled = !o.timer.on;
+    $('ov-timer-size-v').textContent = o.timer.size + '%';
+    document.querySelectorAll('[data-tovscreen]').forEach(c => { c.checked = !!o.timer.screens[c.dataset.tovscreen]; c.disabled = !o.timer.on; });
     document.querySelectorAll('[data-ovscreen]').forEach(c => c.checked = !!o.screens[c.dataset.ovscreen]); };
   const setOverlays = patch => { const o = cleanOverlays(S.overlays);
-    for (const k of Object.keys(patch)) o[k] = {...o[k], ...patch[k]};
+    for (const k of Object.keys(patch)) o[k] = {...o[k], ...patch[k],
+      ...(patch[k].screens ? {screens:{...(o[k].screens || {}), ...patch[k].screens}} : {})};
     S.overlays = cleanOverlays(o); store.set('overlays', S.overlays); drawOverlays(); changed(); };
   $('ov-vignette').onchange = e => setOverlays({vignette:{on:e.target.checked}});
   $('ov-vignette-i').oninput = e => setOverlays({vignette:{intensity:+e.target.value}});
@@ -745,6 +797,10 @@ async function initConsole() {
   $('ov-clock-date').onchange = e => setOverlays({clock:{date:e.target.checked}});
   $('ov-clock-pos').onchange = e => setOverlays({clock:{pos:e.target.value}});
   $('ov-clock-size').oninput = e => setOverlays({clock:{size:+e.target.value}});
+  $('ov-timer').onchange = e => setOverlays({timer:{on:e.target.checked}});
+  $('ov-timer-pos').onchange = e => setOverlays({timer:{pos:e.target.value}});
+  $('ov-timer-size').oninput = e => setOverlays({timer:{size:+e.target.value}});
+  document.querySelectorAll('[data-tovscreen]').forEach(c => c.onchange = () => setOverlays({timer:{screens:{[c.dataset.tovscreen]:c.checked}}}));
   $('ov-scrimb').onchange = e => setOverlays({scrimBottom:{on:e.target.checked}});
   $('ov-scrimb-i').oninput = e => setOverlays({scrimBottom:{intensity:+e.target.value}});
   $('ov-scrimt').onchange = e => setOverlays({scrimTop:{on:e.target.checked}});

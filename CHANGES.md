@@ -4,6 +4,38 @@ Fixes for the top issues in `edumfa-church-presenter-review.md` (2026-12-19).
 The original clone was not modified and nothing was pushed to GitHub.
 No licence was added — that decision is still the owner's to make (see below).
 
+## Update — timer overlay (Build 2026-12-23 · timer overlay)
+
+Requested from screenshots of Stage view: when the timer comes on, the
+clock time and the "On screen" text should not show — only the timer,
+as an overlay on the backdrop display.
+
+- **Countdown pill over the backdrop:** while the sermon timer is
+  running, the countdown shows by itself in a corner pill over the
+  Presentation and Center wall screens. The backdrop (and any verse or
+  slide on it) stays visible underneath; no clock time and no
+  "On screen" / now-next text appears on those displays.
+- **Controls (Looks → Overlays):** "Timer overlay" toggle, on by
+  default so it works as soon as the timer starts; Presentation /
+  Center wall checkboxes (both on by default); corner choice (top
+  right by default); size slider (60–200%). Settings persist
+  (`cp.overlays`) and sync to outputs like the other overlays, over
+  BroadcastChannel and the storage fallback, on the website, localhost
+  and the double-clicked file.
+- **Timer semantics respected:** pausing, stopping or resetting
+  (changing the minutes) hides the pill; resuming brings it back;
+  overtime shows as +m:ss in red, exactly like stage view. Stage view
+  is unchanged (clock + timer + now/next). The livestream and the
+  see-through lower thirds never get the countdown, and blackout
+  still blacks out (the pill sits below the blackout layer).
+- Saved overlay settings from older builds gain the timer defaults
+  (on, both backdrop displays); malformed saved/synced timer and
+  overlay values are repaired on load (`cleanOverlays`, `cleanTimer`)
+  so they can never render as NaN or a stuck countdown.
+- Asset version `20261223-timer-overlay`, service worker cache
+  `church-presenter-v23`, build stamp "Build 2026-12-23 · timer
+  overlay".
+
 ## Update — interface fixes (Build 2026-12-19 · interface fixes)
 
 All 24 findings from the visual interface review (30 screenshots, desktop/

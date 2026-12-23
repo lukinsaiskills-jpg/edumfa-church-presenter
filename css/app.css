@@ -598,3 +598,17 @@ input[type=color]{width:72px;height:40px}
 .collapse-btn{gap:5px;padding:0 6px 0 2px}
 .collapse-sub{font-size:12px}
 .plan .item small.typechip{font-size:11px;padding:1px 6px}
+
+/* ---------- timer overlay (Build 2026-12-23 · timer overlay) ---------- */
+/* Countdown pill over the backdrop displays while the sermon timer runs:
+   the timer and nothing else. Dark pill + teal numbers (same as the stage
+   view countdown) stay readable over light, dark and photo backdrops;
+   overtime turns red, exactly like stage view. Above verse/slide text,
+   below blackout (z-index 7) and the alert bar. */
+.ovl .ovl-timer{inset:auto;display:none;z-index:6;opacity:1;color:#2ee6c5;font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums;letter-spacing:.01em;background:rgba(8,8,16,.62);border:1px solid rgba(255,255,255,.25);border-radius:1.8cqh;padding:.8cqh 1.8cqw;text-shadow:0 .3cqh 1.2cqh rgba(0,0,0,.65);box-shadow:0 1cqh 3.5cqh rgba(0,0,0,.35);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.ovl .ovl-timer.show{display:block}
+.ovl .ovl-timer.over{color:#ff4d5e}
+.ovl-timer.pos-top-right{top:3.5cqh;right:3.5cqw}
+.ovl-timer.pos-top-left{top:3.5cqh;left:3.5cqw}
+.ovl-timer.pos-bottom-right{bottom:3.5cqh;right:3.5cqw}
+.ovl-timer.pos-bottom-left{bottom:3.5cqh;left:3.5cqw}

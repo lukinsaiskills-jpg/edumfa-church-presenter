@@ -8,7 +8,7 @@
 <meta name="description" content="Church presentation app: hears Bible references and shows the verse, makes announcement slides from live speech, plays videos, and drives presentation, livestream and backdrop screens.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&family=Lora:ital,wght@0,500;0,600;0,700;1,500&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Playfair+Display:ital,wght@0,500;0,700;1,500&family=Montserrat:ital,wght@0,500;0,700;0,800;1,500&family=Open+Sans:ital,wght@0,500;0,700;1,500&family=Roboto+Slab:wght@500;700&family=Oswald:wght@500;700&family=Poppins:ital,wght@0,500;0,700;0,800;1,500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=20261219-interface-fixes">
+<link rel="stylesheet" href="css/app.css?v=20261223-timer-overlay">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -24,7 +24,7 @@
 </svg>
 <div class="app">
 <header class="top">
-  <div class="brand"><span class="mark" aria-hidden="true"></span><span>Church presenter</span><span class="build-stamp" title="App version — if this is not the latest build, hard-refresh with Ctrl+Shift+R">Build 2026-12-19 · interface fixes</span></div>
+  <div class="brand"><span class="mark" aria-hidden="true"></span><span>Church presenter</span><span class="build-stamp" title="App version — if this is not the latest build, hard-refresh with Ctrl+Shift+R">Build 2026-12-23 · timer overlay</span></div>
   <button class="livepill" id="livepill" aria-pressed="false" title="Go live: open every output, start listening and start the OBS stream. Click again to end."><i></i><span id="livetxt">GO LIVE</span></button>
   <div class="grp">
     <button id="tb-black" aria-pressed="false" title="Make every screen black (B)">Black</button>
@@ -160,8 +160,19 @@
         <p class="hint">The backdrop fills the main screen and sits behind the verses on the presentation screens. Your own pictures and videos are kept on this computer for next time: use <b>⇄</b> on a tile to replace it, or <b>✕</b> to delete it.</p>
         <label class="switch"><input type="checkbox" id="topstrip" checked> When a verse shows, also show it big on the Center wall</label>
         <h2 style="margin-top:14px">Overlays</h2>
-        <p class="hint" style="margin:0">Finishing touches over the backdrop, under the verse and slide text. All off until you switch them on. They never appear on the see-through lower-thirds output, so OBS transparency stays clean.</p>
+        <p class="hint" style="margin:0">Finishing touches over the backdrop, under the verse and slide text (the clock and timer pills sit in a corner above the text so they stay readable). The timer overlay is on by default; the rest are off until you switch them on. They never appear on the see-through lower-thirds output, so OBS transparency stays clean.</p>
         <div class="ovlctl">
+          <div class="ovlrow"><div class="ovlhead"><label class="switch"><input type="checkbox" id="ov-timer" checked> Timer overlay</label>
+            <select id="ov-timer-pos" aria-label="Timer overlay position">
+              <option value="top-right">Top right</option><option value="top-left">Top left</option>
+              <option value="bottom-right">Bottom right</option><option value="bottom-left">Bottom left</option></select></div>
+            <p class="hint" style="margin:0">While the sermon timer is running, the countdown shows by itself over the backdrop — no clock time, no “On screen” text. Pausing or resetting the timer hides it. Stage view keeps its own clock and timer; the livestream and lower thirds never get it.</p>
+            <div class="row"><span class="hint" style="margin:0">Countdown on:</span>
+              <label class="switch"><input type="checkbox" data-tovscreen="presentation" checked> Presentation</label>
+              <label class="switch"><input type="checkbox" data-tovscreen="center" checked> Center wall</label>
+            </div>
+            <label class="ovlslider">Timer size <span class="ovlval" id="ov-timer-size-v"></span>
+              <input type="range" id="ov-timer-size" min="60" max="200" step="10" value="100" aria-label="Timer overlay size"></label></div>
           <div class="ovlrow"><div class="ovlhead"><label class="switch"><input type="checkbox" id="ov-vignette"> Vignette (darkened edges)</label><span class="ovlval" id="ov-vignette-v"></span></div>
             <input type="range" id="ov-vignette-i" min="0" max="100" step="5" value="55" aria-label="Vignette strength"></div>
           <div class="ovlrow"><div class="ovlhead"><label class="switch"><input type="checkbox" id="ov-clock"> Clock</label>
@@ -261,7 +272,7 @@
           <label class="switch"><input type="checkbox" data-ct="presentation"> Presentation</label>
           <label class="switch"><input type="checkbox" data-ct="stream" checked> Livestream</label>
         </div>
-        <p class="hint build-line">Church presenter · <span class="build-stamp">Build 2026-12-19 · interface fixes</span>. If a new feature is missing, press Ctrl+Shift+R once to load the latest version.</p></div>
+        <p class="hint build-line">Church presenter · <span class="build-stamp">Build 2026-12-23 · timer overlay</span>. If a new feature is missing, press Ctrl+Shift+R once to load the latest version.</p></div>
     </div>
   </aside>
   <section class="center">
@@ -338,7 +349,7 @@
 <label id="camsel-wrap" for="camsel">Camera <select id="camsel" aria-label="Camera"></select></label>
 <!-- Classic scripts (not module scripts) so the app also runs when index.html
      is opened by double-clicking it from a local folder (file://). -->
-<script defer src="js/parser.js?v=20261219-interface-fixes"></script>
-<script defer src="js/app.js?v=20261219-interface-fixes"></script>
+<script defer src="js/parser.js?v=20261223-timer-overlay"></script>
+<script defer src="js/app.js?v=20261223-timer-overlay"></script>
 </body>
 </html>
