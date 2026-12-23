@@ -335,6 +335,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   const sb = {}; vm.createContext(sb);
   const grabConst = name => { const i = app.indexOf('const ' + name); const j = app.indexOf('\n];', i); return app.slice(i, j + 3); };
   vm.runInContext(grabConst('SLIDE_DESIGNS') + '\nconst designOf = id => SLIDE_DESIGNS.find(d => d.id === id) || null;\n' +
+    grabConst('BG_SRCS') + '\n' + grab('cleanBgSrc') + '\n' +
     grab('parseSongSlides') + '\n' + grab('cleanPlanData') + '\n' + grab('ensurePlanIds'), sb);
   const song = sb.parseSongSlides('[Verse 1]\nAmazing grace how sweet\nThat saved a wretch\n\n[Chorus]\nPraise Him\nPraise Him\n\nBridge:\nHe leads me\n\nLast line alone', 'Amazing Grace');
   eq('song slides split by labels + blank lines', song.length, 4);
@@ -399,6 +400,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   const annTplFn = app.slice(app.indexOf('const annTemplate'), app.indexOf('function cleanAnn'));
   vm.runInContext(ovlDefault + '\n' + grab('cleanOverlays') + '\n' + grab('overlayApplies') + '\n' + grabConst('SLIDE_DESIGNS') +
     '\nconst designOf = id => SLIDE_DESIGNS.find(d => d.id === id) || null;\n' + grab('cleanDesign') + '\n' + grab('guessDesign') +
+    '\n' + grabConst('BG_SRCS') + '\n' + grab('cleanBgSrc') +
     '\n' + grabConst('ANN_TEMPLATES') + '\n' + annTplFn + grab('cleanAnn') +
     '\nglobalThis.cleanOverlays=cleanOverlays;globalThis.overlayApplies=overlayApplies;globalThis.ANN_TEMPLATES=ANN_TEMPLATES;globalThis.cleanAnn=cleanAnn;globalThis.SLIDE_DESIGNS=SLIDE_DESIGNS;globalThis.cleanDesign=cleanDesign;globalThis.guessDesign=guessDesign;', sb);
   const dflt = sb.cleanOverlays(null);
@@ -456,7 +458,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
 {
   const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  ok('build stamp moved on from interface fixes', !html.includes('· interface fixes') && html.includes('Build 2026-12-23 · slide designs'));
+  ok('build stamp moved on from interface fixes', !html.includes('· interface fixes') && html.includes('Build 2026-12-23 · designs for all slides'));
   ok('SW cache + assets versioned (see timer overlay section)', /church-presenter-v2\d/.test(sw));
   // 1. bottom shade anchors to the bottom with a soft gradient
   ok('bottom shade anchored bottom, soft gradient', css.includes('.ovl>.ovl-scrim-bottom{top:auto;bottom:0') && css.includes('linear-gradient(to top,rgba(0,0,0,.85) 0%,rgba(0,0,0,.45) 45%,transparent 100%)'));
@@ -540,7 +542,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
   const changes = fs.readFileSync(path.join(root, 'CHANGES.md'), 'utf8');
-  ok('build stamp moved on from timer overlay', !html.includes('· timer overlay</span>') && html.includes('Build 2026-12-23 · slide designs'));
+  ok('build stamp moved on from timer overlay', !html.includes('· timer overlay</span>') && html.includes('Build 2026-12-23 · designs for all slides'));
   ok('SW cache + assets versioned (see slide designs section)', /church-presenter-v2\d/.test(sw));
   // pure helpers exercised for real
   const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
@@ -617,19 +619,19 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
   const changes = fs.readFileSync(path.join(root, 'CHANGES.md'), 'utf8');
-  ok('build stamp is slide designs', html.includes('Build 2026-12-23 · slide designs') &&
-     app.includes("const BUILD = 'Build 2026-12-23 · slide designs'") &&
-     app.includes("const ASSET_V = '20261223-slide-designs'"));
-  ok('SW v24 + slide-designs assets', sw.includes('church-presenter-v24') &&
-     sw.includes('?v=20261223-slide-designs') && html.includes('css/app.css?v=20261223-slide-designs') &&
-     html.includes('js/app.js?v=20261223-slide-designs'));
+  ok('build stamp is designs for all slides', html.includes('Build 2026-12-23 · designs for all slides') &&
+     app.includes("const BUILD = 'Build 2026-12-23 · designs for all slides'") &&
+     app.includes("const ASSET_V = '20261223-designs-all-slides'"));
+  ok('SW v25 + designs-all-slides assets', sw.includes('church-presenter-v25') &&
+     sw.includes('?v=20261223-designs-all-slides') && html.includes('css/app.css?v=20261223-designs-all-slides') &&
+     html.includes('js/app.js?v=20261223-designs-all-slides'));
   const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
   const grabConst = name => { const i = app.indexOf('const ' + name); const j = app.indexOf('\n];', i); return app.slice(i, j + 3); };
   const sb = {escH: x => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;')}; vm.createContext(sb);
   const annTplFn = app.slice(app.indexOf('const annTemplate'), app.indexOf('function cleanAnn'));
   vm.runInContext(grabConst('SLIDE_DESIGNS') +
     '\nconst designOf = id => SLIDE_DESIGNS.find(d => d.id === id) || null;\n' +
-    grab('cleanDesign') + '\n' + grab('guessDesign') + '\n' + grab('accentTitle') + '\n' +
+    grab('cleanDesign') + '\n' + grab('guessDesign') + '\n' + grabConst('BG_SRCS') + '\n' + grab('cleanBgSrc') + '\n' + grab('accentTitle') + '\n' +
     grabConst('ANN_TEMPLATES') + '\n' + annTplFn + grab('cleanAnn') + '\n' + grab('cleanPlanData') +
     '\nglobalThis.SLIDE_DESIGNS=SLIDE_DESIGNS;globalThis.cleanDesign=cleanDesign;globalThis.guessDesign=guessDesign;' +
     'globalThis.accentTitle=accentTitle;globalThis.ANN_TEMPLATES=ANN_TEMPLATES;globalThis.cleanAnn=cleanAnn;globalThis.cleanPlanData=cleanPlanData;', sb);
@@ -675,24 +677,24 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
      app.includes("kind:'text'"));
   ok('text slide shows on center, songs keep old screens',
      app.includes("(role !== 'center' || (sl && sl.kind === 'text'))"));
-  ok('song/notes slides get no design', app.includes("sl && sl.kind === 'text' ? designOf"));
-  ok('own picture behind announcement + text slide',
-     app.includes('class="abgimg"') && app.includes('class="sbgimg"') &&
-     app.includes('slidePic(S.ann.imgId') && app.includes('slidePic(sl.imgId, sl.bgImg'));
+  ok('song/notes slides get designs too', app.includes("['text','song','notes','point','points'].includes(sl.kind)"));
+  ok('own picture behind announcement + slides via design layer',
+     app.includes('class="designbg"') && app.includes('currentDesignLayer') &&
+     app.includes("dl.bgSrc === 'upload' ? slidePic(dl.imgId, dl.file, this)"));
   ok('picture loads from IndexedDB on output windows', app.includes('idbFiles.get(id)'));
-  ok('auto-fit shrinks long designed titles', app.includes("S.slide.kind === 'text' && this.SL.classList.contains('design')") &&
+  ok('auto-fit shrinks long designed titles', app.includes("['text','song','notes'].includes(S.slide.kind) && this.SL.classList.contains('design')") &&
      app.includes('A.scrollWidth > A.clientWidth'));
   // controls
   for (const id of ['anndesign','a-bgfile','a-bgremove','ed-design','ed-designwrap','ed-imglabel','ed-imgremove'])
     ok('design control present: ' + id, html.includes('id="' + id + '"'));
   ok('design pickers use visual swatches', app.includes('designSwatches') && css.includes('.design-swatch') &&
      app.includes('data-anndesign') && app.includes('data-eddesign'));
-  ok('editor design picker only for text/announcement',
-     app.includes("$('ed-designwrap').hidden = !(t === 'text' || t === 'ann')"));
-  ok('editor picture chooser for text/announcement/image',
-     app.includes("$('ed-imgwrap').hidden = !(t === 'image' || t === 'text' || t === 'ann')"));
-  ok('saved announcement keeps design + picture', app.includes('design:annDesign, imgId:annImgId'));
-  ok('plan editor saves design', app.includes("if (it.type === 'text' || it.type === 'ann') it.design = edDesign;"));
+  ok('editor design picker for every type except picture',
+     app.includes("$('ed-designwrap').hidden = t === 'image'"));
+  ok('editor picture chooser for image + upload background',
+     app.includes("$('ed-imgwrap').hidden = !(t === 'image' || edBgSrc === 'upload')"));
+  ok('saved announcement keeps design + picture', app.includes('design:annDesign, imgId:annImgId, bgSrc:annBgSrc'));
+  ok('plan editor saves design + background', app.includes("if (it.type !== 'image') { it.design = edDesign; it.bgSrc = edBgSrc; }"));
   ok('custom template keeps design', app.includes('design:d.id') && app.includes('design:cleanDesign(t.design'));
   // CSS: full-bleed, huge type, no centred box
   ok('designed announcement fills the screen', css.includes('.ann.design{inset:0;border-radius:0;border:0'));
@@ -703,12 +705,70 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   for (const d of ['blue','fire','gold','midnight','teal','purple'])
     ok('design background CSS: ' + d, css.includes('.ann.design-' + d + ',.slide.design-' + d + '{background:'));
   ok('accent word treatment', css.includes('.ann.design .accword,.slide.design .accword'));
-  ok('own-picture shade for readability', css.includes('.ann.design.has-bgimg .adeco::before') &&
-     css.includes('.slide.design.has-bgimg::before'));
+  ok('own-picture shade for readability', css.includes('.designbg.bg-service::after,.designbg.bg-upload::after'));
   ok('classic panel CSS untouched', css.includes('.ann{position:absolute;z-index:4;left:8cqw'));
   ok('verse + song panel CSS untouched', css.includes('.slide .spanel{position:relative;max-width:88cqw'));
   ok('docs mention slide designs', readme.includes('Slide designs') && startHere.includes('Slide designs') &&
      changes.includes('Update — slide designs (Build 2026-12-23 · slide designs)'));
+}
+
+// ---------- designs for all slides + background source ----------
+{
+  const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
+  const changes = fs.readFileSync(path.join(root, 'CHANGES.md'), 'utf8');
+  const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
+  const grabConst = name => { const i = app.indexOf('const ' + name); const j = app.indexOf('\n];', i); return app.slice(i, j + 3); };
+  const sb = {escH: x => String(x)}; vm.createContext(sb);
+  const annTplFn = app.slice(app.indexOf('const annTemplate'), app.indexOf('function cleanAnn'));
+  vm.runInContext(grabConst('SLIDE_DESIGNS') +
+    '\nconst designOf = id => SLIDE_DESIGNS.find(d => d.id === id) || null;\n' +
+    grab('cleanDesign') + '\n' + grab('guessDesign') + '\n' + grabConst('BG_SRCS') + '\n' + grab('cleanBgSrc') + '\n' +
+    grabConst('ANN_TEMPLATES') + '\n' + annTplFn + grab('cleanAnn') + '\n' + grab('cleanPlanData') +
+    '\nglobalThis.cleanBgSrc=cleanBgSrc;globalThis.cleanAnn=cleanAnn;globalThis.cleanPlanData=cleanPlanData;', sb);
+  // background source validation + old-save migration
+  eq('bgSrc design kept', sb.cleanBgSrc('design'), 'design');
+  eq('bgSrc service kept', sb.cleanBgSrc('service'), 'service');
+  eq('bgSrc upload kept', sb.cleanBgSrc('upload'), 'upload');
+  eq('bgSrc junk repaired to design', sb.cleanBgSrc('neon'), 'design');
+  eq('old save with picture keeps showing it', sb.cleanBgSrc(undefined, 'img1'), 'upload');
+  eq('old save without picture uses design', sb.cleanBgSrc(undefined, ''), 'design');
+  eq('cleanAnn keeps service backdrop', sb.cleanAnn({title:'Hi', design:'fire', bgSrc:'service'}).bgSrc, 'service');
+  eq('cleanAnn old picture migrates to upload', sb.cleanAnn({title:'Hi', imgId:'annbg:x'}).bgSrc, 'upload');
+  const plan = sb.cleanPlanData({sections:[{name:'Sermon', items:[
+    {type:'notes', title:'Notes', text:'point', design:'midnight', bgSrc:'service'},
+    {type:'song', title:'Song', text:'la', design:'teal', bgSrc:'upload', imgId:'img9'},
+    {type:'verse', title:'Psalm 23:1-3', text:'Psalm 23:1-3', design:'gold', bgSrc:'bogus'},
+    {type:'image', title:'Pic', imgId:'img2'}]}]});
+  eq('notes item keeps design + service backdrop', plan.sections[0].items[0].design + '/' + plan.sections[0].items[0].bgSrc, 'midnight/service');
+  eq('song item keeps design + upload', plan.sections[0].items[1].design + '/' + plan.sections[0].items[1].bgSrc, 'teal/upload');
+  ok('verse item junk bgSrc dropped', plan.sections[0].items[2].design === 'gold' && !('bgSrc' in plan.sections[0].items[2]));
+  // all slide kinds designed; verse design behind panel; picture unchanged
+  ok('slidesOf gives song/notes kind + look', app.includes("kind:'song', kicker:'', ...look") &&
+     app.includes("kind:'notes', kicker:'Sermon notes', ...look"));
+  ok('verse item design attached after showRef', app.includes('S.verse.design = cleanDesign(it.design') &&
+     app.includes('S.verse.bgSrc = cleanBgSrc(it.bgSrc, it.imgId)'));
+  ok('verse paging untouched (2 per page)', app.includes('parts.slice(page * 2, page * 2 + 2)'));
+  ok('design layer excludes stream/stage/alpha', app.includes("if (alpha || role === 'stream' || role === 'stage' || hideForMedia) return null;"));
+  ok('songs/notes keep old screens (no center)', app.includes("if (role === 'center' && S.slide.kind !== 'text') return null;"));
+  ok('classic + design background = old panel, no layer', app.includes("if (d.design === 'classic' && d.bgSrc === 'design') return null;"));
+  ok('service backdrop is transparent layer + scrim', css.includes('.designbg.bg-service{background:transparent}') &&
+     css.includes('.designbg{position:absolute;inset:0;z-index:2'));
+  ok('lyrics/points readable panel over design', css.includes('.stage .slide.design.song .sbody,.stage .slide.design.notes .sbody') &&
+     css.includes('background:rgba(5,8,18,.48)'));
+  ok('song/notes title smaller than flyer headline', css.includes('.stage .slide.design.song .stitle,.stage .slide.design.notes .stitle'));
+  // controls: pickers in Notices + editor, apply to all
+  for (const id of ['annbgsrc','a-bgrow','ed-bgsrc','ed-applyall'])
+    ok('background control present: ' + id, html.includes('id="' + id + '"'));
+  ok('plain-language background choices', app.includes("['design','Design background'],['service','Service backdrop'],['upload','Upload picture']"));
+  ok('apply to all label + confirm + skips pictures',
+     html.includes('Apply this design + background to all slides in this show') &&
+     app.includes("filter(it => it.type !== 'image')") && app.includes('slides in this show? Slides with their own design will change.'));
+  ok('apply to all refreshes on-screen slide', app.includes('S.slide = {...S.slide, design:edDesign, bgSrc:edBgSrc'));
+  ok('thumbnails reflect design + background', app.includes("cleanBgSrc(x.it.bgSrc, x.it.imgId) === 'upload'") &&
+     app.includes("x.it.type !== 'image' &&"));
+  ok('docs mention designs for all slides', readme.includes('Apply this design + background to all slides') &&
+     startHere.includes('Service backdrop') &&
+     changes.includes('Update — designs for all slides (Build 2026-12-23 · designs for all slides)'));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

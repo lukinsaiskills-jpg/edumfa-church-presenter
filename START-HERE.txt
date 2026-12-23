@@ -118,16 +118,21 @@ soft glow. Those are off until you switch them on, and you choose
 which screens they show on.
 Slide designs
 -------------
-Announcement slides and Plan text slides now fill the whole screen
-like a designed church flyer - big headline words over a rich
-background - instead of a small box in the middle. There are six
-designs (Blue worship, Fire & glory, Royal gold, Midnight, Fresh
-teal, Celebration purple) plus Classic panel, which is the old box.
-Pick a design from the picture swatches in Notices, or in the Plan
-editor when you edit a text or announcement item. You can also put
-your own picture behind a slide with "Background picture". On the
-livestream the slide still shows along the bottom, so the camera is
-never covered. Verses and songs look the same as before.
+Every slide now fills the whole screen like a designed church
+flyer - announcements, Plan text, songs and sermon notes, and
+Plan verses (the design sits behind the verse box). There are
+six designs (Blue worship, Fire & glory, Royal gold, Midnight,
+Fresh teal, Celebration purple) plus Classic panel, the old box.
+Pick a design from the picture swatches in Notices, or in the
+Plan editor for any item. "Apply this design + background to
+all slides in this show" sets the whole show at once.
+
+Each slide also chooses its background: "Design background"
+(the design's own colours), "Service backdrop" (the backdrop
+you picked in Looks - slides follow it if you change it, moving
+video included), or "Upload picture" (your own picture behind
+the slide, kept on this computer). On the livestream the slide
+still shows along the bottom, so the camera is never covered.
 
 In Notices, tap an announcement template (Welcome, Offering, Prayer
 and more) to fill in the words and design, edit them, then Show or
@@ -147,7 +152,7 @@ If something looks wrong
   and check the internet connection.
 - Old version keeps showing on the website: check the build label
   next to the "Church presenter" title (for example "Build
-  2026-12-23 - slide designs"). If it is not the newest, press Ctrl+Shift+R
+  2026-12-23 - designs for all slides"). If it is not the newest, press Ctrl+Shift+R
   once to reload past the saved offline copy. The app also checks
   for updates by itself and shows an "update ready" message with a
   Refresh button when a new version has arrived.

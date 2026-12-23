@@ -4,6 +4,36 @@ Fixes for the top issues in `edumfa-church-presenter-review.md` (2026-12-19).
 The original clone was not modified and nothing was pushed to GitHub.
 No licence was added — that decision is still the owner's to make (see below).
 
+## Update — designs for all slides (Build 2026-12-23 · designs for all slides)
+
+Operator feedback: designs should not affect only one Plan item — they
+should go for all slides including sermons, with the option to use the
+service backdrop, the design's default background, or an uploaded one.
+
+- **Designs on every Plan slide kind:** text, song and sermon-notes
+  slides get the full-screen design (lyrics/points on a translucent
+  readable panel, verse/chorus labels still hidden from the
+  congregation, auto-following unchanged); Plan verse items get the
+  design background behind the verse panel with 2-verses-per-page
+  paging, scripture size/position and livestream behaviour exactly as
+  set. Picture slides stay full-picture; sermon points from listening
+  are unchanged. Design picker in the Plan editor for every item type
+  except pictures.
+- **Background source per slide** (Notices + Plan editor, plain
+  language): *Design background* (the design's artwork), *Service
+  backdrop* (the backdrop chosen in Looks — slides follow it live,
+  including user-added picture/video backdrops, with a readability
+  scrim), or *Upload picture* (own full-bleed picture in IndexedDB,
+  removable). Old saves with a picture keep showing it.
+- **Apply to all:** "Apply this design + background to all slides in
+  this show" in the Plan editor sets every non-picture item at once
+  (asks first when slides have their own designs); individual slides
+  can still be changed afterwards.
+- One shared design-background layer renders all of the above, so
+  announcements, slides and verses behave the same; livestream
+  lower-third, stage view, timer overlay and blackout unchanged.
+  Slide-grid thumbnails reflect design + background source.
+
 ## Update — slide designs (Build 2026-12-23 · slide designs)
 
 Requested from screenshots: announcement/text slides showed as a small

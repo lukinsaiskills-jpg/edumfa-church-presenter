@@ -3,8 +3,8 @@
 // version actually loaded (browsers and the service worker can cache the old one).
 // Bump ASSET_V with every release: it cache-busts css/js/data URLs in index.html,
 // loadBibleData() and the service worker precache list (keep all three in step).
-const BUILD = 'Build 2026-12-23 · slide designs';
-const ASSET_V = '20261223-slide-designs';
+const BUILD = 'Build 2026-12-23 · designs for all slides';
+const ASSET_V = '20261223-designs-all-slides';
 const $ = id => document.getElementById(id);
 const escH = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store = {
@@ -167,6 +167,17 @@ function cleanDesign(v, fallback) {
   if (designOf(v)) return v;
   return designOf(fallback) ? fallback : 'blue';
 }
+// Where a designed slide's background comes from: the design's own artwork,
+// the service backdrop chosen in Looks (slides follow it live, video and
+// all), or the operator's uploaded picture. Old saves with a picture but no
+// source keep showing that picture.
+const BG_SRCS = [
+  'design', 'service', 'upload'
+];
+function cleanBgSrc(v, imgId) {
+  if (BG_SRCS.includes(v)) return v;
+  return imgId ? 'upload' : 'design';
+}
 // Sensible default design from the words on the slide, so old saved
 // announcements and plan items (no design saved) open in a fitting look.
 function guessDesign(title, tpl) {
@@ -213,6 +224,7 @@ function cleanAnn(a, custom) {
   if (t && t.id !== 'classic') out.tpl = t.id;
   out.design = cleanDesign(a.design, t ? t.design : guessDesign(out.title));
   if (typeof a.imgId === 'string' && /^[\w:-]+$/.test(a.imgId)) out.imgId = a.imgId;
+  out.bgSrc = cleanBgSrc(a.bgSrc, out.imgId);
   return out;
 }
 // Pure decision for the "update ready" notice, kept separate so it is testable:
@@ -312,6 +324,7 @@ function cleanPlanData(raw) {
       if (typeof it.songId === 'string' && /^[\w-]+$/.test(it.songId)) out.songId = it.songId;
       if (typeof it.tpl === 'string' && /^[\w-]+$/.test(it.tpl)) out.tpl = it.tpl;
       if (designOf(it.design)) out.design = it.design;
+      if (BG_SRCS.includes(it.bgSrc)) out.bgSrc = it.bgSrc;
       return out;
     }).filter(Boolean)
   }));
@@ -418,12 +431,41 @@ function slidePic(id, file, stage) {
   }
   return null;
 }
+// The full-screen background behind a designed slide/announcement/verse.
+// One layer for every kind, so the background source (design artwork,
+// service backdrop, uploaded picture) behaves the same everywhere. The
+// service backdrop itself is already rendered behind everything, so that
+// source is just a readability scrim here — changing the backdrop in Looks
+// (preset, picture or moving video) updates these slides live.
+function currentDesignLayer(role, alpha, hideForMedia) {
+  if (alpha || role === 'stream' || role === 'stage' || hideForMedia) return null;
+  let d = null;
+  if (S.annShow && S.ann) {
+    const t = annTemplate(S.ann.tpl, S.annCustom);
+    d = {design:cleanDesign(S.ann.design, t ? t.design : guessDesign(S.ann.title)),
+      bgSrc:cleanBgSrc(S.ann.bgSrc, S.ann.imgId), imgId:S.ann.imgId || '',
+      file:S.annBg && S.annBg.id === S.ann.imgId ? S.annBg.file : null};
+  } else if (S.slideShow && S.slide && S.slide.design &&
+      ['text','song','notes','point','points'].includes(S.slide.kind)) {
+    if (role === 'center' && S.slide.kind !== 'text') return null; // songs/notes keep their old screens
+    d = {design:cleanDesign(S.slide.design), bgSrc:cleanBgSrc(S.slide.bgSrc, S.slide.imgId),
+      imgId:S.slide.imgId || '', file:S.slide.bgImg || null};
+  } else if (S.show && S.verse && S.verse.design) {
+    if (role === 'center' && !S.topStrip) return null;
+    d = {design:cleanDesign(S.verse.design), bgSrc:cleanBgSrc(S.verse.bgSrc, S.verse.imgId),
+      imgId:S.verse.imgId || '', file:S.verse.bgImg || null};
+  }
+  if (!d) return null;
+  if (d.design === 'classic' && d.bgSrc === 'design') return null; // old panel over the backdrop
+  return d;
+}
 class Stage {
   constructor(root, role, opts = {}) {
     this.root = root; this.fixedRole = role; this.pos = opts.pos || null; this.preview = !!opts.preview; this.sample = !!opts.sample; this.master = false;
     root.innerHTML = `<div class="bg"></div><img class="bgimg" alt="" hidden><video class="bgvid" muted loop playsinline hidden></video>
       <video class="cam" muted playsinline autoplay hidden></video><div class="camlabel">Church camera</div>
       <video class="media" playsinline></video><div class="mlabel"></div>
+      <div class="designbg" aria-hidden="true"><img class="dbimg" alt="" hidden></div>
       <div class="ovl" aria-hidden="true"><div class="ovl-glow"></div><div class="ovl-scrim-top"></div><div class="ovl-scrim-bottom"></div><div class="ovl-vignette"></div><div class="ovl-clock"><span class="ovl-time"></span><span class="ovl-date"></span></div><div class="ovl-timer"></div></div>
       <div class="verse"><div class="vref"></div><div class="vtxt"></div><div class="vver">KJV</div><div class="vpage"></div></div>
       <div class="ann"><img class="abgimg" alt="" hidden><div class="adeco" aria-hidden="true"></div><div class="akick">Announcement</div><div class="atitle"></div><div class="ameta"></div><ul class="adet"></ul></div>
@@ -433,7 +475,8 @@ class Stage {
       <div class="stageview"><div class="clock"><span class="now"></span><span class="tmr"></span></div><div class="cur"></div><div class="nxt"></div></div>`;
     const q = s => root.querySelector(s);
     Object.assign(this, {bgEl:q('.bg'), img:q('.bgimg'), vid:q('.bgvid'), cam:q('.cam'), camlabel:q('.camlabel'), media:q('.media'), mlabel:q('.mlabel'), V:q('.verse'), vref:q('.vref'), vtxt:q('.vtxt'), vpage:q('.vpage'), A:q('.ann'), atitle:q('.atitle'), ameta:q('.ameta'), adet:q('.adet'), cap:q('.cap'), capText:q('.cap span'), ovl:q('.ovl'), ovlClock:q('.ovl-clock'), ovlTime:q('.ovl-time'), ovlDate:q('.ovl-date'), ovlTimer:q('.ovl-timer')});
-    this.bgKey = ''; this.mediaKey = ''; this.verseKey = ''; this.annKey = ''; this.slideKey = ''; this.logoKey = '';
+    this.bgKey = ''; this.mediaKey = ''; this.verseKey = ''; this.annKey = ''; this.slideKey = ''; this.logoKey = ''; this.designBgKey = '';
+    Object.assign(this, {DB:q('.designbg'), dbimg:q('.dbimg')});
     Object.assign(this, {akick:q('.akick'), abgimg:q('.abgimg'), SL:q('.slide'), simg:q('.simg'), sbgimg:q('.sbgimg'), skick:q('.skick'), stitle:q('.stitle'), sbody:q('.sbody'), LG:q('.logo'), lgimg:q('.logo img'), TK:q('.ticker'), tktext:q('.ticker span'), BO:q('.blackout'), AL:q('.alertbar'), SV:q('.stageview')});
     this.media.muted = true;
     new ResizeObserver(() => this.fit()).observe(root);
@@ -561,6 +604,14 @@ class Stage {
       }
       this.V.className = 'verse scr scr-h-center scr-v-middle show';
     }
+    // designed background layer (announcement, any Plan slide, plan verse)
+    { const dl = currentDesignLayer(role, alpha, hideForMedia);
+      const dlPic = dl && dl.bgSrc === 'upload' ? slidePic(dl.imgId, dl.file, this) : null;
+      const dlKey = dl ? dl.design + '|' + dl.bgSrc + '|' + fileKey(dlPic) : '';
+      if (dlKey !== this.designBgKey) { this.designBgKey = dlKey;
+        this.DB.className = 'designbg' + (dl ? ' show design-' + dl.design + ' bg-' + dl.bgSrc : '');
+        if (dlPic) { this.dbimg.src = urlFor(dlPic); this.dbimg.hidden = false; }
+        else { this.dbimg.hidden = true; this.dbimg.removeAttribute('src'); } } }
     // announcement: a full-screen designed slide on the presentation,
     // center and side screens; a readable lower-third (design accents) on
     // the livestream, so the camera is never covered.
@@ -569,13 +620,14 @@ class Stage {
     const aFull = !!(adesign && adesign.id !== 'classic' && role !== 'stream');
     this.A.className = 'ann' + (role === 'stream' ? ' lower' : '') +
       (atpl && atpl.id !== 'classic' ? ' tpl tpl-' + atpl.id : '') +
-      (adesign ? ' design-' + adesign.id : '') + (aFull ? ' design' : '');
+      (adesign ? ' design-' + adesign.id : '') + (aFull ? ' design' : '') +
+      (S.ann ? ' bg-' + cleanBgSrc(S.ann.bgSrc, S.ann.imgId) : '');
     const aacc = adesign || atpl;
     if (aacc) { this.A.style.setProperty('--ann-acc', aacc.accent); this.A.style.setProperty('--ann-acc2', aacc.accent2 || aacc.accent); }
     else { this.A.style.removeProperty('--ann-acc'); this.A.style.removeProperty('--ann-acc2'); }
-    const annPic = S.ann && aFull ? slidePic(S.ann.imgId, S.annBg && S.annBg.id === S.ann.imgId ? S.annBg.file : null, this) : null;
-    this.A.classList.toggle('has-bgimg', !!annPic);
-    const ak = JSON.stringify(S.ann) + '|' + aFull + '|' + fileKey(annPic);
+    const annPic = null; // the picture itself is the designbg layer now
+    this.A.classList.toggle('has-bgimg', !!(S.ann && aFull && cleanBgSrc(S.ann.bgSrc, S.ann.imgId) !== 'design'));
+    const ak = JSON.stringify(S.ann) + '|' + aFull;
     if (S.ann && ak !== this.annKey) {
       this.annKey = ak;
       this.akick.textContent = atpl ? atpl.kick : 'Announcement';
@@ -600,15 +652,18 @@ class Stage {
   extras(role, hideForMedia) {
     // slides (text, song, notes, pictures)
     const sl = S.slide;
-    // Plan text slides get the full-screen design treatment, like
-    // announcements. Songs, notes, points and picture slides are unchanged.
-    const sdesign = sl && sl.kind === 'text' ? designOf(cleanDesign(sl.design, guessDesign(sl.title))) : null;
+    // Every Plan slide kind gets the full-screen design treatment:
+    // text, songs and sermon notes (lyrics/points on a readable panel over
+    // the design). Picture slides stay full-picture; sermon points from
+    // listening carry no design and are unchanged.
+    const sdesign = sl && sl.design && ['text','song','notes','point','points'].includes(sl.kind)
+      ? designOf(cleanDesign(sl.design, guessDesign(sl.title))) : null;
     const sFull = !!(sdesign && sdesign.id !== 'classic' && role !== 'stream');
-    const slidePicFile = sl && sFull ? slidePic(sl.imgId, sl.bgImg, this) : null;
-    const sk = sl ? JSON.stringify([sl.title, sl.lines, sl.kicker, sl.kind, sl.design, fileKey(sl.img), fileKey(slidePicFile), sFull]) : '';
+    const slidePicFile = null; // the picture itself is the designbg layer now
+    const sk = sl ? JSON.stringify([sl.title, sl.lines, sl.kicker, sl.kind, sl.design, sl.bgSrc, fileKey(sl.img), sFull]) : '';
     if (sk !== this.slideKey) {
       this.slideKey = sk;
-      if (sFull) this.stitle.innerHTML = accentTitle(sl.title || '');
+      if (sFull && sl.kind === 'text') this.stitle.innerHTML = accentTitle(sl.title || '');
       else this.stitle.textContent = sl ? sl.title || '' : '';
       this.skick.textContent = sFull ? (sl.kicker || '') : '';
       this.sbody.textContent = sl ? (sl.lines || []).join('\n') : '';
@@ -619,7 +674,8 @@ class Stage {
     }
     this.SL.className = 'slide' + (role === 'stream' ? ' lower' : '') + (sl && sl.kind ? ' ' + sl.kind : '') +
       (sl && sl.img ? ' has-img' : '') + (sdesign ? ' design-' + sdesign.id : '') + (sFull ? ' design' : '') +
-      (slidePicFile ? ' has-bgimg' : '');
+      (sFull && cleanBgSrc(sl.bgSrc, sl.imgId) !== 'design' ? ' has-bgimg' : '') +
+      (sl && sl.design ? ' bg-' + cleanBgSrc(sl.bgSrc, sl.imgId) : '');
     if (sdesign) { this.SL.style.setProperty('--ann-acc', sdesign.accent); this.SL.style.setProperty('--ann-acc2', sdesign.accent2 || sdesign.accent); }
     // text slides show on the center wall too (full-screen design);
     // songs/notes/pictures keep their previous screens
@@ -667,7 +723,7 @@ class Stage {
       const overA = () => A.scrollHeight > A.clientHeight + 1 || A.scrollWidth > A.clientWidth + 1;
       for (let i = 0; i < 14 && overA(); i++) { s *= .9; for (const el of els) el.style.zoom = s; }
     }
-    if (S.slide && S.slide.kind === 'text' && this.SL.classList.contains('design')) {
+    if (S.slide && ['text','song','notes'].includes(S.slide.kind) && this.SL.classList.contains('design')) {
       const SL = this.SL; let s = 1;
       const els = [this.skick, this.stitle, this.sbody];
       for (const el of els) el.style.zoom = '';
@@ -1021,7 +1077,9 @@ async function initConsole() {
     if (id && !(await loadVersion(id))) return;
     S[which] = id; store.set(which, id);
     $(which === 'ver' ? 'ver' : 'ver2').value = id;
-    if (S.verse && P) { const v = S.verse; S.verse = makeVerse({b:v.b, ch:v.ch, v1:v.v1, v2:v.v2, key:v.key}); S.verse.page = versePageOf(v).page; if (S.show) startReading(); }
+    if (S.verse && P) { const v = S.verse; S.verse = makeVerse({b:v.b, ch:v.ch, v1:v.v1, v2:v.v2, key:v.key}); S.verse.page = versePageOf(v).page;
+      if (v.design) { S.verse.design = v.design; S.verse.bgSrc = v.bgSrc; S.verse.imgId = v.imgId; S.verse.bgImg = v.bgImg; }
+      if (S.show) startReading(); }
     changed();
   }
   // a spoken or typed request like "read it in the ASV"
@@ -1338,20 +1396,34 @@ async function initConsole() {
 
   // ---------- announcements ----------
   let annTpl = ''; // wording template selected in the picker ('' = blank)
-  let annDesign = 'blue', annImgId = '';
-  const form = () => cleanAnn({title:$('a-title').value.trim(), when:$('a-when').value.trim(), where:$('a-where').value.trim(), details:$('a-det').value.split('\n').map(s => s.trim()).filter(Boolean), tpl:annTpl, design:annDesign, imgId:annImgId}, S.annCustom);
+  let annDesign = 'blue', annImgId = '', annBgSrc = 'design';
+  const form = () => cleanAnn({title:$('a-title').value.trim(), when:$('a-when').value.trim(), where:$('a-where').value.trim(), details:$('a-det').value.split('\n').map(s => s.trim()).filter(Boolean), tpl:annTpl, design:annDesign, imgId:annImgId, bgSrc:annBgSrc}, S.annCustom);
   const fill = a => { $('a-title').value = a.title || ''; $('a-when').value = a.when || ''; $('a-where').value = a.where || ''; $('a-det').value = (a.details || []).join('\n');
     annTpl = a.tpl || ''; const t = annTemplate(annTpl, S.annCustom);
     annDesign = cleanDesign(a.design, t ? t.design : guessDesign(a.title)); annImgId = a.imgId || '';
+    annBgSrc = cleanBgSrc(a.bgSrc || (t && t.bgSrc), annImgId);
     drawAnnTpl(); drawAnnDesign(); };
   // visual design swatches, shared by Notices and the Plan editor
   const designSwatches = (current, attr) => SLIDE_DESIGNS.map(d =>
     `<button type="button" class="design-swatch" ${attr}="${d.id}" aria-pressed="${current === d.id}" title="Use the ${escH(d.name)} slide design" style="background:${d.bg}"><span class="ds-aa" style="color:${d.accent}">Aa</span><span class="ds-name">${escH(d.name)}</span></button>`).join('');
+  // background source picker, shared by Notices and the Plan editor
+  const bgSrcPicker = (current, attr) => [['design','Design background'],['service','Service backdrop'],['upload','Upload picture']]
+    .map(([v, label]) => `<button type="button" ${attr}="${v}" aria-pressed="${current === v}">${label}</button>`).join('');
   function drawAnnDesign() {
     $('anndesign').innerHTML = designSwatches(annDesign, 'data-anndesign');
+    $('annbgsrc').innerHTML = bgSrcPicker(annBgSrc, 'data-annbgsrc');
+    $('a-bgrow').hidden = annBgSrc !== 'upload';
     $('a-bgremove').hidden = !annImgId;
-    $('a-bgname').textContent = annImgId ? 'Your picture is behind this slide.' : '';
+    $('a-bgname').textContent = annImgId ? 'Your picture is behind this slide.' :
+      annBgSrc === 'upload' ? 'Choose a picture to go behind this slide.' :
+      annBgSrc === 'service' ? 'The backdrop from Looks is behind this slide, and follows it if you change it.' : '';
   }
+  $('annbgsrc').onclick = e => {
+    const b = e.target.closest('[data-annbgsrc]'); if (!b) return;
+    annBgSrc = cleanBgSrc(b.dataset.annbgsrc, annImgId); drawAnnDesign();
+    if (S.annShow) { S.ann = form(); changed(); }
+    status({design:'Design background behind this announcement.', service:'Service backdrop behind this announcement — it follows the backdrop in Looks.', upload:'Upload a picture to go behind this announcement.'}[annBgSrc]);
+  };
   $('anndesign').onclick = e => {
     const b = e.target.closest('[data-anndesign]'); if (!b) return;
     annDesign = cleanDesign(b.dataset.anndesign); drawAnnDesign();
@@ -1361,6 +1433,7 @@ async function initConsole() {
   $('a-bgfile').onchange = async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     if (!/^image\//.test(f.type || '')) { status('That file is not a picture, so it was not used as the slide background.'); return; }
+    annBgSrc = 'upload';
     annImgId = 'annbg:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     f._id = annImgId; S.annBg = {id:annImgId, file:f};
     const kept = await idb.put(annImgId, f);
@@ -1369,9 +1442,9 @@ async function initConsole() {
     status(kept ? 'Your picture is now behind this announcement slide.' : 'Picture is showing now, but this browser could not keep it for next time.');
   };
   $('a-bgremove').onclick = () => {
-    annImgId = ''; drawAnnDesign();
+    annImgId = ''; annBgSrc = 'design'; drawAnnDesign();
     if (S.annShow) { S.ann = form(); changed(); }
-    status('Background picture removed. The design colours are behind the slide again.');
+    status('Background picture removed. The design background is behind the slide again.');
   };
   function drawAnnTpl() {
     const all = [...ANN_TEMPLATES, ...(Array.isArray(S.annCustom) ? S.annCustom : [])];
@@ -1386,7 +1459,7 @@ async function initConsole() {
       return; }
     const b = e.target.closest('[data-anntpl]'); if (!b) return;
     const t = annTemplate(b.dataset.anntpl, S.annCustom); if (!t) return;
-    fill({title:t.title, when:t.when, where:t.where, details:t.details, tpl:t.id === 'classic' ? '' : t.id, design:t.design});
+    fill({title:t.title, when:t.when, where:t.where, details:t.details, tpl:t.id === 'classic' ? '' : t.id, design:t.design, bgSrc:t.bgSrc || 'design'});
     if (S.annShow) { S.ann = form(); changed(); }
     status(t.name + ' template chosen (' + designOf(t.design).name + ' design). Edit the words below, then Show announcement.');
     $('a-title').focus();
@@ -1397,6 +1470,7 @@ async function initConsole() {
     const d = designOf(annDesign) || designOf(base.design) || SLIDE_DESIGNS[0];
     const t = {id:'custom-' + Date.now().toString(36), custom:true, name:a.title.slice(0, 40),
       kick:base.kick, accent:d.accent, accent2:d.accent2 || d.accent, design:d.id,
+      bgSrc:annBgSrc === 'upload' ? 'design' : annBgSrc,
       title:a.title, when:a.when, where:a.where, details:a.details};
     S.annCustom = [...(Array.isArray(S.annCustom) ? S.annCustom : []), t];
     try { localStorage.setItem('cp.annTemplates', JSON.stringify(S.annCustom)); }
@@ -1481,7 +1555,7 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
       aiDraft = {title:out.title, when:out.when, where:out.where, details:(out.details || []).slice(0, 4)};
       fill(aiDraft);
       $('aistatus').textContent = 'AI updated the slide at ' + new Date().toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}) + '.';
-      if ($('annauto').checked) { S.ann = cleanAnn({...aiDraft, tpl:annTpl, design:annDesign, imgId:annImgId}, S.annCustom); S.annShow = true; S.slideShow = false; changed(); }
+      if ($('annauto').checked) { S.ann = cleanAnn({...aiDraft, tpl:annTpl, design:annDesign, imgId:annImgId, bgSrc:annBgSrc}, S.annCustom); S.annShow = true; S.slideShow = false; changed(); }
     } catch (e) {
       const A = Anthropic;
       if (A && e instanceof A.AuthenticationError) $('aistatus').textContent = 'The API key was not accepted. Check it under “AI and settings”.';
@@ -1641,10 +1715,13 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     confirm('This show has changes that are not saved as a named show yet. ' + action + ' without saving them? Press Cancel, then “Save show”, if you want to keep them.');
   const lines = t => String(t || '').split('\n').map(s => s.trim()).filter(Boolean);
   function slidesOf(it) {
-    if (it.type === 'song') return parseSongSlides(it.text, it.title);
-    if (it.type === 'notes') { const blocks = String(it.text || '').split(/\n\s*\n/); const parts = blocks.length > 1 ? blocks.map(lines) : lines(it.text).map(l => [l]); return parts.filter(p => p.length).map(p => ({title:it.title, lines:p})); }
-    if (it.type === 'text') return [{title:it.title, lines:lines(it.text), kind:'text',
-      design:cleanDesign(it.design, guessDesign(it.title)), imgId:it.imgId || '',
+    const look = {design:cleanDesign(it.design, guessDesign(it.title, it.tpl)),
+      bgSrc:cleanBgSrc(it.bgSrc, it.imgId), imgId:it.imgId || ''};
+    if (it.type === 'song') return parseSongSlides(it.text, it.title)
+      .map(sl => ({...sl, kind:'song', kicker:'', ...look}));
+    if (it.type === 'notes') { const blocks = String(it.text || '').split(/\n\s*\n/); const parts = blocks.length > 1 ? blocks.map(lines) : lines(it.text).map(l => [l]);
+      return parts.filter(p => p.length).map(p => ({title:it.title, lines:p, kind:'notes', kicker:'Sermon notes', ...look})); }
+    if (it.type === 'text') return [{title:it.title, lines:lines(it.text), kind:'text', ...look,
       kicker:/welcome/i.test(it.title || '') ? 'You are welcome' : ''}];
     return [{title:it.title, lines:[]}];
   }
@@ -1653,15 +1730,23 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   async function showPlan(si, ii, k = 0) {
     const it = plan.sections[si] && plan.sections[si].items[ii]; if (!it) return;
     cur = {si, ii, k};
-    if (it.type === 'verse') { if (!P) { status(bibleMissingMsg()); } const r = P ? P.detect(it.text || it.title, 'typed', true).refs : []; if (r.length) showRef(r[r.length - 1], 'typed'); else status('Could not read the reference “' + (it.text || it.title) + '”.'); }
+    if (it.type === 'verse') { if (!P) { status(bibleMissingMsg()); } const r = P ? P.detect(it.text || it.title, 'typed', true).refs : [];
+      if (r.length) { showRef(r[r.length - 1], 'typed');
+        // design background behind the verse panel; paging/size/position untouched
+        if (S.verse) { S.verse.design = cleanDesign(it.design, guessDesign(it.title));
+          S.verse.bgSrc = cleanBgSrc(it.bgSrc, it.imgId); S.verse.imgId = it.imgId || '';
+          if (it.imgId && S.verse.bgSrc === 'upload') { const f = asFile(await idb.get(it.imgId), it.imgId); if (f) S.verse.bgImg = f; }
+          changed(); } }
+      else status('Could not read the reference “' + (it.text || it.title) + '”.'); }
     else if (it.type === 'ann') { const l = String(it.text || '').split('\n').map(x => x.trim());
       S.ann = cleanAnn({title:it.title, when:l[0] || '', where:l[1] || '', details:l.slice(2), tpl:it.tpl,
-        design:cleanDesign(it.design, guessDesign(it.title, it.tpl)), imgId:it.imgId || ''}, S.annCustom); // details filtered in cleanAnn
+        design:cleanDesign(it.design, guessDesign(it.title, it.tpl)), imgId:it.imgId || '',
+        bgSrc:cleanBgSrc(it.bgSrc, it.imgId)}, S.annCustom); // details filtered in cleanAnn
       if (it.imgId && !(S.annBg && S.annBg.id === it.imgId && S.annBg.file)) { const f = asFile(await idb.get(it.imgId), it.imgId); if (f) S.annBg = {id:it.imgId, file:f}; }
       S.annShow = true; S.slideShow = false; S.show = false; }
     else if (it.type === 'image') { const f = asFile(await idb.get(it.imgId), it.imgId); S.slide = {title:'', lines:[], img:f}; S.slideShow = true; S.show = false; S.annShow = false; if (!f) status('That picture is not saved on this computer. Edit the slide and choose it again.'); }
     else { S.slide = slidesOf(it)[k];
-      if (it.type === 'text' && it.imgId) { const f = asFile(await idb.get(it.imgId), it.imgId); if (f) S.slide = {...S.slide, bgImg:f}; }
+      if (it.imgId && cleanBgSrc(it.bgSrc, it.imgId) === 'upload') { const f = asFile(await idb.get(it.imgId), it.imgId); if (f) S.slide = {...S.slide, bgImg:f}; }
       S.slideShow = true; S.show = false; S.annShow = false; }
     const f = flat(), n = f[posOf(cur) + 1];
     S.next = n ? (n.it.title || TYPES[n.it.type]) + (n.sl.label ? ' · ' + n.sl.label : '') + (n.sl.lines[0] ? ' · ' + n.sl.lines[0] : '') : '';
@@ -1676,7 +1761,7 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   // ---- visual slide grid ----
   const thumbImgs = {};
   function thumbBg(it) {
-    if (it.type === 'text' || it.type === 'ann') {
+    if (it.type !== 'image' && cleanBgSrc(it.bgSrc, it.imgId) === 'design') {
       const d = designOf(cleanDesign(it.design, guessDesign(it.title, it.tpl)));
       if (d && d.id !== 'classic') return 'background:' + d.bg;
     }
@@ -1711,16 +1796,17 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
         lastKey = key;
       }
       const on = cur && cur.si === x.si && cur.ii === x.ii && cur.k === x.k && (S.slideShow || S.show || S.annShow);
-      const designed = (x.it.type === 'text' || x.it.type === 'ann') &&
+      const designed = x.it.type !== 'image' &&
         cleanDesign(x.it.design, guessDesign(x.it.title, x.it.tpl)) !== 'classic';
-      const imgAttr = x.it.imgId && (x.it.type === 'image' || designed) ? ` data-thumb-img="${escH(x.it.imgId)}"` : '';
+      const imgAttr = x.it.imgId && (x.it.type === 'image' || cleanBgSrc(x.it.bgSrc, x.it.imgId) === 'upload')
+        ? ` data-thumb-img="${escH(x.it.imgId)}"` : '';
       const tpl = x.it.type === 'ann' ? annTemplate(x.it.tpl, S.annCustom) : null;
       const dsn = designed ? designOf(cleanDesign(x.it.design, guessDesign(x.it.title, x.it.tpl))) : null;
       const firstLine = thumbLines(x.it, x.sl).split('\n')[0] || '';
       html += `<button type="button" class="slide-thumb${on ? ' cur' : ''}${tpl ? ' tpl-thumb' : ''}${designed ? ' design-thumb' : ''}"${dsn ? ` style="--ta:${escH(dsn.accent)}"` : tpl ? ` style="--ta:${escH(tpl.accent)}"` : ''} data-grid="${x.si},${x.ii},${x.k}" aria-label="Show slide ${n}: ${escH(x.it.title || 'Untitled')}${x.sl.label ? ', ' + escH(x.sl.label) : ''}"${on ? ' aria-current="true"' : ''}>` +
         `<span class="thumb-bg" style="${thumbBg(x.it)}"${imgAttr}></span><span class="thumb-shade"></span>` +
         (designed
-          ? `<span class="thumb-body thumb-designed"><span class="thumb-dtitle">${escH(x.it.title || 'Untitled')}</span>${firstLine ? `<span class="thumb-dline">${escH(firstLine)}</span>` : ''}</span>`
+          ? `<span class="thumb-body thumb-designed">${x.sl.label ? `<span class="thumb-label">${escH(x.sl.label)}</span>` : ''}<span class="thumb-dtitle">${escH(x.it.title || 'Untitled')}</span>${firstLine ? `<span class="thumb-dline">${escH(firstLine)}</span>` : ''}</span>`
           : `<span class="thumb-body">${x.sl.label ? `<span class="thumb-label">${escH(x.sl.label)}</span>` : ''}<span class="thumb-lines">${escH(thumbLines(x.it, x.sl))}</span></span>`) +
         `<span class="thumb-num">${n}</span></button>`;
     }
@@ -2008,18 +2094,50 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
       drawSongs(); }
   };
   // editor
-  let editing = null, edDesign = 'blue', edRemoveImg = false;
+  let editing = null, edDesign = 'blue', edBgSrc = 'design', edRemoveImg = false;
   $('ed-sec').innerHTML = SECTIONS.map(s => `<option>${s}</option>`).join('');
-  const drawEdDesign = () => { $('ed-design').innerHTML = designSwatches(edDesign, 'data-eddesign'); };
+  const drawEdDesign = () => { $('ed-design').innerHTML = designSwatches(edDesign, 'data-eddesign');
+    $('ed-bgsrc').innerHTML = bgSrcPicker(edBgSrc, 'data-edbgsrc'); edType(); };
   $('ed-design').onclick = e => { const b = e.target.closest('[data-eddesign]'); if (!b) return;
     edDesign = cleanDesign(b.dataset.eddesign); drawEdDesign(); };
+  $('ed-bgsrc').onclick = e => { const b = e.target.closest('[data-edbgsrc]'); if (!b) return;
+    edBgSrc = cleanBgSrc(b.dataset.edbgsrc); drawEdDesign();
+    status({design:'Design background behind this slide.', service:'Service backdrop behind this slide — it follows the backdrop in Looks.', upload:'Upload a picture to go behind this slide.'}[edBgSrc]); };
+  // One tap: same design + background on every slide in the current show.
+  // Picture slides stay full-picture. Individual slides can be changed after.
+  $('ed-applyall').onclick = async () => {
+    const items = plan.sections.flatMap(s => s.items).filter(it => it.type !== 'image');
+    if (!items.length) { status('There are no slides in this show yet.'); return; }
+    const differs = items.some(it => cleanDesign(it.design, guessDesign(it.title, it.tpl)) !== edDesign ||
+      cleanBgSrc(it.bgSrc, it.imgId) !== edBgSrc);
+    if (differs && !confirm('Apply the ' + designOf(edDesign).name + ' design and ' +
+      {design:'design background', service:'service backdrop', upload:'uploaded picture'}[edBgSrc] +
+      ' to all ' + items.length + ' slides in this show? Slides with their own design will change. You can still change individual slides afterwards.')) return;
+    let imgId = '';
+    if (edBgSrc === 'upload') {
+      const f = $('ed-img').files[0];
+      const old = editing ? plan.sections[editing.si].items[editing.ii] : null;
+      if (f) { if (!/^image\//.test(f.type || '')) { status('That file is not a picture, so it was not used.'); return; }
+        imgId = 'img' + Date.now(); await idb.put(imgId, f); }
+      else if (old && old.imgId && !edRemoveImg) imgId = old.imgId;
+      else { status('Choose a picture first, then apply it to all slides.'); return; }
+    }
+    for (const it of items) { it.design = edDesign; it.bgSrc = edBgSrc; if (edBgSrc === 'upload') it.imgId = imgId; }
+    savePlan(); drawPlan();
+    // refresh whatever is on screen so the change is visible straight away
+    if (S.annShow && S.ann) { S.ann.design = edDesign; S.ann.bgSrc = edBgSrc; if (imgId) S.ann.imgId = imgId; }
+    if (S.slideShow && S.slide && S.slide.kind) { S.slide = {...S.slide, design:edDesign, bgSrc:edBgSrc, imgId:imgId || S.slide.imgId}; }
+    if (S.show && S.verse && S.verse.design) { S.verse.design = edDesign; S.verse.bgSrc = edBgSrc; if (imgId) S.verse.imgId = imgId; }
+    changed();
+    status(designOf(edDesign).name + ' design applied to all ' + items.length + ' slides in this show. Picture slides are unchanged.');
+  };
   $('ed-imgremove').onclick = () => { edRemoveImg = true; $('ed-img').value = '';
     $('ed-imgremove').hidden = true; status('Background picture will be removed when you save.'); };
   const edType = () => { const t = $('ed-type').value;
-    $('ed-imgwrap').hidden = !(t === 'image' || t === 'text' || t === 'ann');
+    $('ed-imgwrap').hidden = !(t === 'image' || edBgSrc === 'upload');
     $('ed-text').hidden = t === 'image';
-    $('ed-designwrap').hidden = !(t === 'text' || t === 'ann');
-    $('ed-imglabel').textContent = t === 'image' ? 'Choose a picture' : 'Background picture (optional)';
+    $('ed-designwrap').hidden = t === 'image'; // picture slides stay full-picture
+    $('ed-imglabel').textContent = t === 'image' ? 'Choose a picture' : 'Upload background picture';
   };
   $('ed-type').onchange = () => { edType(); if ($('ed-type').value === 'verse' && !$('ed-text').value && S.verse) { $('ed-text').value = S.verse.ref; $('ed-title').value = S.verse.ref; } };
   function openEditor(si, ii) {
@@ -2027,8 +2145,9 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     const it = editing ? plan.sections[si].items[ii] : {type:'text', title:'', text:''};
     $('ed-type').value = it.type; $('ed-title').value = it.title || ''; $('ed-text').value = it.text || '';
     $('ed-sec').value = editing ? plan.sections[si].name : (cur ? plan.sections[cur.si].name : 'Opening');
-    edDesign = cleanDesign(it.design, guessDesign(it.title, it.tpl)); edRemoveImg = false;
-    $('ed-imgremove').hidden = !(editing && it.imgId && (it.type === 'text' || it.type === 'ann'));
+    edDesign = cleanDesign(it.design, guessDesign(it.title, it.tpl));
+    edBgSrc = cleanBgSrc(it.bgSrc, it.imgId); edRemoveImg = false;
+    $('ed-imgremove').hidden = !(editing && it.imgId && it.type !== 'image');
     drawEdDesign();
     $('ed-del').hidden = !editing; $('ed-img').value = ''; edType();
     $('editor').hidden = false; $('ed-title').focus();
@@ -2041,14 +2160,16 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     const old = editing ? plan.sections[editing.si].items[editing.ii] : null;
     const it = {id:old ? old.id : 'i' + Date.now(), type:$('ed-type').value, title:$('ed-title').value.trim(), text:$('ed-text').value,
       imgId:edRemoveImg ? '' : (old && old.imgId), songId:old && old.songId, tpl:old && old.tpl};
-    if (it.type === 'text' || it.type === 'ann') it.design = edDesign;
+    if (it.type !== 'image') { it.design = edDesign; it.bgSrc = edBgSrc; }
     const f = $('ed-img').files[0];
-    if (f && (it.type === 'image' || it.type === 'text' || it.type === 'ann')) {
+    if (f && (it.type === 'image' || edBgSrc === 'upload')) {
       if (!/^image\//.test(f.type || '')) { status('That file is not a picture, so it was not used.'); return; }
       it.imgId = 'img' + Date.now(); await idb.put(it.imgId, f);
       if (it.type === 'image' && !it.title) it.title = f.name.replace(/\.[^.]+$/, '');
     }
     if (it.type === 'image' && !it.imgId) { status('Choose a picture for this slide.'); return; }
+    if (it.type !== 'image' && edBgSrc === 'upload' && !it.imgId) {
+      status('Choose a background picture, or pick Design background / Service backdrop.'); return; }
     if (!it.title) it.title = lines(it.text)[0] || TYPES[it.type];
     const sec = plan.sections.find(s => s.name === $('ed-sec').value) || plan.sections[0];
     if (old && plan.sections[editing.si] === sec) sec.items[editing.ii] = it;
