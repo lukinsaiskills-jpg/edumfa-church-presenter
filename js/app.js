@@ -3,13 +3,25 @@
 // version actually loaded (browsers and the service worker can cache the old one).
 // Bump ASSET_V with every release: it cache-busts css/js/data URLs in index.html,
 // loadBibleData() and the service worker precache list (keep all three in step).
-const BUILD = 'Build 2026-12-23 · designs for all slides';
-const ASSET_V = '20261223-designs-all-slides';
+const BUILD = 'Build 2026-12-23 · full-check fixes';
+const ASSET_V = '20261223-full-check-fixes';
 const $ = id => document.getElementById(id);
 const escH = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let lastSaveWarnAt = 0;
 const store = {
   get(k, d) { try { const v = localStorage.getItem('cp.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem('cp.' + k, JSON.stringify(v)); } catch (e) {} }
+  // Returns false when the browser could not keep the value (usually storage
+  // full). Callers that promise the operator something was saved MUST check
+  // this; a throttled plain-words warning covers the quiet settings saves.
+  set(k, v) {
+    try { localStorage.setItem('cp.' + k, JSON.stringify(v)); return true; }
+    catch (e) {
+      const now = Date.now();
+      if (!ROLE && now - lastSaveWarnAt > 8000) { lastSaveWarnAt = now;
+        status('This browser could not keep that change — its storage is full. Export your show as a file to keep it safe, and delete old shows or songs you no longer need.'); }
+      return false;
+    }
+  }
 };
 // Outputs: each one is a window (projector, TV, OBS) with its own name and its own content.
 // #out-o1 opens output o1. Older links (#left, #main, #right, #twin) still work.
@@ -38,7 +50,10 @@ const idbFiles = {
   async get(k) { try { const d = await this.open(); return await new Promise(ok => { const r = d.transaction('files').objectStore('files').get(k); r.onsuccess = () => ok(r.result || null); r.onerror = () => ok(null); }); } catch (e) { return null; } }
 };
 const asFile = (blob, id) => blob ? (blob instanceof File ? blob : new File([blob], id, {type:blob.type, lastModified:0})) : null;
-const status = s => { const el = $('status'); if (!el) return; el.textContent = s; el.classList.remove('flash'); void el.offsetWidth; if (s) el.classList.add('flash'); };
+const status = (s, action) => { const el = $('status'); if (!el) return; el.textContent = s;
+  if (action && s) { const b = document.createElement('button'); b.type = 'button'; b.className = 'status-action';
+    b.textContent = action.label; b.onclick = () => action.fn(); el.append(' ', b); }
+  el.classList.remove('flash'); void el.offsetWidth; if (s) el.classList.add('flash'); };
 
 const BGS = [
   {n:'Sunrise glory',c:'linear-gradient(125deg,#ff3d6e,#ff8a3d,#ffd23f,#ff5d8f)',a:'#fff3a6'},
@@ -124,6 +139,15 @@ function overlayApplies(ovl, role, alpha) {
 // Sermon timer state, repaired so a malformed saved/synced value can never
 // render as NaN or a stuck countdown. `end` is the wall-clock finish time
 // while running; `left` is the frozen remainder while paused.
+// Timer minutes from the top-bar box: a plain number of minutes, 1..600.
+// Anything else (letters, 0, negative) is rejected so the operator hears
+// about it instead of silently getting 30:00 or instant overtime.
+function parseTimerMinutes(v) {
+  const t = String(v == null ? '' : v).trim();
+  if (!/^\d+(\.\d+)?$/.test(t)) return null;
+  const n = parseFloat(t);
+  return n >= 1 && n <= 600 ? n : null;
+}
 function cleanTimer(v) {
   const t = v && typeof v === 'object' ? v : {};
   const num = x => Number.isFinite(+x) ? +x : 0;
@@ -219,7 +243,7 @@ function cleanAnn(a, custom) {
   if (!a || typeof a !== 'object') return null;
   const out = {title:String(a.title || '').slice(0, 200), when:String(a.when || '').slice(0, 120),
     where:String(a.where || '').slice(0, 120),
-    details:(Array.isArray(a.details) ? a.details : []).map(x => String(x).slice(0, 200)).filter(Boolean).slice(0, 8)};
+    details:(Array.isArray(a.details) ? a.details : []).map(x => String(x).slice(0, 200)).filter(Boolean).slice(0, 12)};
   const t = annTemplate(a.tpl, custom);
   if (t && t.id !== 'classic') out.tpl = t.id;
   out.design = cleanDesign(a.design, t ? t.design : guessDesign(out.title));
@@ -394,7 +418,12 @@ const SYNC_STATE_KEY = 'cp.sync.state', SYNC_HELLO_KEY = 'cp.sync.hello';
 let syncSeq = 0;
 const syncStore = {
   get(k) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; }
+    catch (e) { // output windows may stop following through storage
+      const now = Date.now();
+      if (!ROLE && now - lastSaveWarnAt > 8000) { lastSaveWarnAt = now;
+        status('Browser storage is full, so output windows may not follow through storage. Export your show as a file and delete old shows or songs you no longer need.'); }
+      return false; } }
 };
 function sharedForStorage() {
   let s;
@@ -570,6 +599,26 @@ class Stage {
       this.ovlTimer.className = 'ovl-timer pos-' + ovl.timer.pos + (timerOn ? ' show' : '');
       this.ovlTimer.style.fontSize = 'calc(' + (6.4 * ovl.timer.size / 100) + 'cqh * var(--ts,1))';
       if (timerOn) { timerViews.add(this); drawTimerOverlay(this); } else timerViews.delete(this);
+      // Safe area: top-corner clock/timer pills and the alert bar must never
+      // sit on top of slide/verse text. Content containers inset by
+      // --safe-top (CSS), pills drop below the alert bar, and two pills in
+      // the same corner stack instead of overlapping.
+      const alertOn = !!S.alert && role !== 'stage';
+      this.root.classList.toggle('alert-on', alertOn);
+      const tsNow = this.ts || 1;
+      const clockH = clockOn ? (4.6 * ovl.clock.size / 100 * 1.1 + (ovl.clock.date ? 4.6 * ovl.clock.size / 100 * .46 : 0) + 2.4) * tsNow : 0;
+      const timerH = timerOn ? (6.4 * ovl.timer.size / 100 * 1.05 + 2.2) * tsNow : 0;
+      const topPills = [];
+      if (clockOn && ovl.clock.pos.startsWith('top')) topPills.push(clockH);
+      if (timerOn && ovl.timer.pos.startsWith('top')) topPills.push(timerH);
+      const sameTop = clockOn && timerOn && ovl.clock.pos === ovl.timer.pos && ovl.clock.pos.startsWith('top');
+      const sameBottom = clockOn && timerOn && ovl.clock.pos === ovl.timer.pos && ovl.clock.pos.startsWith('bottom');
+      this.root.classList.toggle('pill-stack-top', !!sameTop);
+      this.root.classList.toggle('pill-stack-bottom', !!sameBottom);
+      const pillTop = sameTop ? clockH + timerH + 2 : (topPills.length ? Math.max(...topPills) : 0);
+      const safeTop = Math.max(alertOn ? 9.5 : 0, pillTop ? pillTop + 6 : 0);
+      this.root.style.setProperty('--safe-top', safeTop.toFixed(1) + 'cqh');
+      this.root.style.setProperty('--clock-h', (clockH + 2).toFixed(1) + 'cqh');
     }
     // verse (the livestream and the middle screen have their own rules)
     const hideForMedia = here && !S.mverse;
@@ -587,7 +636,7 @@ class Stage {
       this.vref.textContent = pg.ref;
       const txt = parts => parts.map(([n, t]) => (S.verse.parts.length > 1 ? `<sup>${n}</sup>` : '') + escH(t)).join(' ');
       this.vtxt.innerHTML = pg.parts2 ? `<div class="vcol"><div class="vlab">${escH(S.verse.ver)}</div>${txt(pg.parts)}</div><div class="vcol"><div class="vlab">${escH(S.verse.ver2)}</div>${txt(pg.parts2)}</div>` : txt(pg.parts);
-      this.root.querySelector('.vver').textContent = S.verse.ver || 'KJV';
+      this.root.querySelector('.vver').textContent = S.verse.ver2 ? (S.verse.ver || 'KJV') + ' · ' + S.verse.ver2 : (S.verse.ver || 'KJV');
       this.vpage.textContent = pg.pages > 1 ? (pg.page + 1) + ' / ' + pg.pages : '';
     }
     this.V.classList.toggle('show', (role !== 'center' || S.topStrip) && verseOn);
@@ -634,7 +683,7 @@ class Stage {
       if (aFull) this.atitle.innerHTML = accentTitle(S.ann.title || '');
       else this.atitle.textContent = S.ann.title || '';
       this.ameta.innerHTML = [S.ann.when, S.ann.where].filter(Boolean).map(x => `<span>${escH(x)}</span>`).join('');
-      this.adet.innerHTML = (S.ann.details || []).filter(Boolean).slice(0, 5).map(x => `<li>${escH(x)}</li>`).join('');
+      this.adet.innerHTML = (S.ann.details || []).filter(Boolean).slice(0, 12).map(x => `<li>${escH(x)}</li>`).join('');
       if (annPic) { this.abgimg.src = urlFor(annPic); this.abgimg.hidden = false; }
       else { this.abgimg.hidden = true; this.abgimg.removeAttribute('src'); }
     }
@@ -687,7 +736,7 @@ class Stage {
     this.LG.classList.toggle('show', !!(S.logoShow && role !== 'stage'));
     if (this.tktext.textContent !== S.ticker) { this.tktext.textContent = S.ticker; this.TK.style.setProperty('--tdur', Math.max(12, S.ticker.length / 6) + 's'); }
     this.TK.classList.toggle('show', !!(S.tickerOn && S.ticker && role !== 'stage'));
-    this.AL.textContent = S.alert || ''; this.AL.classList.toggle('show', !!S.alert);
+    this.AL.textContent = S.alert || ''; this.AL.classList.toggle('show', !!S.alert && role !== 'stage');
     this.BO.classList.toggle('show', !!S.black && role !== 'stage');
     // stage view for the preacher and singers
     if (role === 'stage') {
@@ -721,15 +770,18 @@ class Stage {
       const els = [this.akick, this.atitle, this.ameta, this.adet];
       for (const el of els) el.style.zoom = '';
       const overA = () => A.scrollHeight > A.clientHeight + 1 || A.scrollWidth > A.clientWidth + 1;
-      for (let i = 0; i < 14 && overA(); i++) { s *= .9; for (const el of els) el.style.zoom = s; }
+      for (let i = 0; i < 40 && overA(); i++) { s *= .92; for (const el of els) el.style.zoom = s; }
     }
-    if (S.slide && ['text','song','notes'].includes(S.slide.kind) && this.SL.classList.contains('design')) {
+    if (S.slide && ['text','song','notes','point','points'].includes(S.slide.kind) && this.SL.classList.contains('show')) {
+      // Every slide kind auto-fits — Classic panels and the all-points slide
+      // used to clip long lyrics/points off the bottom of the screen.
       const SL = this.SL; let s = 1;
       const els = [this.skick, this.stitle, this.sbody];
       for (const el of els) el.style.zoom = '';
-      const panel = this.SL.querySelector('.spanel');
-      const overS = () => panel.scrollHeight > panel.clientHeight + 1 || panel.scrollWidth > panel.clientWidth + 1;
-      for (let i = 0; i < 14 && overS(); i++) { s *= .9; for (const el of els) el.style.zoom = s; }
+      const panel = SL.querySelector('.spanel');
+      const box = SL.classList.contains('lower') ? SL : panel;
+      const overS = () => box.scrollHeight > box.clientHeight + 1 || box.scrollWidth > box.clientWidth + 1;
+      for (let i = 0; i < 40 && overS(); i++) { s *= .92; for (const el of els) el.style.zoom = s; }
     }
   }
 }
@@ -775,10 +827,13 @@ async function startCamera(video) {
     sel.value = camStream.getVideoTracks()[0].getSettings().deviceId || '';
     sel.onchange = () => { store.set('camId', sel.value); startCamera(video); };
   } catch (e) {
-    tip('No camera found, or camera access was blocked. Allow camera access for this site, pick a camera in the control window (Stream tab), or choose “Green screen” there.');
+    tip('No camera found, or camera access was blocked. Allow camera access for this site, pick a camera in the control window (Stream tab), or choose “Green screen” there.', 7000);
   }
 }
-function tip(s, ms = 9000) { const t = $('outtip'); t.textContent = s; t.style.display = 'block'; if (ms) setTimeout(() => t.style.display = 'none', ms); }
+let tipTimer = null;
+function hideTip() { const t = $('outtip'); if (t) t.style.display = 'none'; clearTimeout(tipTimer); }
+function tip(s, ms = 4000) { const t = $('outtip'); if (!t) return; t.textContent = s; t.style.display = 'block';
+  clearTimeout(tipTimer); if (ms) tipTimer = setTimeout(hideTip, ms); }
 
 // ---------- load the Bible ----------
 // Bible data ships as data/<version>.js and is loaded with a plain <script> tag,
@@ -831,6 +886,7 @@ if (ROLE) {
     delete msg.S.__proto__; delete msg.S.constructor; delete msg.S.prototype;
     Object.assign(S, msg.S);
     S.timer = cleanTimer(S.timer); S.overlays = cleanOverlays(S.overlays);
+    if (S.show || S.annShow || S.slideShow || S.black || S.logoShow || S.alert) hideTip();
     stage.render(); setTitle();
   };
   chan && chan.addEventListener('message', e => { if (e.data && e.data.type === 'state') applyState(e.data, 'bc'); });
@@ -854,7 +910,8 @@ if (ROLE) {
   });
   stage.render();
   tip(IS_FILE ? 'Opened from a local file: this window tries to follow the control window through the browser storage. If it does not follow, close it and use the START-WINDOWS.bat / START-MAC.command launcher in the folder instead — that opens the full app at http://localhost:8765. Click once for full screen.' : ROLE === 'stream' || stage.role === 'stream' ? 'Livestream screen. In OBS add it as a Window Capture. Move the mouse to choose a camera (bottom-right).' : 'Click once for full screen, then drag this window to the right display.');
-  document.addEventListener('click', e => { if (e.target.closest('select,input,button,a,label')) return; if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); });
+  document.addEventListener('click', e => { if (e.target.closest('select,input,button,a,label')) return; hideTip(); if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); });
+  document.addEventListener('fullscreenchange', () => { if (document.fullscreenElement) hideTip(); });
   { let t; document.addEventListener('mousemove', () => { $('camsel-wrap').classList.toggle('show', stage.role === 'stream' && S.streamBg === 'camera'); document.body.style.cursor = ''; clearTimeout(t); t = setTimeout(() => { $('camsel-wrap').classList.remove('show'); }, 4000); }); }
 } else {
   initConsole();
@@ -982,7 +1039,7 @@ async function initConsole() {
       accent2:/^#[0-9a-f]{6}$/i.test(t.accent2 || '') ? t.accent2 : '#f59e0b',
       title:String(t.title || ''), when:String(t.when || ''), where:String(t.where || ''),
       design:cleanDesign(t.design, guessDesign(t.title)),
-      details:(Array.isArray(t.details) ? t.details : []).map(String).slice(0, 8)}));
+      details:(Array.isArray(t.details) ? t.details : []).map(String).slice(0, 12)}));
   let saved = (Array.isArray(store.get('announcements', [])) ? store.get('announcements', []) : [])
     .map(a => cleanAnn(a, S.annCustom)).filter(a => a && a.title);
   const render = () => { for (const s of Object.values(stages)) s.render(); drawConsole(); };
@@ -1202,7 +1259,7 @@ async function initConsole() {
     $('toggle').textContent = S.show && !S.annShow ? 'Hide verse' : 'Show verse'; $('toggle').classList.toggle('on', S.show && !S.annShow);
     $('a-show').classList.toggle('on', S.annShow);
     const pg = versePageOf(S.verse);
-    $('vpage-label').textContent = S.verse ? pg.ref + (pg.pages > 1 ? ' · Page ' + (pg.page + 1) + ' of ' + pg.pages : '') : 'No verse yet';
+    $('vpage-label').textContent = S.verse ? (S.show && !S.annShow && !S.slideShow ? pg.ref : 'Ready: ' + pg.ref) + (pg.pages > 1 ? ' · Page ' + (pg.page + 1) + ' of ' + pg.pages : '') : 'No verse yet';
     $('vpage-prev').disabled = !S.verse || pg.page <= 0;
     $('vpage-next').disabled = !S.verse || pg.page >= pg.pages - 1;
     $('mverse').checked = S.mverse; $('streambg').value = S.streamBg; $('caps').checked = S.caps;
@@ -1241,10 +1298,20 @@ async function initConsole() {
   $('vpage-next').onclick = () => versePage(1);
   $('clear').onclick = () => { S.show = false; S.annShow = false; S.slideShow = false; S.caption = ''; changed(); };
   document.addEventListener('keydown', e => {
-    if (e.target.matches('input,select,textarea')) return;
+    if (e.target.matches('input,select,textarea')) {
+      // Esc in the verse search box clears the screen and leaves the box,
+      // as the shortcut hint promises; typing elsewhere stays safe.
+      if (e.key === 'Escape' && e.target.id === 'q') { S.show = false; S.annShow = false; S.slideShow = false; changed(); e.target.blur(); e.preventDefault(); }
+      return;
+    }
     if (e.key === 'ArrowRight') { step(1); e.preventDefault(); }
     else if (e.key === 'ArrowLeft') { step(-1); e.preventDefault(); }
-    else if ((e.key === 'PageDown' || e.key === 'PageUp') && S.show && S.verse && versePageOf(S.verse).pages > 1) { versePage(e.key === 'PageDown' ? 1 : -1); e.preventDefault(); }
+    else if ((e.key === 'PageDown' || e.key === 'PageUp') && S.show === 'verse' && S.verse && versePageOf(S.verse).pages > 1) {
+      // A Plan verse item is paged by planStep below, so Next can move on to
+      // the next item after the final page instead of getting stuck.
+      const ci = cur && plan.sections[cur.si] && plan.sections[cur.si].items[cur.ii];
+      if (!(ci && ci.type === 'verse')) { versePage(e.key === 'PageDown' ? 1 : -1); e.preventDefault(); }
+    }
     else if (e.key === 'Escape') { S.show = false; S.annShow = false; S.slideShow = false; changed(); }
     else if (e.key === '/') { const t = document.querySelector('[data-tab="bible"]'); if (t) t.click(); $('q').focus(); e.preventDefault(); }
   });
@@ -1352,10 +1419,15 @@ async function initConsole() {
   }
   // the list is kept on this computer (in the browser's storage) so it is still there next time
   const saveMedia = () => store.set('media', playlist.map(f => ({id:f._id, name:f.name, type:f.type})));
+  const isMediaFile = f => !!f && (/^(video|audio)\//.test(f.type || '') ||
+    /\.(mp4|m4v|mov|webm|mkv|mp3|m4a|wav|ogg|oga)$/i.test(f.name || ''));
   $('mfile').onchange = async e => {
-    const fs = [...e.target.files]; if (!fs.length) return; e.target.value = '';
+    const all = [...e.target.files]; if (!all.length) return; e.target.value = '';
+    const fs = all.filter(isMediaFile);
+    if (!fs.length) { status('Those files are not videos or audio, so nothing was added. Choose a video or audio file.'); return; }
     for (const f of fs) { f._id = 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); playlist.push(f); }
-    drawPlaylist(); status('Added ' + fs.length + (fs.length === 1 ? ' file' : ' files') + '. Tap one in the list to play it.');
+    drawPlaylist(); status('Added ' + fs.length + (fs.length === 1 ? ' file' : ' files') + '. Tap one in the list to play it.' +
+      (all.length > fs.length ? ' ' + (all.length - fs.length) + ' file(s) were skipped — not videos or audio.' : ''));
     let lost = 0; for (const f of fs) if (!(await idb.put('m:' + f._id, f))) lost++;
     saveMedia(); if (lost) status(lost + ' file(s) are too big to keep for next time. They will play now, but add them again after closing the app.');
   };
@@ -1372,6 +1444,9 @@ async function initConsole() {
   m.addEventListener('seeked', () => { S.media.t = m.currentTime; send(); });
   m.addEventListener('play', () => { if (!S.media.playing) { S.media.playing = true; changed(); } });
   m.addEventListener('pause', () => { if (S.media.playing && !m.ended) { S.media.playing = false; S.media.t = m.currentTime; changed(); } });
+  m.addEventListener('error', () => { if (!S.media.file) return;
+    status('That file could not be played here (' + S.media.file.name + '). It may be a format this browser cannot play — try an MP4 video or MP3 audio file.');
+    S.media = {file:null, playing:false, t:0}; changed(); });
   m.addEventListener('ended', () => { const i = playlist.indexOf(S.media.file); S.media = i >= 0 && i < playlist.length - 1 ? {file:playlist[i + 1], playing:true, t:0} : {file:null, playing:false, t:0}; changed(); });
 
   // ---------- livestream & captions settings ----------
@@ -1482,12 +1557,20 @@ async function initConsole() {
   function drawAnnList() {
     $('annlist').innerHTML = saved.map((a, i) => { const t = annTemplate(a.tpl, S.annCustom); const d = designOf(a.design); return `<li><button data-i="${i}" title="Show announcement: ${escH(a.title || 'Untitled')}"><span>${escH(a.title || 'Untitled')}</span><small>${escH([d ? d.name : (t && t.id !== 'classic' ? t.name : ''), a.when].filter(Boolean).join(' · '))}</small></button><button class="x" data-del="${i}" aria-label="Delete">✕</button></li>`; }).join('');
   }
-  $('annform').onsubmit = e => { e.preventDefault(); const a = form(); if (!a.title) { status('Give the announcement a title first.'); return; } S.ann = a; S.annShow = true; S.slideShow = false; changed(); };
+  $('annform').onsubmit = e => { e.preventDefault(); const a = form(); if (!a.title) { status('Give the announcement a title first.'); return; }
+    S.ann = a; S.annShow = true; S.slideShow = false; changed();
+    const rawDetails = $('a-det').value.split('\n').map(x => x.trim()).filter(Boolean).length;
+    if (rawDetails > 12) status('Showing the first 12 detail lines — more than that will not fit on one slide.'); };
   $('a-hide').onclick = () => { S.annShow = false; changed(); };
-  $('a-save').onclick = () => { const a = form(); if (!a.title) return; const i = saved.findIndex(x => x.title === a.title); if (i >= 0) saved[i] = a; else saved.unshift(a); store.set('announcements', saved); drawAnnList(); status('Saved “' + a.title + '”.'); };
+  $('a-save').onclick = () => { const a = form(); if (!a.title) return;
+    const rawDetails = $('a-det').value.split('\n').map(x => x.trim()).filter(Boolean).length;
+    const i = saved.findIndex(x => x.title === a.title); if (i >= 0) saved[i] = a; else saved.unshift(a);
+    const kept = store.set('announcements', saved); drawAnnList();
+    status(kept ? 'Saved “' + a.title + '”.' + (rawDetails > 12 ? ' Only the first 12 detail lines fit on a slide, so the rest were not saved.' : '')
+      : 'Announcement “' + a.title + '” could NOT be saved — browser storage is full. It will be gone after a reload.'); };
   $('a-new').onclick = () => { fill({}); annBuf = ''; aiDraft = null; $('aistatus').textContent = ''; };
   $('annlist').onclick = async e => {
-    const d = e.target.closest('[data-del]'); if (d) { saved.splice(+d.dataset.del, 1); store.set('announcements', saved); drawAnnList(); return; }
+    const d = e.target.closest('[data-del]'); if (d) { saved.splice(+d.dataset.del, 1); if (!store.set('announcements', saved)) status(SAVE_FAIL); drawAnnList(); return; }
     const b = e.target.closest('button[data-i]'); if (!b) return; const a = saved[+b.dataset.i]; fill(a);
     if (a.imgId && !(S.annBg && S.annBg.id === a.imgId && S.annBg.file)) { const f = asFile(await idb.get(a.imgId), a.imgId); if (f) S.annBg = {id:a.imgId, file:f}; }
     S.ann = a; S.annShow = true; S.slideShow = false; changed();
@@ -1709,8 +1792,9 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   if (typeof planBase !== 'string') planBase = JSON.stringify(plan);
   const planItems = () => plan.sections.reduce((a, s) => a + s.items.length, 0);
   const planDirty = () => JSON.stringify(plan) !== planBase;
-  const savePlan = () => { store.set('plan', plan); store.set('planBase', planBase); store.set('currentShowId', currentShowId); };
+  const savePlan = () => store.set('plan', plan) && store.set('planBase', planBase) && store.set('currentShowId', currentShowId);
   const saveShows = () => store.set('shows', shows);
+  const SAVE_FAIL = 'This browser could not keep that — its storage is full. It is on screen now, but it will be gone after a reload. Export the show as a file to keep it safe, and delete old shows or songs you no longer need.';
   const confirmDiscard = action => !planDirty() || !planItems() ||
     confirm('This show has changes that are not saved as a named show yet. ' + action + ' without saving them? Press Cancel, then “Save show”, if you want to keep them.');
   const lines = t => String(t || '').split('\n').map(s => s.trim()).filter(Boolean);
@@ -1753,6 +1837,10 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     followArm(); changed(); drawPlan();
   }
   function planStep(d) {
+    // A multi-page verse item pages through its verses first; only then does
+    // Next/Prev move to the next plan item.
+    const curItem = cur && plan.sections[cur.si] && plan.sections[cur.si].items[cur.ii];
+    if (curItem && curItem.type === 'verse' && S.show && S.verse && versePageOf(S.verse).pages > 1 && versePage(d)) return;
     const f = flat(); if (!f.length) return;
     let p = posOf(cur); p = p < 0 ? (d > 0 ? 0 : f.length - 1) : p + d;
     if (p < 0 || p >= f.length) return;
@@ -1803,11 +1891,18 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
       const tpl = x.it.type === 'ann' ? annTemplate(x.it.tpl, S.annCustom) : null;
       const dsn = designed ? designOf(cleanDesign(x.it.design, guessDesign(x.it.title, x.it.tpl))) : null;
       const firstLine = thumbLines(x.it, x.sl).split('\n')[0] || '';
+      // Song/notes thumbnails: the group heading already names the item, so
+      // show the part label + first lines instead of repeating the title
+      // (which used to clip mid-word). Other kinds keep a smaller title.
+      const repeatTitle = x.it.type === 'song' || x.it.type === 'notes';
+      const thumbBody = designed
+        ? (repeatTitle
+          ? `<span class="thumb-body thumb-designed">${x.sl.label ? `<span class="thumb-label">${escH(x.sl.label)}</span>` : ''}<span class="thumb-dlines">${escH(thumbLines(x.it, x.sl))}</span></span>`
+          : `<span class="thumb-body thumb-designed"><span class="thumb-dtitle">${escH(x.it.title || 'Untitled')}</span>${firstLine ? `<span class="thumb-dline">${escH(firstLine)}</span>` : ''}</span>`)
+        : `<span class="thumb-body">${x.sl.label ? `<span class="thumb-label">${escH(x.sl.label)}</span>` : ''}<span class="thumb-lines">${escH(thumbLines(x.it, x.sl))}</span></span>`;
       html += `<button type="button" class="slide-thumb${on ? ' cur' : ''}${tpl ? ' tpl-thumb' : ''}${designed ? ' design-thumb' : ''}"${dsn ? ` style="--ta:${escH(dsn.accent)}"` : tpl ? ` style="--ta:${escH(tpl.accent)}"` : ''} data-grid="${x.si},${x.ii},${x.k}" aria-label="Show slide ${n}: ${escH(x.it.title || 'Untitled')}${x.sl.label ? ', ' + escH(x.sl.label) : ''}"${on ? ' aria-current="true"' : ''}>` +
         `<span class="thumb-bg" style="${thumbBg(x.it)}"${imgAttr}></span><span class="thumb-shade"></span>` +
-        (designed
-          ? `<span class="thumb-body thumb-designed">${x.sl.label ? `<span class="thumb-label">${escH(x.sl.label)}</span>` : ''}<span class="thumb-dtitle">${escH(x.it.title || 'Untitled')}</span>${firstLine ? `<span class="thumb-dline">${escH(firstLine)}</span>` : ''}</span>`
-          : `<span class="thumb-body">${x.sl.label ? `<span class="thumb-label">${escH(x.sl.label)}</span>` : ''}<span class="thumb-lines">${escH(thumbLines(x.it, x.sl))}</span></span>`) +
+        thumbBody +
         `<span class="thumb-num">${n}</span></button>`;
     }
     el.innerHTML = html + '</div>';
@@ -1905,9 +2000,15 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   };
   $('pl-next').onclick = () => planStep(1); $('pl-prev').onclick = () => planStep(-1);
   document.addEventListener('keydown', e => {
-    if (e.target.matches('input,select,textarea,button')) return;
-    if ((e.key === 'PageDown' || e.key === 'PageUp') && S.show && S.verse && versePageOf(S.verse).pages > 1) return; // verse paging handled above
-    if (e.key === 'PageDown' || e.key === ' ') { planStep(1); e.preventDefault(); }
+    if (e.target.matches('input,select,textarea')) return;
+    // After clicking a button it keeps focus; Page Up/Down and B must keep
+    // working then (they used to die, which looked like a freeze). Space and
+    // Enter still activate the focused button, as buttons should.
+    const onButton = e.target.matches('button');
+    const ci2 = cur && plan.sections[cur.si] && plan.sections[cur.si].items[cur.ii];
+    if ((e.key === 'PageDown' || e.key === 'PageUp') && S.show === 'verse' && S.verse && versePageOf(S.verse).pages > 1 &&
+        !(ci2 && ci2.type === 'verse')) return; // loose verse paging handled above
+    if (e.key === 'PageDown' || (e.key === ' ' && !onButton)) { planStep(1); e.preventDefault(); }
     else if (e.key === 'PageUp') { planStep(-1); e.preventDefault(); }
     else if (e.key === 'b' || e.key === 'B') $('tb-black').click();
   });
@@ -1932,8 +2033,8 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     plan = clone(s.plan); ensurePlanIds(plan);
     currentShowId = s.id; planBase = JSON.stringify(plan); cur = null; S.next = '';
     $('show-name').value = s.name;
-    savePlan(); drawPlan(); changed(); setShowsOpen(false);
-    status('Loaded show “' + s.name + '”. Tap a slide in the grid, or press Next ▶.');
+    const kept = savePlan(); drawPlan(); changed(); setShowsOpen(false);
+    status(kept ? 'Loaded show “' + s.name + '”. Tap a slide in the grid, or press Next ▶.' : SAVE_FAIL);
   }
   // Collapsible Plan sections. Shows folds away once a show is loaded (the
   // header still names it); the operator's choice is remembered.
@@ -1961,16 +2062,17 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     if (s) { s.name = name; s.plan = clone(plan); }
     else { s = {id:newId('show'), name, plan:clone(plan)}; shows.push(s); }
     currentShowId = s.id; planBase = JSON.stringify(plan);
-    saveShows(); savePlan(); drawPlan();
-    status('Saved show “' + name + '” on this computer.');
+    const kept = saveShows() && savePlan(); drawPlan();
+    status(kept ? 'Saved show “' + name + '” on this computer.'
+      : 'Show “' + name + '” could NOT be saved — browser storage is full, so it will be gone after a reload. Export it as a file to keep it safe, and delete old shows or songs you no longer need.');
   };
   $('show-new').onclick = () => {
     if (!confirmDiscard('Start a new blank show')) return;
     plan = {sections:SECTIONS.map(name => ({name, items:[]}))};
     currentShowId = ''; planBase = ''; cur = null; S.next = '';
     $('show-name').value = '';
-    savePlan(); drawPlan(); changed();
-    status('New blank show. Add items, then name it and press “Save show”.');
+    const kept = savePlan(); drawPlan(); changed();
+    status(kept ? 'New blank show. Add items, then name it and press “Save show”.' : SAVE_FAIL);
   };
   $('showlist').onclick = e => {
     const load = e.target.closest('[data-show-load]');
@@ -1978,17 +2080,17 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     const dup = e.target.closest('[data-show-dup]');
     if (dup) { const s = shows.find(x => x.id === dup.dataset.showDup); if (!s) return;
       const copy = {id:newId('show'), name:s.name + ' copy', plan:clone(s.plan)};
-      shows.splice(shows.indexOf(s) + 1, 0, copy); saveShows(); drawShows(); status('Duplicated show as “' + copy.name + '”.'); return; }
+      shows.splice(shows.indexOf(s) + 1, 0, copy); const kept = saveShows(); drawShows(); status(kept ? 'Duplicated show as “' + copy.name + '”.' : SAVE_FAIL); return; }
     const ren = e.target.closest('[data-show-rename]');
     if (ren) { const s = shows.find(x => x.id === ren.dataset.showRename); if (!s) return;
       const name = prompt('Show name', s.name);
-      if (name && name.trim()) { s.name = name.trim(); if (s.id === currentShowId) { plan.name = s.name; planBase = JSON.stringify(plan); $('show-name').value = s.name; savePlan(); } saveShows(); drawShows(); status('Renamed show to “' + s.name + '”.'); } return; }
+      if (name && name.trim()) { s.name = name.trim(); let kept = true; if (s.id === currentShowId) { plan.name = s.name; planBase = JSON.stringify(plan); $('show-name').value = s.name; kept = savePlan(); } kept = saveShows() && kept; drawShows(); status(kept ? 'Renamed show to “' + s.name + '”.' : SAVE_FAIL); } return; }
     const del = e.target.closest('[data-show-del]');
     if (del) { const s = shows.find(x => x.id === del.dataset.showDel); if (!s) return;
       if (!confirm('Delete the saved show “' + s.name + '”? The plan on screen stays as it is.')) return;
       shows = shows.filter(x => x !== s);
       if (currentShowId === s.id) currentShowId = '';
-      saveShows(); savePlan(); drawShows(); status('Deleted saved show “' + s.name + '”.'); }
+      const kept = saveShows() && savePlan(); drawShows(); status(kept ? 'Deleted saved show “' + s.name + '”.' : SAVE_FAIL); }
   };
   $('show-export').onclick = () => {
     const name = $('show-name').value.trim() || plan.name || 'church-show';
@@ -2016,8 +2118,10 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     plan = imported; ensurePlanIds(plan);
     currentShowId = ''; planBase = ''; cur = null; S.next = '';
     $('show-name').value = String(data.name || plan.name || f.name.replace(/\.json$/i, ''));
-    savePlan(); drawPlan(); changed();
-    status('Imported show “' + $('show-name').value + '”. Press “Save show” to keep it in the list. Picture slides may need their picture chosen again.');
+    const kept = savePlan(); drawPlan(); changed();
+    status(kept
+      ? 'Imported show “' + $('show-name').value + '”. Press “Save show” to keep it in the list. Picture slides may need their picture chosen again.'
+      : 'Imported show “' + $('show-name').value + '” is on screen now, but it is too big for this browser to keep — it will be gone after a reload. Export it as a file to keep it safe, split it into smaller shows, or delete old shows and songs to make room.');
   };
   // ---- song library ----
   let songs = (Array.isArray(store.get('songs', [])) ? store.get('songs', []) : [])
@@ -2055,7 +2159,10 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
         // Songs already in the show follow the library edit.
         let touched = false;
         plan.sections.forEach(sec => sec.items.forEach(it => { if (it.songId === s.id) { it.title = title; it.text = text; touched = true; } }));
-        if (touched) savePlan();
+        if (touched) { if (!savePlan()) status(SAVE_FAIL);
+          const liveItem = cur && plan.sections[cur.si] && plan.sections[cur.si].items[cur.ii];
+          if (liveItem && liveItem.songId === s.id && S.slideShow)
+            showPlan(cur.si, cur.ii, Math.min(cur.k, Math.max(0, slidesOf(liveItem).length - 1))); }
       }
       if (saveSongs()) status('Saved song “' + title + '”' + (plan.sections.some(sec => sec.items.some(it => it.songId === editingSong)) ? ' and updated it in this show.' : '.'));
     } else {
@@ -2095,7 +2202,10 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   };
   // editor
   let editing = null, edDesign = 'blue', edBgSrc = 'design', edRemoveImg = false;
-  $('ed-sec').innerHTML = SECTIONS.map(s => `<option>${s}</option>`).join('');
+  // The section picker lists the plan's actual sections (including custom or
+  // imported ones) by index, so editing never silently moves an item.
+  const drawEdSections = () => { $('ed-sec').innerHTML = plan.sections.map((s, i) =>
+    `<option value="${i}">${escH(s.name)}</option>`).join(''); };
   const drawEdDesign = () => { $('ed-design').innerHTML = designSwatches(edDesign, 'data-eddesign');
     $('ed-bgsrc').innerHTML = bgSrcPicker(edBgSrc, 'data-edbgsrc'); edType(); };
   $('ed-design').onclick = e => { const b = e.target.closest('[data-eddesign]'); if (!b) return;
@@ -2123,13 +2233,21 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
       else { status('Choose a picture first, then apply it to all slides.'); return; }
     }
     for (const it of items) { it.design = edDesign; it.bgSrc = edBgSrc; if (edBgSrc === 'upload') it.imgId = imgId; }
-    savePlan(); drawPlan();
-    // refresh whatever is on screen so the change is visible straight away
-    if (S.annShow && S.ann) { S.ann.design = edDesign; S.ann.bgSrc = edBgSrc; if (imgId) S.ann.imgId = imgId; }
-    if (S.slideShow && S.slide && S.slide.kind) { S.slide = {...S.slide, design:edDesign, bgSrc:edBgSrc, imgId:imgId || S.slide.imgId}; }
-    if (S.show && S.verse && S.verse.design) { S.verse.design = edDesign; S.verse.bgSrc = edBgSrc; if (imgId) S.verse.imgId = imgId; }
+    const kept = savePlan(); drawPlan();
+    // Refresh the live slide only if it belongs to this show. A Notices
+    // announcement or sermon-points slide on screen is not part of the show
+    // and must not be restyled behind the operator's back.
+    const liveItem = cur && plan.sections[cur.si] && plan.sections[cur.si].items[cur.ii];
+    if (liveItem && liveItem.type !== 'image') {
+      if (S.annShow && S.ann && liveItem.type === 'ann') { S.ann.design = edDesign; S.ann.bgSrc = edBgSrc; if (imgId) S.ann.imgId = imgId; }
+      else if (S.slideShow && S.slide && ['text','song','notes'].includes(liveItem.type)) {
+        S.slide = {...S.slide, design:edDesign, bgSrc:edBgSrc, imgId:imgId || S.slide.imgId};
+        if (imgId) { const f = asFile(await idb.get(imgId), imgId); if (f) S.slide = {...S.slide, bgImg:f}; } }
+      else if (S.show && S.verse && liveItem.type === 'verse') { S.verse.design = edDesign; S.verse.bgSrc = edBgSrc; if (imgId) S.verse.imgId = imgId; }
+    }
     changed();
-    status(designOf(edDesign).name + ' design applied to all ' + items.length + ' slides in this show. Picture slides are unchanged.');
+    status(kept ? designOf(edDesign).name + ' design applied to all ' + items.length + ' slides in this show. Picture slides are unchanged.'
+      : SAVE_FAIL);
   };
   $('ed-imgremove').onclick = () => { edRemoveImg = true; $('ed-img').value = '';
     $('ed-imgremove').hidden = true; status('Background picture will be removed when you save.'); };
@@ -2144,7 +2262,8 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     editing = si == null ? null : {si, ii};
     const it = editing ? plan.sections[si].items[ii] : {type:'text', title:'', text:''};
     $('ed-type').value = it.type; $('ed-title').value = it.title || ''; $('ed-text').value = it.text || '';
-    $('ed-sec').value = editing ? plan.sections[si].name : (cur ? plan.sections[cur.si].name : 'Opening');
+    drawEdSections();
+    $('ed-sec').value = String(editing ? si : (cur ? cur.si : 0));
     edDesign = cleanDesign(it.design, guessDesign(it.title, it.tpl));
     edBgSrc = cleanBgSrc(it.bgSrc, it.imgId); edRemoveImg = false;
     $('ed-imgremove').hidden = !(editing && it.imgId && it.type !== 'image');
@@ -2154,7 +2273,17 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   }
   $('pl-add').onclick = () => openEditor();
   $('ed-cancel').onclick = () => { $('editor').hidden = true; };
-  $('ed-del').onclick = () => { if (!editing) return; plan.sections[editing.si].items.splice(editing.ii, 1); cur = null; savePlan(); $('editor').hidden = true; drawPlan(); };
+  $('ed-del').onclick = () => { if (!editing) return;
+    const {si, ii} = editing;
+    const gone = plan.sections[si].items[ii];
+    const wasLive = !!(cur && cur.si === si && cur.ii === ii && (S.slideShow || S.show || S.annShow));
+    plan.sections[si].items.splice(ii, 1);
+    if (wasLive) { // never leave a deleted slide on the screens
+      S.show = false; S.annShow = false; S.slideShow = false; S.next = ''; cur = null; changed();
+    } else if (cur && cur.si === si && cur.ii > ii) cur = {...cur, ii:cur.ii - 1};
+    const kept = savePlan(); $('editor').hidden = true; editing = null; drawPlan();
+    status(kept ? 'Deleted “' + ((gone && gone.title) || 'Untitled') + '”' + (wasLive ? ' and cleared it from the screens.' : '.')
+      : SAVE_FAIL); };
   $('editor').onsubmit = async e => {
     e.preventDefault();
     const old = editing ? plan.sections[editing.si].items[editing.ii] : null;
@@ -2171,10 +2300,21 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     if (it.type !== 'image' && edBgSrc === 'upload' && !it.imgId) {
       status('Choose a background picture, or pick Design background / Service backdrop.'); return; }
     if (!it.title) it.title = lines(it.text)[0] || TYPES[it.type];
-    const sec = plan.sections.find(s => s.name === $('ed-sec').value) || plan.sections[0];
-    if (old && plan.sections[editing.si] === sec) sec.items[editing.ii] = it;
-    else { if (old) plan.sections[editing.si].items.splice(editing.ii, 1); sec.items.push(it); }
-    savePlan(); $('editor').hidden = true; drawPlan(); status('Saved “' + it.title + '” to the service plan.');
+    const secIdx = Math.max(0, Math.min(plan.sections.length - 1, +$('ed-sec').value || 0));
+    const sec = plan.sections[secIdx];
+    const wasLive = !!(old && cur && cur.si === editing.si && cur.ii === editing.ii && (S.slideShow || S.show || S.annShow));
+    const liveK = cur ? cur.k : 0;
+    let newIi;
+    if (old && editing.si === secIdx) { sec.items[editing.ii] = it; newIi = editing.ii; }
+    else { if (old) plan.sections[editing.si].items.splice(editing.ii, 1); sec.items.push(it); newIi = sec.items.length - 1; }
+    const kept = savePlan(); $('editor').hidden = true; drawPlan();
+    // Editing the slide that is on screen updates the screens straight away.
+    if (wasLive) await showPlan(secIdx, newIi, Math.min(liveK, Math.max(0, slidesOf(it).length - 1)));
+    const longSlide = it.type === 'song' && parseSongSlides(it.text, it.title).some(sl => sl.lines.length > 8);
+    status(kept ? 'Saved “' + it.title + '” to the service plan.' + (wasLive ? ' The screens now show the updated slide.' : '') +
+        (longSlide ? ' One verse is very long, so its words will shrink to fit — a blank line splits it into two slides.' : '')
+      : SAVE_FAIL);
+    editing = null;
   };
   planReady = true;
   drawPlan(); drawSongs();
@@ -2202,7 +2342,13 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   // quick controls
   const tog = (id, on) => { $(id).classList.toggle('on', !!on); $(id).setAttribute('aria-pressed', String(!!on)); };
   $('tb-black').onclick = () => { S.black = !S.black; tog('tb-black', S.black); changed(); };
-  $('tb-logo').onclick = () => { if (!S.logo) { status('Choose your church logo first (Settings, “Choose logo picture”), then press Logo again.'); const t = document.querySelector('[data-tab="settings"]'); if (t) t.click(); const f = $('logofile'); if (f) f.closest('label').scrollIntoView({block:'center'}); return; } S.logoShow = !S.logoShow; tog('tb-logo', S.logoShow); changed(); };
+  $('tb-logo').onclick = () => { if (!S.logo) {
+      // Stay on the current tab mid-service; offer the trip to Settings.
+      status('No logo chosen yet. Choose your church logo picture, then press Logo again.',
+        {label:'Choose logo', fn:() => { const t = document.querySelector('[data-tab="settings"]'); if (t) t.click();
+          const f = $('logofile'); if (f) f.closest('label').scrollIntoView({block:'center'}); }});
+      return; }
+    S.logoShow = !S.logoShow; tog('tb-logo', S.logoShow); changed(); };
   $('tb-freeze').onclick = () => { frozen = !frozen; tog('tb-freeze', frozen); status(frozen ? 'Frozen: the screens hold what they show while you prepare. Press Freeze again to send your changes.' : 'Unfrozen.'); if (!frozen) send(true); };
   $('tb-ticktext').value = store.get('ticker', '');
   $('tb-ticker').onclick = () => { S.ticker = $('tb-ticktext').value.trim(); store.set('ticker', S.ticker); S.tickerOn = !S.tickerOn && !!S.ticker; tog('tb-ticker', S.tickerOn); $('tb-ticker').textContent = S.tickerOn ? 'Hide ticker' : 'Show ticker'; if (S.tickerOn) setMsgMode('ticker'); changed(); };
@@ -2405,13 +2551,39 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   $('lk-sample').onclick = () => { if (!P) { status(bibleMissingMsg()); return; } const r = P.detect('John 3:16', 'typed', true).refs[0]; if (r) showRef(r, 'typed'); };
   drawLook(); lookStage.render();
   // sermon timer
-  S.timer = {end:0, left:(+$('tb-min').value || 30) * 60, running:false, started:false};
-  $('tb-min').onchange = () => { if (!S.timer.running) { S.timer = {end:0, left:(+$('tb-min').value || 30) * 60, running:false, started:false}; $('tb-timer').textContent = 'Start timer'; tog('tb-timer', false); changed(); } };
+  S.timer = {end:0, left:30 * 60, running:false, started:false};
+  const drawTimerUI = () => {
+    const t = cleanTimer(S.timer);
+    $('tb-timer').textContent = t.running ? 'Pause timer' : t.started ? 'Resume timer' : 'Start timer';
+    tog('tb-timer', t.running);
+    $('tb-timer').classList.toggle('paused', !t.running && t.started);
+    $('tmrshow').classList.toggle('paused', !t.running && t.started);
+  };
+  const timerMinutesOrWarn = () => {
+    const mins = parseTimerMinutes($('tb-min').value);
+    if (mins == null) {
+      status('Timer minutes must be a number from 1 to 600, for example 30. The timer was not changed.');
+      return null; // leave the bad value in the box so Start rejects it too
+    }
+    return mins;
+  };
+  $('tb-min').onchange = () => { if (S.timer.running) return;
+    const mins = timerMinutesOrWarn(); if (mins == null) return;
+    S.timer = {end:0, left:mins * 60, running:false, started:false}; drawTimerUI(); changed(); };
   $('tb-timer').onclick = () => {
     if (S.timer.running) S.timer = {end:0, left:timerLeft(), running:false, started:true};
-    else { const left = S.timer.left > 0 ? S.timer.left : (+$('tb-min').value || 30) * 60; S.timer = {end:Date.now() + left * 1000, left, running:true, started:true}; }
-    $('tb-timer').textContent = S.timer.running ? 'Pause timer' : 'Start timer'; tog('tb-timer', S.timer.running); changed();
+    else if (cleanTimer(S.timer).started) { const left = timerLeft();
+      S.timer = {end:Date.now() + left * 1000, left, running:true, started:true}; }
+    else { const mins = timerMinutesOrWarn(); if (mins == null) return;
+      S.timer = {end:Date.now() + mins * 60 * 1000, left:mins * 60, running:true, started:true}; }
+    drawTimerUI(); changed();
   };
+  $('tb-timer-reset').onclick = () => {
+    const mins = timerMinutesOrWarn(); if (mins == null) return;
+    S.timer = {end:0, left:mins * 60, running:false, started:false};
+    drawTimerUI(); changed(); status('Timer reset to ' + fmt(mins * 60) + '.');
+  };
+  drawTimerUI();
   setInterval(() => { const l = timerLeft(); $('tmrshow').textContent = fmt(l); $('tmrshow').style.color = l < 0 ? 'var(--live)' : ''; }, 500);
 
   // captions translated by AI

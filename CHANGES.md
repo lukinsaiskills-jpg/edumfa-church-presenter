@@ -4,6 +4,64 @@ Fixes for the top issues in `edumfa-church-presenter-review.md` (2026-12-19).
 The original clone was not modified and nothing was pushed to GitHub.
 No licence was added — that decision is still the owner's to make (see below).
 
+## Update — full-check fixes (Build 2026-12-23 · full-check fixes)
+
+A full check of the whole app (every feature exercised in a real browser,
+75 screenshots at desktop/laptop/tablet widths plus outputs) found the
+issues below; all are fixed, including polish. Saved data and settings
+are preserved; defaults only changed where the old behaviour was broken.
+
+Must-fix:
+- **Honest saves:** `store.set` now reports failure and every save that
+  promises the operator something (plan, shows, import, announcements)
+  checks it. A very large imported show that cannot persist now warns in
+  plain words — it is on screen but will be gone after reload; export it
+  as a file — instead of claiming success and vanishing. Quiet settings
+  saves warn (throttled) instead of swallowing quota errors.
+- **Plan Next/Prev/Space page within a multi-page verse item first**
+  (Romans 2:3–6: page 1 → page 2 → next item), with a regression check.
+- **Keyboard shortcuts survive button focus:** Page Up/Down and B work
+  after clicking Next/a thumbnail; Space/Enter still activate the focused
+  button; typing in fields stays safe; Esc clears and blurs from the
+  verse search box.
+- **Live edit/delete:** editing the slide on screen refreshes the
+  screens; deleting it clears them with a status message. Song-library
+  edits refresh a live copy too.
+- **Custom sections preserved:** the Plan editor lists the plan's actual
+  sections (by index), so editing an imported/custom-section item no
+  longer silently moves it to Opening.
+- **No clipped text:** every slide kind auto-fits — long Classic song
+  slides and the all-points sermon slide shrink to fit at 16:9; a very
+  long song verse warns that a blank line splits it.
+- **Announcement details:** all detail lines show (up to 12, with a
+  warning past that), auto-fit, including on the livestream lower-third.
+- **Pill safe area:** clock/timer pills and the alert bar reserve space
+  so they never cover slide/verse text (checked at 200% scripture and
+  dual version); pills drop below the alert bar and stack in one corner.
+- **Service backdrop recognisable:** much lighter scrim and no design
+  rays over service-backdrop/uploaded backgrounds; readability comes
+  from the text panel and headline shadow.
+
+Should-fix and polish:
+- Slide thumbnails drop the repeated song title and clamp cleanly;
+  preview badges no longer say ON AIR (red is only for GO LIVE).
+- Timer validates minutes (1–600, plain message), has an explicit
+  Reset, and paused looks paused (Resume timer + gold state).
+- Alerts never show on Stage view, matching the hint; Freeze behaviour
+  is labelled (urgent alert appears during Freeze, ticker waits).
+- Logo button stays on the current tab and offers a “Choose logo”
+  action instead of jumping to Settings mid-service.
+- Apply-to-all only refreshes a live slide that belongs to the show.
+- Media files are type-checked on add; playback errors are explained
+  plainly. The output-window tip is shorter and dismisses on full
+  screen or first content. The dual-version footer names both versions;
+  the control bar labels an unshown verse “Ready: …”.
+- Backdrop tile labels wrap at tablet width; small buttons raised to a
+  comfortable tap size; livestream lower-third padding clears the edge.
+- Asset version `20261223-full-check-fixes`, service worker cache
+  `church-presenter-v26`, build stamp "Build 2026-12-23 · full-check
+  fixes".
+
 ## Update — designs for all slides (Build 2026-12-23 · designs for all slides)
 
 Operator feedback: designs should not affect only one Plan item — they

@@ -458,7 +458,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
 {
   const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  ok('build stamp moved on from interface fixes', !html.includes('· interface fixes') && html.includes('Build 2026-12-23 · designs for all slides'));
+  ok('build stamp moved on from interface fixes', !html.includes('· interface fixes') && html.includes('Build 2026-12-23 · full-check fixes'));
   ok('SW cache + assets versioned (see timer overlay section)', /church-presenter-v2\d/.test(sw));
   // 1. bottom shade anchors to the bottom with a soft gradient
   ok('bottom shade anchored bottom, soft gradient', css.includes('.ovl>.ovl-scrim-bottom{top:auto;bottom:0') && css.includes('linear-gradient(to top,rgba(0,0,0,.85) 0%,rgba(0,0,0,.45) 45%,transparent 100%)'));
@@ -542,7 +542,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
   const changes = fs.readFileSync(path.join(root, 'CHANGES.md'), 'utf8');
-  ok('build stamp moved on from timer overlay', !html.includes('· timer overlay</span>') && html.includes('Build 2026-12-23 · designs for all slides'));
+  ok('build stamp moved on from timer overlay', !html.includes('· timer overlay</span>') && html.includes('Build 2026-12-23 · full-check fixes'));
   ok('SW cache + assets versioned (see slide designs section)', /church-presenter-v2\d/.test(sw));
   // pure helpers exercised for real
   const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
@@ -619,12 +619,12 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
   const changes = fs.readFileSync(path.join(root, 'CHANGES.md'), 'utf8');
-  ok('build stamp is designs for all slides', html.includes('Build 2026-12-23 · designs for all slides') &&
-     app.includes("const BUILD = 'Build 2026-12-23 · designs for all slides'") &&
-     app.includes("const ASSET_V = '20261223-designs-all-slides'"));
-  ok('SW v25 + designs-all-slides assets', sw.includes('church-presenter-v25') &&
-     sw.includes('?v=20261223-designs-all-slides') && html.includes('css/app.css?v=20261223-designs-all-slides') &&
-     html.includes('js/app.js?v=20261223-designs-all-slides'));
+  ok('build stamp is full-check fixes', html.includes('Build 2026-12-23 · full-check fixes') &&
+     app.includes("const BUILD = 'Build 2026-12-23 · full-check fixes'") &&
+     app.includes("const ASSET_V = '20261223-full-check-fixes'"));
+  ok('SW v26 + full-check-fixes assets', sw.includes('church-presenter-v26') &&
+     sw.includes('?v=20261223-full-check-fixes') && html.includes('css/app.css?v=20261223-full-check-fixes') &&
+     html.includes('js/app.js?v=20261223-full-check-fixes'));
   const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
   const grabConst = name => { const i = app.indexOf('const ' + name); const j = app.indexOf('\n];', i); return app.slice(i, j + 3); };
   const sb = {escH: x => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;')}; vm.createContext(sb);
@@ -682,7 +682,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
      app.includes('class="designbg"') && app.includes('currentDesignLayer') &&
      app.includes("dl.bgSrc === 'upload' ? slidePic(dl.imgId, dl.file, this)"));
   ok('picture loads from IndexedDB on output windows', app.includes('idbFiles.get(id)'));
-  ok('auto-fit shrinks long designed titles', app.includes("['text','song','notes'].includes(S.slide.kind) && this.SL.classList.contains('design')") &&
+  ok('auto-fit shrinks long titles, every slide kind', app.includes("['text','song','notes','point','points'].includes(S.slide.kind) && this.SL.classList.contains('show')") &&
      app.includes('A.scrollWidth > A.clientWidth'));
   // controls
   for (const id of ['anndesign','a-bgfile','a-bgremove','ed-design','ed-designwrap','ed-imglabel','ed-imgremove'])
@@ -769,6 +769,83 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   ok('docs mention designs for all slides', readme.includes('Apply this design + background to all slides') &&
      startHere.includes('Service backdrop') &&
      changes.includes('Update — designs for all slides (Build 2026-12-23 · designs for all slides)'));
+}
+
+// ---------- full-check fixes ----------
+{
+  const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
+  const changes = fs.readFileSync(path.join(root, 'CHANGES.md'), 'utf8');
+  const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
+  const sb = {}; vm.createContext(sb);
+  vm.runInContext(grab('parseTimerMinutes') + '\nglobalThis.parseTimerMinutes=parseTimerMinutes;', sb);
+  // timer validation
+  eq('timer 30 ok', sb.parseTimerMinutes('30'), 30);
+  eq('timer 45.5 ok', sb.parseTimerMinutes('45.5'), 45.5);
+  eq('timer abc rejected', sb.parseTimerMinutes('abc'), null);
+  eq('timer 0 rejected', sb.parseTimerMinutes('0'), null);
+  eq('timer -5 rejected', sb.parseTimerMinutes('-5'), null);
+  eq('timer 601 rejected', sb.parseTimerMinutes('601'), null);
+  eq('timer empty rejected', sb.parseTimerMinutes(''), null);
+  ok('timer reset button + paused label', html.includes('id="tb-timer-reset"') &&
+     app.includes("'Resume timer'") && app.includes("classList.toggle('paused'"));
+  // honest saves: store reports failure, key paths check it
+  ok('store.set returns success', app.includes('localStorage.setItem(\'cp.\' + k, JSON.stringify(v)); return true;'));
+  ok('savePlan/saveShows return success', app.includes('const savePlan = () => store.set') &&
+     app.includes('const saveShows = () => store.set'));
+  ok('import warns when too big to keep', app.includes('too big for this browser to keep') &&
+     app.includes('Export it as a file to keep it safe'));
+  ok('show save never claims success on failure', app.includes('could NOT be saved — browser storage is full'));
+  ok('announcement save checked', app.includes("const kept = store.set('announcements', saved)"));
+  // plan Next pages within verse item first
+  ok('planStep pages verse item first', app.includes("curItem.type === 'verse' && S.show && S.verse && versePageOf(S.verse).pages > 1 && versePage(d)"));
+  // keyboard survives button focus; Esc from verse search
+  ok('shortcuts allow button focus, space stays button', app.includes("const onButton = e.target.matches('button')") &&
+     app.includes("(e.key === ' ' && !onButton)"));
+  ok('Esc clears from verse search', app.includes("e.key === 'Escape' && e.target.id === 'q'"));
+  // live edit/delete refresh
+  ok('editing live slide refreshes screens', app.includes('wasLive') &&
+     app.includes('The screens now show the updated slide.'));
+  ok('deleting live slide clears screens', app.includes('never leave a deleted slide on the screens') &&
+     app.includes('cleared it from the screens'));
+  // editor lists actual sections by index
+  ok('editor sections from plan, by index', app.includes('const drawEdSections') &&
+     app.includes('plan.sections.map((s, i)') && app.includes("const secIdx = Math.max(0"));
+  // details: all shown (12), lower third too
+  ok('announcement details not sliced to five', app.includes('slice(0, 12).map(x => `<li>') &&
+     !app.includes('slice(0, 5).map(x => `<li>'));
+  ok('lower-third shows details', css.includes('.ann.lower .adet{display:block'));
+  // pill safe area + alert
+  ok('safe area variable set from pills', app.includes("setProperty('--safe-top'") &&
+     css.includes('padding-top:calc(8cqh + var(--safe-top))'));
+  ok('pills drop below alert, stack in one corner', css.includes('.stage.alert-on .ovl-timer.pos-top-left') &&
+     css.includes('.stage.pill-stack-top .ovl-timer'));
+  ok('alert never on stage', app.includes("this.AL.classList.toggle('show', !!S.alert && role !== 'stage')"));
+  ok('freeze behaviour labelled', html.includes('even while Freeze is on') &&
+     html.includes('waits until you unfreeze'));
+  // service backdrop recognisable
+  ok('service backdrop light scrim, no rays', css.includes('.designbg.bg-service::after{background:linear-gradient(rgba(2,4,14,.16)') &&
+     css.includes('.slide.design.bg-service::after,.slide.design.bg-upload::after{display:none}'));
+  // thumbnails, badges, ready label, dual footer
+  ok('song thumbs drop repeated title', app.includes('const repeatTitle') && css.includes('.thumb-dlines'));
+  ok('no ON AIR badge on previews', css.includes('.screens figure.onair figcaption>span:first-child::after{content:none}'));
+  ok('ready verse labelled', app.includes("'Ready: ' + pg.ref"));
+  ok('dual footer names both versions', app.includes("S.verse.ver2 ? (S.verse.ver || 'KJV') + ' · ' + S.verse.ver2") &&
+     css.includes('.verse.dual .vver{display:block}'));
+  // logo, apply-all scope, media, tip
+  ok('logo stays on tab with action', app.includes("{label:'Choose logo'") &&
+     app.includes('Stay on the current tab mid-service'));
+  ok('apply-all only refreshes live plan slide', app.includes('must not be restyled behind the operator') &&
+     app.includes("liveItem.type === 'ann'"));
+  ok('media type validated + playback error plain', app.includes('const isMediaFile') &&
+     app.includes('could not be played here'));
+  ok('output tip short + dismisses', app.includes('function tip(s, ms = 4000)') &&
+     app.includes('if (document.fullscreenElement) hideTip()'));
+  // polish sizes
+  ok('backdrop labels wrap, small buttons raised', css.includes('grid-template-columns:repeat(auto-fill,minmax(108px,1fr))') &&
+     css.includes('#mclear{min-height:38px}'));
+  ok('docs mention full-check fixes', readme.includes('full-check fixes') &&
+     changes.includes('Update — full-check fixes (Build 2026-12-23 · full-check fixes)') &&
+     startHere.includes('full-check fixes'));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -8,7 +8,7 @@
 <meta name="description" content="Church presentation app: hears Bible references and shows the verse, makes announcement slides from live speech, plays videos, and drives presentation, livestream and backdrop screens.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&family=Lora:ital,wght@0,500;0,600;0,700;1,500&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Playfair+Display:ital,wght@0,500;0,700;1,500&family=Montserrat:ital,wght@0,500;0,700;0,800;1,500&family=Open+Sans:ital,wght@0,500;0,700;1,500&family=Roboto+Slab:wght@500;700&family=Oswald:wght@500;700&family=Poppins:ital,wght@0,500;0,700;0,800;1,500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=20261223-designs-all-slides">
+<link rel="stylesheet" href="css/app.css?v=20261223-full-check-fixes">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -24,7 +24,7 @@
 </svg>
 <div class="app">
 <header class="top">
-  <div class="brand"><span class="mark" aria-hidden="true"></span><span>Church presenter</span><span class="build-stamp" title="App version — if this is not the latest build, hard-refresh with Ctrl+Shift+R">Build 2026-12-23 · designs for all slides</span></div>
+  <div class="brand"><span class="mark" aria-hidden="true"></span><span>Church presenter</span><span class="build-stamp" title="App version — if this is not the latest build, hard-refresh with Ctrl+Shift+R">Build 2026-12-23 · full-check fixes</span></div>
   <button class="livepill" id="livepill" aria-pressed="false" title="Go live: open every output, start listening and start the OBS stream. Click again to end."><i></i><span id="livetxt">GO LIVE</span></button>
   <div class="grp">
     <button id="tb-black" aria-pressed="false" title="Make every screen black (B)">Black</button>
@@ -33,8 +33,9 @@
     <button id="tb-follow" aria-pressed="false" title="Songs and sermon notes move on by themselves as they are sung or preached">Following</button>
   </div>
   <div class="grp timer">
-    <input type="text" id="tb-min" value="30" inputmode="numeric" aria-label="Timer minutes">
-    <button id="tb-timer" title="Start or stop the sermon countdown">Start timer</button>
+    <input type="text" id="tb-min" value="30" inputmode="decimal" aria-label="Timer minutes (1 to 600)">
+    <button id="tb-timer" title="Start, pause or resume the sermon countdown">Start timer</button>
+    <button id="tb-timer-reset" title="Reset the sermon countdown to the minutes in the box">Reset</button>
     <span id="tmrshow">30:00</span>
   </div>
   <div class="grp listen">
@@ -47,9 +48,9 @@
     <button type="button" data-msgmode="alert" aria-pressed="false">Alert</button>
   </div>
   <input type="text" id="tb-ticktext" placeholder="Ticker: Welcome! Offering by MoMo 024 000 0000" aria-label="Ticker text">
-  <button id="tb-ticker" aria-pressed="false">Show ticker</button>
+  <button id="tb-ticker" aria-pressed="false" title="Ticker: shows on every output except Stage view; while Freeze is on it waits until you unfreeze">Show ticker</button>
   <input type="text" id="tb-alerttext" placeholder="Urgent alert: Parent of child 12 to the nursery" aria-label="Alert text" hidden>
-  <button id="tb-alert" aria-pressed="false" hidden>Show alert</button>
+  <button id="tb-alert" aria-pressed="false" title="Urgent alert: shows on every output except Stage view, even while Freeze is on" hidden>Show alert</button>
 </div>
 <div class="work">
   <aside class="side">
@@ -144,7 +145,7 @@
           <input type="text" id="a-when" placeholder="When" aria-label="When">
           <input type="text" id="a-where" placeholder="Where" aria-label="Where">
         </div>
-        <textarea id="a-det" placeholder="Details, one per line" aria-label="Details"></textarea>
+        <textarea id="a-det" placeholder="Details, one per line (up to 12 lines)" aria-label="Details"></textarea>
         <div class="row ann-actions">
           <button type="submit" id="a-show" class="primary">Show announcement</button>
           <button type="button" id="a-hide">Hide</button>
@@ -292,7 +293,7 @@
           <label class="switch"><input type="checkbox" data-ct="presentation"> Presentation</label>
           <label class="switch"><input type="checkbox" data-ct="stream" checked> Livestream</label>
         </div>
-        <p class="hint build-line">Church presenter · <span class="build-stamp">Build 2026-12-23 · designs for all slides</span>. If a new feature is missing, press Ctrl+Shift+R once to load the latest version.</p></div>
+        <p class="hint build-line">Church presenter · <span class="build-stamp">Build 2026-12-23 · full-check fixes</span>. If a new feature is missing, press Ctrl+Shift+R once to load the latest version.</p></div>
     </div>
   </aside>
   <section class="center">
@@ -323,7 +324,7 @@
         <button id="finddisp" title="Find the projectors and TVs plugged into this computer">Find displays</button>
         <button id="addout">+ Add output</button></div>
       <div id="outlist"></div>
-      <p class="hint">Each output is its own window: name it, pick what it shows and which display it goes on, then press Open. For a see-through livestream overlay, choose “Lower thirds only” and add the output's address to OBS as a Browser source. Alerts and the ticker go to every output except Stage view.</p>
+      <p class="hint">Each output is its own window: name it, pick what it shows and which display it goes on, then press Open. For a see-through livestream overlay, choose “Lower thirds only” and add the output's address to OBS as a Browser source. Alerts and the ticker go to every output except Stage view. An urgent alert appears straight away even while Freeze is on; the ticker waits until you unfreeze.</p>
     </div>
   </section>
   <aside class="right">
@@ -369,7 +370,7 @@
 <label id="camsel-wrap" for="camsel">Camera <select id="camsel" aria-label="Camera"></select></label>
 <!-- Classic scripts (not module scripts) so the app also runs when index.html
      is opened by double-clicking it from a local folder (file://). -->
-<script defer src="js/parser.js?v=20261223-designs-all-slides"></script>
-<script defer src="js/app.js?v=20261223-designs-all-slides"></script>
+<script defer src="js/parser.js?v=20261223-full-check-fixes"></script>
+<script defer src="js/app.js?v=20261223-full-check-fixes"></script>
 </body>
 </html>
