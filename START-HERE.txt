@@ -138,6 +138,19 @@ In Notices, tap an announcement template (Welcome, Offering, Prayer
 and more) to fill in the words and design, edit them, then Show or
 Save. "Save as my template" keeps your own design for next time.
 
+Recognition fix
+---------------
+(recognition fix)
+If the transcript box shows "some 23" when the preacher says
+"Psalm 23", the app now still recognises the scripture - it
+knows common mishearings of book names (romance = Romans,
+axe = Acts, look = Luke, i say a = Isaiah and many more),
+but only when a chapter number follows, so ordinary speech
+shows nothing. The status line shows the corrected reference.
+Tips: pick the Speaker's accent that matches the preacher,
+keep the microphone close to them, and say the reference
+clearly, like "Psalm 23 verse 1".
+
 Wording fix
 -----------
 (wording fix)

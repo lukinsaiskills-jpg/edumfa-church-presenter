@@ -4,6 +4,30 @@ Fixes for the top issues in `edumfa-church-presenter-review.md` (2026-12-19).
 The original clone was not modified and nothing was pushed to GitHub.
 No licence was added — that decision is still the owner's to make (see below).
 
+## Update — recognition fix (Build 2026-12-24 · recognition fix)
+
+User report: saying "Psalm 23" showed "some 23" in the
+transcript box, and other scriptures were misheard too.
+
+- Phonetic aliases for common speech-to-text mishearings of
+  book names (some/sum/sam -> Psalm, axe -> Acts, romance ->
+  Romans, look -> Luke, i say a -> Isaiah, and variants for
+  most books), firing only in a reference context: a chapter
+  number must follow and the chapter-only guards still apply,
+  so "some 23 people came" and "look 3 times" show nothing.
+  Ordinal mishearings (won/too/thurd) and "psalm 23 first 1"
+  (= verse 1) are handled too. Typed search stays exact.
+- The recognizer is asked for up to 5 alternatives; in
+  Bible-verses-only mode, if the top transcript has no
+  reference, the other hearings are checked before giving up.
+- The status line shows the corrected reference ("Heard
+  Psalm 23 — recognised from 'some 23'"); the transcript box
+  still shows what was actually heard.
+- Saved data and settings are preserved. Asset version
+  `20261224-recognition-fix`, service worker cache
+  `church-presenter-v32`, build stamp
+  "Build 2026-12-24 · recognition fix".
+
 ## Update — wording fix (Build 2026-12-24 · wording fix)
 
 User report: the welcome slide read "YOU ARE WELCOME /

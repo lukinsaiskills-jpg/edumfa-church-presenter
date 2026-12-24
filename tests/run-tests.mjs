@@ -459,7 +459,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
 {
   const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  ok('build stamp moved on from interface fixes', !html.includes('· interface fixes') && html.includes('Build 2026-12-24 · wording fix'));
+  ok('build stamp moved on from interface fixes', !html.includes('· interface fixes') && html.includes('Build 2026-12-24 · recognition fix'));
   ok('SW cache + assets versioned (see timer overlay section)', /church-presenter-v\d+/.test(sw));
   // 1. bottom shade anchors to the bottom with a soft gradient
   ok('bottom shade anchored bottom, soft gradient', css.includes('.ovl>.ovl-scrim-bottom{top:auto;bottom:0') && css.includes('linear-gradient(to top,rgba(0,0,0,.85) 0%,rgba(0,0,0,.45) 45%,transparent 100%)'));
@@ -543,7 +543,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
   const changes = fs.readFileSync(path.join(root, 'CHANGES.md'), 'utf8');
-  ok('build stamp moved on from timer overlay', !html.includes('· timer overlay</span>') && html.includes('Build 2026-12-24 · wording fix'));
+  ok('build stamp moved on from timer overlay', !html.includes('· timer overlay</span>') && html.includes('Build 2026-12-24 · recognition fix'));
   ok('SW cache + assets versioned (see slide designs section)', /church-presenter-v\d+/.test(sw));
   // pure helpers exercised for real
   const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
@@ -621,10 +621,10 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
   const changes = fs.readFileSync(path.join(root, 'CHANGES.md'), 'utf8');
   ok('build stamp moved on from screen sync fix', !html.includes('· screen sync fix</span>') &&
-     html.includes('Build 2026-12-24 · wording fix'));
-  ok('SW v31 + wording-fix assets', sw.includes('church-presenter-v31') &&
-     sw.includes('?v=20261224-wording-fix') && html.includes('css/app.css?v=20261224-wording-fix') &&
-     html.includes('js/app.js?v=20261224-wording-fix'));
+     html.includes('Build 2026-12-24 · recognition fix'));
+  ok('SW v32 + recognition-fix assets', sw.includes('church-presenter-v32') &&
+     sw.includes('?v=20261224-recognition-fix') && html.includes('css/app.css?v=20261224-recognition-fix') &&
+     html.includes('js/app.js?v=20261224-recognition-fix'));
   const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
   const grabConst = name => { const i = app.indexOf('const ' + name); const j = app.indexOf('\n];', i); return app.slice(i, j + 3); };
   const sb = {escH: x => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;')}; vm.createContext(sb);
@@ -994,7 +994,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   ok('points only in points mode', app.includes("else if (mode() === 'points') { follow(t); sermonPoints(t); }") &&
      !app.includes('const pt = sermonPoints(t)'));
   ok('no song/notes following in scripture-only mode',
-     app.includes("if (mode() === 'sermon') { if (!command(t, false)) consider") &&
+     app.includes("if (mode() === 'sermon') { if (!command(t, false) && !consider(lastTail + ' ' + t, false)) considerAlts(alts, false);") &&
      app.includes("else if (mode() === 'points') follow(t);"));
   ok('spoken commands move verses only in scripture-only mode',
      app.includes("const onPlan = mode() !== 'sermon'"));
@@ -1027,10 +1027,10 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   for (const [text, want] of corpus) eq(`scripture-only parse "${text}"`, label(text, 'spoken'), want);
   // version consistency
   ok('build stamp 2026-12-24 everywhere',
-     app.includes("const BUILD = 'Build 2026-12-24 · wording fix'") &&
-     app.includes("const ASSET_V = '20261224-wording-fix'") &&
-     html.includes('Build 2026-12-24 · wording fix') &&
-     html.includes('css/app.css?v=20261224-wording-fix'));
+     app.includes("const BUILD = 'Build 2026-12-24 · recognition fix'") &&
+     app.includes("const ASSET_V = '20261224-recognition-fix'") &&
+     html.includes('Build 2026-12-24 · recognition fix') &&
+     html.includes('css/app.css?v=20261224-recognition-fix'));
   ok('docs mention livestream + plan + recognition fixes',
      readme.includes('livestream + plan + recognition fixes') &&
      changes.includes('Update — livestream + plan + recognition fixes (Build 2026-12-24 · livestream + plan + recognition fixes)') &&
@@ -1074,9 +1074,9 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   ok('warning updates on name + Shows change',
      (app.match(/refreshOutputWarnings\(\);/g) || []).length >= 2);
   // version + docs
-  ok('wording fix version everywhere',
-     app.includes("const BUILD = 'Build 2026-12-24 · wording fix'") &&
-     sw.includes('church-presenter-v31') && sw.includes('?v=20261224-wording-fix'));
+  ok('recognition fix version everywhere',
+     app.includes("const BUILD = 'Build 2026-12-24 · recognition fix'") &&
+     sw.includes('church-presenter-v32') && sw.includes('?v=20261224-recognition-fix'));
   ok('docs mention blank customizable plan + clear plan',
      readme.includes('Blank customizable plan') && readme.includes('Clear plan') &&
      changes.includes('Update — blank customizable plan (Build 2026-12-24 · blank customizable plan)') &&
@@ -1111,6 +1111,70 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   ok('docs mention wording fix', readme.includes('Wording fix') &&
      changes.includes('Update — wording fix (Build 2026-12-24 · wording fix)') &&
      startHere.includes('wording fix'));
+}
+
+// ---------- recognition fix: misheard book names (2026-12-24) ----------
+{
+  const changes = fs.readFileSync(path.join(root, 'CHANGES.md'), 'utf8');
+  // true references through speech-to-text mishearings
+  const heard = [
+    ['some 23', 'Psalm 23'], ['sum 23 verse 1', 'Psalm 23:1'], ['sam 23', 'Psalm 23'],
+    ['salm 91 verse 1', 'Psalm 91:1'], ['psalms 23', 'Psalm 23'],
+    ['axe 2 verse 38', 'Acts 2:38'], ['romance 8 verse 28', 'Romans 8:28'],
+    ['look 15 verse 7', 'Luke 15:7'], ['marc 10 verse 27', 'Mark 10:27'],
+    ['jon 3 verse 16', 'John 3:16'], ['first jon 1 verse 9', '1 John 1:9'],
+    ['i say a 40 verse 31', 'Isaiah 40:31'], ['jeremia 29 verse 11', 'Jeremiah 29:11'],
+    ['ezekial 37 verse 3', 'Ezekiel 37:3'], ['danielle 3 verse 17', 'Daniel 3:17'],
+    ['hosiah 6 verse 6', 'Hosea 6:6'], ['mica 6 verse 8', 'Micah 6:8'],
+    ['nay hum 1 verse 7', 'Nahum 1:7'], ['haba cook 2 verse 4', 'Habakkuk 2:4'],
+    ['zephania 3 verse 17', 'Zephaniah 3:17'], ['hag guy 1 verse 8', 'Haggai 1:8'],
+    ['zachariah 4 verse 6', 'Zechariah 4:6'], ['malaki 3 verse 10', 'Malachi 3:10'],
+    ['first corinthian 13 verse 4', '1 Corinthians 13:4'],
+    ['galations 5 verse 22', 'Galatians 5:22'], ['effesians 6 verse 11', 'Ephesians 6:11'],
+    ['philipians 4 verse 13', 'Philippians 4:13'], ['colossian 3 verse 23', 'Colossians 3:23'],
+    ['first thessalonian 5 verse 17', '1 Thessalonians 5:17'],
+    ['second timothee 3 verse 16', '2 Timothy 3:16'], ['filemon 1 verse 6', 'Philemon 6'],
+    ['hebrew 11 verse 1', 'Hebrews 11:1'], ['revelations 21 verse 4', 'Revelation 21:4'],
+    ['genisis 1 verse 1', 'Genesis 1:1'], ['exodous 14 verse 14', 'Exodus 14:14'],
+    ['leviticas 19 verse 18', 'Leviticus 19:18'], ['dueteronomy 6 verse 5', 'Deuteronomy 6:5'],
+    ['joshuah 1 verse 9', 'Joshua 1:9'], ['judge 6 verse 12', 'Judges 6:12'],
+    ['root 1 verse 16', 'Ruth 1:16'], ['first samual 17 verse 47', '1 Samuel 17:47'],
+    ['first sam 3 verse 10', '1 Samuel 3:10'], ['second king 2 verse 11', '2 Kings 2:11'],
+    ['first chronical 16 verse 11', '1 Chronicles 16:11'], ['esra 7 verse 10', 'Ezra 7:10'],
+    ['nehemia 8 verse 10', 'Nehemiah 8:10'], ['ester 4 verse 14', 'Esther 4:14'],
+    ['proverb 3 verse 5', 'Proverbs 3:5'], ['eclesiastes 3 verse 1', 'Ecclesiastes 3:1'],
+    ['lamentation 3 verse 22', 'Lamentations 3:22'], ['obadia 1 verse 4', 'Obadiah 4'],
+    ['jona 2 verse 2', 'Jonah 2:2'], ['mathew 5 verse 9', 'Matthew 5:9'],
+    ['judah 1 verse 3', 'Jude 3'], ['won corinthians 13 verse 4', '1 Corinthians 13:4'],
+    ['too timothy 3 verse 16', '2 Timothy 3:16'], ['psalm 23 first 1', 'Psalm 23:1'],
+    ['open your bibles to some 23', 'Psalm 23'],
+  ];
+  for (const [text, want] of heard) eq(`misheard parse "${text}"`, label(text, 'spoken'), want);
+  // alias flag + heard-as phrase for the corrected status line
+  const aliasRef = P.detect('some 23', 'spoken', true).refs[0];
+  ok('alias ref flagged with heard-as', aliasRef && aliasRef.alias === true && aliasRef.heardAs === 'some 23');
+  ok('exact ref not flagged alias', P.detect('psalm 23', 'spoken', true).refs[0].alias === false);
+  // typed search stays exact: mishearings are a speech problem, not typing
+  eq('typed "some 23" does not guess', label('some 23', 'typed'), null);
+  // false positives: ordinary speech must not show verses
+  const noise = [
+    'some 23 people came today', 'look 3 times before you cross', 'mark my words 2',
+    'we had some 23 chairs', 'sam 23 is his jersey number', 'romance 8 times a week',
+    'axe 2 grind', 'jon 3 said hello', 'look 15 people are here',
+    'danielle 3 children came', 'mica 6 bags of rice', 'root 1 tree fell down',
+    'king 2 palaces were built', 'judge 6 cases today', 'hebrew 11 words on the page',
+  ];
+  for (const text of noise) eq(`noise does not fire "${text}"`, label(text, 'spoken'), null);
+  // recognition alternatives wired in Bible-verses-only mode
+  ok('maxAlternatives requested', app.includes('rec.maxAlternatives = 5'));
+  ok('alternatives checked when top has no reference',
+     app.includes('function considerAlts(alts, final)') &&
+     app.includes('!consider(lastTail + \' \' + t, true)) considerAlts(alts, true)') &&
+     app.includes('!consider(lastTail + \' \' + t, false)) considerAlts(alts, false)'));
+  ok('corrected reference in status', app.includes('recognised from “') && app.includes('best.r.heardAs'));
+  ok('docs mention recognition fix', readme.includes('Recognition fix') &&
+     changes.includes('Update — recognition fix (Build 2026-12-24 · recognition fix)') &&
+     startHere.includes('recognition fix'));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

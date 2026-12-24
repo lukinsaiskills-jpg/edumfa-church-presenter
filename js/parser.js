@@ -58,14 +58,79 @@ Jude:jude:jud
 Revelation:revelation,revelations:rev,re,rv`;
   // Book names that are also everyday words or first names: need a clear chapter+verse to fire from speech.
   const COMMON=new Set(['Mark','John','James','Job','Acts','Numbers','Ruth','Jude','Titus','Amos','Joel','Daniel','Luke','Matthew','Peter','Timothy','Esther','Hosea','Jonah','Micah','Ezra','Kings','Samuel','Philemon']);
-  const spoken={}, typed={};
+  // Speech-to-text mishearings of book names ("some 23" for Psalm 23).
+  // Format per line: Book:strong aliases|weak aliases. These only ever fire
+  // in a reference context (a chapter number must follow, and the usual
+  // chapter-only guards apply), so ordinary speech stays ignored. Weak
+  // aliases are everyday words: they additionally need a verse, the word
+  // "chapter", or to end the phrase. Spoken only — typing stays exact.
+  const PHONETIC=`Psalms:|some,sum,sam
+Acts:axe|
+Romans:romance,roman|
+Luke:|look
+Mark:marc|
+John:|jon
+Isaiah:i say a,eye say a,isaia,isiah,izaiah|
+Jeremiah:jeremia,jeremi,jerry my a|
+Ezekiel:ezekial,ezekial,hezekiel,e zeekiel|
+Daniel:danial,danielle|
+Hosea:hosiah,osea|
+Micah:mika|mica
+Nahum:nay hum,nahoom|
+Habakkuk:haba cook,habakuk|
+Zephaniah:zephania,sephaniah|
+Haggai:hag guy,haggay|
+Zechariah:zachariah,zekariah|
+Malachi:malaki,malachai|
+Corinthians:corinthian,corintians,corinthians|
+Galatians:galations,galatian|
+Ephesians:effesians,ephesian|
+Philippians:philipians,phillipians|
+Colossians:colossian,colosians|
+Thessalonians:thessalonian,thesalonians|
+Timothy:timothee|
+Philemon:filemon,phileman|
+Hebrews:hebrew|
+Revelation:revelations|
+Genesis:genisis,jenesis|
+Exodus:exodous,exidus|
+Leviticus:leviticas|
+Deuteronomy:deuteronamy,dueteronomy|
+Joshua:joshuah|
+Judges:judge|
+Ruth:|root
+Samuel:samual|
+Kings:king|
+Chronicles:chronical|
+Ezra:esra|
+Nehemiah:nehemia|
+Esther:ester|
+Job:|joab
+Proverbs:proverb|
+Ecclesiastes:eclesiastes|
+Lamentations:lamentation|
+Obadiah:obadia|
+Jonah:jona|
+Matthew:mathew|
+Jude:judah|
+Titus:tight us|`;
+  const spoken={}, typed={}, byName={};
   for(const line of LIST.split('\n')){
     let [name,sp,ab]=line.split(':');
     let kind='plain';
     if(name[0]==='*'){kind='num';name=name.slice(1)} else if(name[0]==='+'){kind='both';name=name.slice(1)}
     const info={name,kind};
+    byName[name]=info;
     for(const a of sp.split(',')) spoken[a]=info, typed[a]=info;
     for(const a of ab.split(',')) typed[a]=info;
+  }
+  for(const line of PHONETIC.split('\n')){
+    const [name,rest]=line.split(':'); const [strong,weak]=(rest||'').split('|');
+    const base=byName[name]; if(!base)continue;
+    for(const a of (strong||'').split(',').filter(Boolean))
+      if(!spoken[a])spoken[a]={name,kind:base.kind,alias:true};
+    for(const a of (weak||'').split(',').filter(Boolean))
+      if(!spoken[a])spoken[a]={name,kind:base.kind,alias:true,weak:true};
   }
   const esc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
   const alt=o=>Object.keys(o).sort((a,b)=>b.length-a.length).map(esc).join('|');
@@ -96,7 +161,7 @@ Revelation:revelation,revelations:rev,re,rv`;
     }
     flush();return out.join(' ');
   }
-  const NUMBASE='samuel|sam|kings|kgs|chronicles|chron|corinthians|cor|thessalonians|thess|timothy|tim|peter|pet|john|jn';
+  const NUMBASE='samuel|samual|sam|kings|king|kgs|chronicles|chronical|chron|corinthians|corinthian|corintians|cor|thessalonians|thessalonian|thesalonians|thess|timothy|timothee|tim|peter|pet|john|jon|jn';
   function normalize(t){
     t=' '+String(t).toLowerCase()+' ';
     t=t.replace(/[’'`]/g,'').replace(/([a-z])-(?=[a-z])/g,'$1 ');
@@ -109,12 +174,13 @@ Revelation:revelation,revelations:rev,re,rv`;
     t=t.replace(/\b([123])(?:st|nd|rd|th)(?=[a-z ])/g,'$1 ');
     t=t.replace(/\b([123])([a-z])/g,'$1 $2');
     t=t.replace(/(\d+)(st|nd|rd|th)\b/g,'$1');
-    t=t.replace(/\b(verses|vs|vv|versus|vers|v|vss)\b/g,'verse').replace(/\b(chapters|chap|ch)\b/g,'chapter');
+    t=t.replace(/\b(verses|vs|vv|versus|vers|v|vss)\b/g,'verse').replace(/\b(chapters|chap|ch|chaptor)\b/g,'chapter');
+    t=t.replace(/\b(\d+) first (\d+)\b/g,'$1 verse $2'); // "psalm 23 first 1" = verse 1
     t=t.replace(/\b(the book of|book of|the gospel of|gospel of|gospel according to|saint|st)\b/g,' ');
     t=t.replace(/\bverse number\b/g,'verse').replace(/\bchapter number\b/g,'chapter');
-    t=t.replace(new RegExp(String.raw`\b(first|one)\s+(?=(${NUMBASE})\b)`,'g'),'1 ')
-       .replace(new RegExp(String.raw`\b(second|two)\s+(?=(${NUMBASE})\b)`,'g'),'2 ')
-       .replace(new RegExp(String.raw`\b(third|three)\s+(?=(${NUMBASE})\b)`,'g'),'3 ');
+    t=t.replace(new RegExp(String.raw`\b(first|one|won|fist)\s+(?=(${NUMBASE})\b)`,'g'),'1 ')
+       .replace(new RegExp(String.raw`\b(second|two|too|secon)\s+(?=(${NUMBASE})\b)`,'g'),'2 ')
+       .replace(new RegExp(String.raw`\b(third|three|thurd)\s+(?=(${NUMBASE})\b)`,'g'),'3 ');
     t=t.replace(/\s+/g,' ');
     t=words2num(t.trim());
     return ' '+t+' ';
@@ -131,8 +197,10 @@ Revelation:revelation,revelations:rev,re,rv`;
   function detect(raw,mode='spoken',final=true){
     const t=normalize(raw),res=[];const rx=RX[mode];rx.lastIndex=0;let m;
     while((m=rx.exec(t))){
-      const [all,pre,bk,c,v,v2]=m;const info=(mode==='typed'?typed:spoken)[bk];
+      const [all,pre,bk,c,v,v2]=m;let info=(mode==='typed'?typed:spoken)[bk];
+      if(bk==='sam'&&pre)info={name:'Samuel',kind:'num'}; // "1 sam 3" is Samuel, "sam 23" is Psalm
       if(pre&&info.kind==='plain')continue; // "2nd Genesis" is not a book: never guess
+      if(info.alias&&!c)continue; // mishearings only fire with a chapter number after them
       let b=bookIndex(info,pre,mode);
       let preUsed=!!pre&&(info.kind!=='plain');
       if(b<0)continue;
@@ -160,7 +228,7 @@ Revelation:revelation,revelations:rev,re,rv`;
       if(v1<1||v1>n)continue;
       if(ve!==null){ if(ve<=v1)ve=null; else ve=Math.min(ve,n,v1+11); }
       const start=m.index+(pre&&!preUsed?m[0].indexOf(bk):0);
-      res.push({b,ch,v1,v2:ve,chapterOnly,start,end:m.index+all.length,atEnd:!t.slice(m.index+all.length).trim(),key:b+'.'+ch+'.'+v1+(ve?'-'+ve:'')});
+      res.push({b,ch,v1,v2:ve,chapterOnly,start,end:m.index+all.length,atEnd:!t.slice(m.index+all.length).trim(),key:b+'.'+ch+'.'+v1+(ve?'-'+ve:''),alias:!!info.alias,heardAs:all.trim()});
     }
     return {norm:t,refs:res};
   }

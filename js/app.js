@@ -3,8 +3,8 @@
 // version actually loaded (browsers and the service worker can cache the old one).
 // Bump ASSET_V with every release: it cache-busts css/js/data URLs in index.html,
 // loadBibleData() and the service worker precache list (keep all three in step).
-const BUILD = 'Build 2026-12-24 · wording fix';
-const ASSET_V = '20261224-wording-fix';
+const BUILD = 'Build 2026-12-24 · recognition fix';
+const ASSET_V = '20261224-recognition-fix';
 const $ = id => document.getElementById(id);
 const escH = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let lastSaveWarnAt = 0;
@@ -1942,8 +1942,8 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     S.caption = t.trim().split(/\s+/).slice(-16).join(' ');
     const n = Date.now(); if (n - capLast > 250) { capLast = n; changed(); } else { clearTimeout(capTimer); capTimer = setTimeout(changed, 260); }
   }
-  function consider(text, final) {
-    if (!P || !(BIBLE || loaded[S.ver])) return;
+  function consider(text, final, viaAlt) {
+    if (!P || !(BIBLE || loaded[S.ver])) return false;
     const {norm, refs} = P.detect(text, 'spoken', final);
     const cands = refs.map(r => ({r, pos:r.start, atEnd:r.atEnd}));
     if ($('follow').checked && S.verse) for (const v of P.detectVerseOnly(norm, refs)) {
@@ -1951,7 +1951,7 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
       const v2 = v.v2 && v.v2 > v.v1 ? Math.min(v.v2, n, v.v1 + 11) : null;
       cands.push({r:{b:S.verse.b, ch:S.verse.ch, v1:v.v1, v2, key:S.verse.b + '.' + S.verse.ch + '.' + v.v1 + (v2 ? '-' + v2 : '')}, pos:v.start, atEnd:v.atEnd});
     }
-    if (!cands.length) return;
+    if (!cands.length) return false;
     cands.sort((a, b) => a.pos - b.pos);
     const best = cands[cands.length - 1];
     const go = () => {
@@ -1962,10 +1962,19 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
       if (fired[k] > now - 20000) return;
       fired[k] = now;
       if ($('auto').checked) showRef(best.r, 'heard'); else { addHistory(makeVerse(best.r), 'queued'); drawConsole(); }
-      status('Heard ' + P.label(best.r) + '.');
+      // Show the corrected reference even when the raw transcript misheard
+      // it ("some 23"), so the operator knows it worked.
+      status('Heard ' + P.label(best.r) + (best.r.alias && best.r.heardAs ? ' — recognised from “' + best.r.heardAs + '”' : viaAlt ? ' — recognised from another hearing of that phrase' : '') + '.');
     };
     clearTimeout(pendTimer);
     if (final || !best.atEnd) go(); else pendTimer = setTimeout(go, 700);
+    return true;
+  }
+  // If the top transcript has no reference, check the recognizer's other
+  // hearings of the same phrase before giving up (Bible-verses mode only).
+  function considerAlts(alts, final) {
+    for (const a of alts || []) if (a && consider(lastTail + ' ' + a, final, true)) return true;
+    return false;
   }
   // spoken commands: "next verse" / "next", "previous verse" / "go back"
   let cmdFired = false, cmdAt = 0;
@@ -1985,10 +1994,10 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     else { step(d); status(d > 0 ? 'Heard “next”. Moved to ' + versePageOf(S.verse).ref + '.' : 'Heard “go back”. Moved to ' + versePageOf(S.verse).ref + '.'); }
     return true;
   }
-  function onPartial(t) { partial = t; drawTranscript(); setCaption(t);
-    if (mode() === 'sermon') { if (!command(t, false)) consider(lastTail + ' ' + t, false); trackReading(t); }
+  function onPartial(t, alts) { partial = t; drawTranscript(); setCaption(t);
+    if (mode() === 'sermon') { if (!command(t, false) && !consider(lastTail + ' ' + t, false)) considerAlts(alts, false); trackReading(t); }
     else if (mode() === 'points') follow(t); }
-  function onFinal(t) {
+  function onFinal(t, alts) {
     partial = ''; clearTimeout(pendTimer); finals += (finals ? ' ' : '') + t.trim(); drawTranscript(); setCaption(t);
     if (mode() === 'sermon') versionRequest(t);
     translateCaption(t);
@@ -1996,7 +2005,7 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     // verse navigation / read-aloud paging) act; sermon topic/points,
     // song/notes following and announcement AI never trigger from it.
     // Those need their own listening mode, chosen on purpose above.
-    if (mode() === 'sermon') { const was = cmdFired; if (!command(t, true) && !was) consider(lastTail + ' ' + t, true); trackReading(t); }
+    if (mode() === 'sermon') { const was = cmdFired; if (!command(t, true) && !was && !consider(lastTail + ' ' + t, true)) considerAlts(alts, true); trackReading(t); }
     else if (mode() === 'points') { follow(t); sermonPoints(t); }
     else annHeard(t);
     cmdFired = false;
@@ -2027,8 +2036,12 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
       return;
     }
     rec = new SR(); rec.continuous = true; rec.interimResults = true; rec.lang = $('lang').value;
+    try { rec.maxAlternatives = 5; } catch (e) {}
     if (offline) rec.processLocally = true;
-    rec.onresult = e => { let interim = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) onFinal(r[0].transcript); else interim += r[0].transcript; } if (interim) onPartial(interim); };
+    rec.onresult = e => { let interim = '', interimAlts = []; for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i];
+      const alts = []; for (let j = 1; j < r.length; j++) if (r[j] && r[j].transcript) alts.push(r[j].transcript);
+      if (r.isFinal) onFinal(r[0].transcript, alts); else { interim += r[0].transcript; interimAlts = interimAlts.concat(alts); } }
+      if (interim) onPartial(interim, interimAlts); };
     rec.onerror = e => {
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { listening = false; ui(); status(IS_FILE ? 'The microphone is blocked for local files. Close this tab, ' + LAUNCHER_HINT + ', then press Start listening there.' : 'The microphone is blocked. Click the lock/tune icon by the web address, allow the microphone for this site, then press Start listening again.'); }
       else if (e.error === 'network') { listening = false; ui(); status('Speech recognition could not reach its online service — it needs an internet connection (even on localhost). Check the connection and press Start listening again, or set up offline listening in Chrome.'); }
