@@ -3,8 +3,8 @@
 // version actually loaded (browsers and the service worker can cache the old one).
 // Bump ASSET_V with every release: it cache-busts css/js/data URLs in index.html,
 // loadBibleData() and the service worker precache list (keep all three in step).
-const BUILD = 'Build 2026-12-23 · screen sync fix';
-const ASSET_V = '20261223-screen-sync-fix';
+const BUILD = 'Build 2026-12-24 · blank customizable plan';
+const ASSET_V = '20261224-blank-customizable-plan';
 const $ = id => document.getElementById(id);
 const escH = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let lastSaveWarnAt = 0;
@@ -427,8 +427,7 @@ function cleanPlanData(raw) {
       return out;
     }).filter(Boolean)
   }));
-  if (!sections.length) return null;
-  const out = {sections};
+  const out = {sections}; // zero sections is a valid, empty plan
   if (typeof raw.name === 'string' && raw.name.trim()) out.name = raw.name.trim().slice(0, 120);
   return out;
 }
@@ -666,6 +665,7 @@ class Stage {
   }
   render() {
     let role = cleanShow(this.pos ? S.layout[this.pos] : this.fixedRole, this.pos);
+    this.root.dataset.role = role;
     // see-through lower thirds: like the livestream, but with nothing behind the text
     const alpha = role === 'overlay'; if (alpha) role = 'stream';
     this.root.classList.toggle('alpha', alpha); if (!this.preview && ROLE) document.body.classList.toggle('alpha', alpha);
@@ -892,7 +892,7 @@ class Stage {
       else { this.sbgimg.hidden = true; this.sbgimg.removeAttribute('src'); }
     }
     this.SL.className = 'slide' + (role === 'stream' ? ' lower' : '') + (sl && sl.kind ? ' ' + sl.kind : '') +
-      (slImg ? ' has-img' : '') + (sdesign ? ' design-' + sdesign.id : '') + (sFull ? ' design' : '') +
+      (sl && sl.kind === 'image' ? ' pic' : '') + (slImg ? ' has-img' : '') + (sdesign ? ' design-' + sdesign.id : '') + (sFull ? ' design' : '') +
       (sFull && cleanBgSrc(sl.bgSrc, sl.imgId) !== 'design' ? ' has-bgimg' : '') +
       (sl && sl.design ? ' bg-' + cleanBgSrc(sl.bgSrc, sl.imgId) : '');
     if (sdesign) { this.SL.style.setProperty('--ann-acc', sdesign.accent); this.SL.style.setProperty('--ann-acc2', sdesign.accent2 || sdesign.accent); }
@@ -1107,6 +1107,21 @@ async function initConsole() {
   let big = store.get('big3', S.outputs[0] && S.outputs[0].id), screenInfo = null;
   const saveOutputs = () => { store.set('outputs', S.outputs); store.set('layout3', S.layout); };
   const showOpts = Object.entries(SHOWS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+  // An output named "Livestream" set to a full-screen show fills the stream
+  // frame with designed slides (the user's screenshot). The warning lives in
+  // the output row itself, not just a passing status line, so it cannot be
+  // missed or forgotten.
+  const livestreamWarn = o => /livestream/i.test(o.name) && !['stream','overlay'].includes(S.layout[o.id])
+    ? `<div class="owarn" role="alert">⚠ Careful: “${escH(o.name)}” is set to <b>${escH(SHOWS[S.layout[o.id]] || S.layout[o.id])}</b>, so slides will fill the whole livestream frame. Set <b>Shows</b> to <b>Livestream (camera + verses)</b> for the camera with a lower-third.</div>` : '';
+  function refreshOutputWarnings() {
+    for (const o of S.outputs) {
+      const row = $('outlist').querySelector(`[data-o="${o.id}"]`);
+      if (!row) continue;
+      const old = row.querySelector('.owarn'); if (old) old.remove();
+      const w = livestreamWarn(o);
+      if (w) row.insertAdjacentHTML('beforeend', w);
+    }
+  }
   function buildOutputs() {
     if (!S.outputs.some(o => o.id === big)) big = S.outputs[0] && S.outputs[0].id;
     for (const k of Object.keys(stages)) if (k !== '_look') delete stages[k];
@@ -1125,7 +1140,7 @@ async function initConsole() {
       <label class="f">Shows<select data-lay="${o.id}" aria-label="What ${escH(o.name)} shows">${showOpts}</select></label>
       <label class="f">Display<select data-disp aria-label="Display for ${escH(o.name)}"><option value="">${screenInfo ? 'This display' : 'Any display'}</option>${screenInfo ? screenInfo.screens.map((s, j) => `<option value="${j}">${escH(s.label || 'Display ' + (j + 1))}${s.isPrimary ? ' (main)' : ''}</option>`).join('') : ''}</select></label>
       <label class="f">Text size<select data-ts aria-label="Text size on ${escH(o.name)}">${[60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 175, 200].map(v => `<option value="${v}"${((S.outSize || {})[o.id] || 100) === v ? ' selected' : ''}>Aa ${v}%</option>`).join('')}</select></label>
-      </div></div>`).join('');
+      </div>${livestreamWarn(o)}</div>`).join('');
     S.outputs.forEach(o => { const r = $('outlist').querySelector(`[data-o="${o.id}"] [data-disp]`); if (o.disp != null && screenInfo && screenInfo.screens[o.disp]) r.value = String(o.disp); });
     render(); drawLinks();
   }
@@ -1149,12 +1164,19 @@ async function initConsole() {
   const outOf = el => S.outputs.find(o => o.id === el.closest('[data-o]').dataset.o);
   $('outlist').onchange = e => {
     const o = outOf(e.target);
-    if (e.target.matches('[data-lay]')) { S.layout = {...S.layout, [o.id]:cleanShow(e.target.value, o.id)}; saveOutputs(); changed(); }
+    if (e.target.matches('[data-lay]')) { S.layout = {...S.layout, [o.id]:cleanShow(e.target.value, o.id)}; saveOutputs(); changed();
+      // A "Livestream" output set to a full-screen show fills the stream
+      // frame with designed slides. That is sometimes intended, but it must
+      // never happen by accident without the operator being told.
+      refreshOutputWarnings();
+      if (/livestream/i.test(o.name) && !['stream','overlay'].includes(S.layout[o.id]))
+        status('Careful: the output named “' + o.name + '” now shows ' + SHOWS[S.layout[o.id]] + ' full-screen, not the livestream lower-third. Set Shows back to “Livestream (camera + verses)” for the camera with a lower-third.');
+      else status(o.name + ' now shows: ' + SHOWS[S.layout[o.id]] + '.'); }
     if (e.target.matches('[data-ts]')) { S.outSize = {...S.outSize, [o.id]:+e.target.value}; store.set('outSize', S.outSize); changed(); status('Text on ' + o.name + ' set to ' + e.target.value + '%.'); }
     if (e.target.matches('[data-disp]')) { o.disp = e.target.value === '' ? null : +e.target.value; saveOutputs(); }
   };
   $('outlist').oninput = e => { if (!e.target.matches('[data-name]')) return; const o = outOf(e.target); o.name = e.target.value || 'Output'; saveOutputs();
-    const f = $('screens').querySelector(`[data-fig="${o.id}"] figcaption span`); if (f) f.textContent = o.name; const b = $('bigseg').querySelector(`[data-big="${o.id}"]`); if (b) { b.textContent = shortOutName(o.name); b.title = o.name; } send(); };
+    const f = $('screens').querySelector(`[data-fig="${o.id}"] figcaption span`); if (f) f.textContent = o.name; const b = $('bigseg').querySelector(`[data-big="${o.id}"]`); if (b) { b.textContent = shortOutName(o.name); b.title = o.name; } refreshOutputWarnings(); send(); };
   $('outlist').onclick = e => {
     const b = e.target.closest('button'); if (!b) return; const o = outOf(b);
     if (b.matches('[data-full]')) $('pv-' + o.id).requestFullscreen().catch(() => status('Full screen is blocked here.'));
@@ -1891,7 +1913,11 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   $('offline').onchange = e => { store.set('offline', e.target.checked); offlineReady = false; status(e.target.checked ? 'Offline listening on. Tap “Start listening” to set it up.' : 'Offline listening off.'); };
   let listening = false, rec = null, finals = '', partial = '', lastTail = '', pendTimer = null; const fired = {};
   const mode = () => $('mode').value;
-  $('mode').onchange = () => { status(mode() === 'ann' ? 'Now listening for announcements. The AI turns them into a slide.' : 'Now listening for Bible verses.'); if (mode() === 'ann') { annBuf = ''; aiWordsAt = 0; aiDraft = null; } };
+  const modeLabel = () => ({sermon:'Bible verses only', points:'sermon points', ann:'announcements'})[mode()] || mode();
+  $('mode').onchange = () => { status(mode() === 'ann' ? 'Now listening for announcements. The AI turns them into a slide.'
+      : mode() === 'points' ? 'Now listening for sermon points. Say “my topic today is…”, then “my first point is…”.'
+      : 'Now listening for Bible verses only. Sermon points, topics and ordinary speech will be ignored.');
+    if (mode() === 'ann') { annBuf = ''; aiWordsAt = 0; aiDraft = null; } };
   function drawTranscript() {
     const tr = $('transcript');
     tr.innerHTML = (escH(finals.slice(-1200)) + (partial ? ' <i>' + escH(partial) + '</i>' : '')) || '<i>Listening…</i>';
@@ -1933,7 +1959,7 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   const NEXT = /\b(next verse|next one|next please|the next verse|go to the next|move to the next|go next|continue to verse)\b/;
   const PREV = /\b(previous verse|go back a verse|go back one|the verse before|back one verse|last verse again)\b/;
   function command(t, final) {
-    const onPlan = S.slideShow && typeof cur !== 'undefined' && cur;
+    const onPlan = mode() !== 'sermon' && S.slideShow && typeof cur !== 'undefined' && cur;
     if ((!S.verse && !onPlan) || cmdFired || Date.now() - cmdAt < 2500) return false;
     const s = ' ' + t.toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ') + ' ';
     const bare = s.trim();
@@ -1946,12 +1972,20 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     else { step(d); status(d > 0 ? 'Heard “next”. Moved to ' + versePageOf(S.verse).ref + '.' : 'Heard “go back”. Moved to ' + versePageOf(S.verse).ref + '.'); }
     return true;
   }
-  function onPartial(t) { partial = t; drawTranscript(); setCaption(t); if (mode() === 'sermon') { follow(t); if (!command(t, false)) consider(lastTail + ' ' + t, false); trackReading(t); } }
+  function onPartial(t) { partial = t; drawTranscript(); setCaption(t);
+    if (mode() === 'sermon') { if (!command(t, false)) consider(lastTail + ' ' + t, false); trackReading(t); }
+    else if (mode() === 'points') follow(t); }
   function onFinal(t) {
     partial = ''; clearTimeout(pendTimer); finals += (finals ? ' ' : '') + t.trim(); drawTranscript(); setCaption(t);
     if (mode() === 'sermon') versionRequest(t);
-    translateCaption(t); if (mode() === 'sermon') follow(t);
-    if (mode() === 'sermon') { const was = cmdFired; const pt = sermonPoints(t); if (!command(t, true) && !was) consider(lastTail + ' ' + t, true); trackReading(t); void pt; } else annHeard(t);
+    translateCaption(t);
+    // "Bible verses only" means exactly that: scripture references (and
+    // verse navigation / read-aloud paging) act; sermon topic/points,
+    // song/notes following and announcement AI never trigger from it.
+    // Those need their own listening mode, chosen on purpose above.
+    if (mode() === 'sermon') { const was = cmdFired; if (!command(t, true) && !was) consider(lastTail + ' ' + t, true); trackReading(t); }
+    else if (mode() === 'points') { follow(t); sermonPoints(t); }
+    else annHeard(t);
     cmdFired = false;
     lastTail = t.trim().split(/\s+/).slice(-5).join(' ');
   }
@@ -1964,7 +1998,7 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   }).catch(() => {});
   $('listen').onclick = () => {
     if (listening) { listening = false; ui(); if (dict) dict.stop().catch(() => {}); if (rec) try { rec.stop(); } catch (e) {} return; }
-    if (dict && !$('offline').checked) { dict.start().then(() => status('Listening. Say a reference like “Psalm 1 verse 6”.')).catch(e => { const r = String(e && (e.code || e.message) || e); status(r.includes('not_granted') ? 'Microphone permission was declined.' : 'Could not start the microphone (' + r + ').'); }); return; }
+    if (dict && !$('offline').checked) { dict.start().then(() => status('Listening for ' + modeLabel() + (mode() === 'sermon' ? '. Say a reference like “Psalm 1 verse 6”.' : '.'))).catch(e => { const r = String(e && (e.code || e.message) || e); status(r.includes('not_granted') ? 'Microphone permission was declined.' : 'Could not start the microphone (' + r + ').'); }); return; }
     if (IS_FILE) { status('Microphone listening does not work from a double-clicked file. Close this tab, ' + LAUNCHER_HINT + ' — listening works there in Chrome or Edge (it needs internet for the speech service, unless offline listening is set up).'); return; }
     const offline = $('offline').checked;
     const SR = offline ? window.SpeechRecognition : (window.SpeechRecognition || window.webkitSpeechRecognition);
@@ -1989,25 +2023,19 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     };
     rec.onend = () => { if (listening) setTimeout(() => { if (listening) try { rec.start(); } catch (e) {} }, 150); };
     listening = true; ui();
-    try { rec.start(); status(mode() === 'ann' ? 'Listening for announcements.' : 'Listening. Say a reference like “Psalm 1 verse 6”.'); } catch (e) { listening = false; ui(); status('Could not start the microphone.'); }
+    try { rec.start(); status('Listening for ' + modeLabel() + (mode() === 'sermon' ? '. Say a reference like “Psalm 1 verse 6”.' : '.')); } catch (e) { listening = false; ui(); status('Could not start the microphone.'); }
   };
   $('lang').value = store.get('lang', 'en-US');
   $('lang').onchange = () => { store.set('lang', $('lang').value); offlineReady = false; if (rec && listening) { rec.lang = $('lang').value; try { rec.stop(); } catch (e) {} } };
 
   // ================= service plan, songs, notes, quick controls =================
-  const SECTIONS = ['Opening', 'Worship', 'Announcements', 'Scripture', 'Sermon', 'Closing'];
   const TYPES = {text:'Text', song:'Song', notes:'Notes', image:'Picture', verse:'Verse', ann:'Announcement'};
-  const sample = {sections:[
-    {name:'Opening', items:[{id:'w1', type:'text', title:'Welcome to our service', text:'We are glad you are here'}]},
-    {name:'Worship', items:[{id:'s1', type:'song', title:'Amazing Grace', text:'Amazing grace! How sweet the sound\nThat saved a wretch like me!\nI once was lost, but now am found;\nWas blind, but now I see.\n\n’Twas grace that taught my heart to fear,\nAnd grace my fears relieved;\nHow precious did that grace appear\nThe hour I first believed.'}]},
-    {name:'Announcements', items:[]},
-    {name:'Scripture', items:[{id:'v1', type:'verse', title:'Psalm 23:1-3', text:'Psalm 23:1-3'}]},
-    {name:'Sermon', items:[{id:'n1', type:'notes', title:'Sermon notes', text:'The Lord is my shepherd\nHe leads me beside still waters\nHe restores my soul'}]},
-    {name:'Closing', items:[]}
-  ]};
+  // No default service plan: a fresh start is a blank layout the operator
+  // builds themselves (+ Section, then + Add). Saved plans/shows from older
+  // builds are kept exactly as they are — Clear plan removes them on purpose.
   const clone = o => JSON.parse(JSON.stringify(o));
   const newId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  let plan = cleanPlanData(store.get('plan', null)) || clone(sample), cur = null;
+  let plan = cleanPlanData(store.get('plan', null)) || {sections:[]}, cur = null;
   ensurePlanIds(plan);
   let shows = (Array.isArray(store.get('shows', [])) ? store.get('shows', []) : [])
     .map(s => s && s.plan && cleanPlanData(s.plan) ? {id:String(s.id || newId('show')), name:String(s.name || 'Untitled show'), plan:cleanPlanData(s.plan)} : null)
@@ -2055,7 +2083,7 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
         bgSrc:cleanBgSrc(it.bgSrc, it.imgId)}, S.annCustom); // details filtered in cleanAnn
       if (it.imgId && !(S.annBg && S.annBg.id === it.imgId && S.annBg.file)) { const f = asFile(await idb.get(it.imgId), it.imgId); if (f) S.annBg = {id:it.imgId, file:f}; }
       S.annShow = true; S.slideShow = false; S.show = false; }
-    else if (it.type === 'image') { const f = asFile(await idb.get(it.imgId), it.imgId); S.slide = {title:'', lines:[], img:f, imgId:it.imgId || ''}; S.slideShow = true; S.show = false; S.annShow = false; if (!f) status('That picture is not saved on this computer. Edit the slide and choose it again.'); }
+    else if (it.type === 'image') { const f = asFile(await idb.get(it.imgId), it.imgId); S.slide = {title:it.title || '', lines:[], kind:'image', img:f, imgId:it.imgId || ''}; S.slideShow = true; S.show = false; S.annShow = false; if (!f) status('That picture is not saved on this computer. Edit the slide and choose it again.'); }
     else { S.slide = slidesOf(it)[k];
       if (it.imgId && cleanBgSrc(it.bgSrc, it.imgId) === 'upload') { const f = asFile(await idb.get(it.imgId), it.imgId); if (f) S.slide = {...S.slide, bgImg:f}; }
       S.slideShow = true; S.show = false; S.annShow = false; }
@@ -2068,7 +2096,7 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     // Next/Prev move to the next plan item.
     const curItem = cur && plan.sections[cur.si] && plan.sections[cur.si].items[cur.ii];
     if (curItem && curItem.type === 'verse' && S.show && S.verse && versePageOf(S.verse).pages > 1 && versePage(d)) return;
-    const f = flat(); if (!f.length) return;
+    const f = flat(); if (!f.length) { status('The plan is empty. Tap + Section to build your layout, then + Add for slides.'); return; }
     let p = posOf(cur); p = p < 0 ? (d > 0 ? 0 : f.length - 1) : p + d;
     if (p < 0 || p >= f.length) return;
     showPlan(f[p].si, f[p].ii, f[p].k);
@@ -2100,7 +2128,7 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   function drawSlideGrid() {
     const el = $('slidegrid'); if (!el) return;
     const f = flat();
-    if (!f.length) { el.innerHTML = '<div class="grid-empty">No slides yet. Add an item above, or add a song from the library below.</div>'; return; }
+    if (!f.length) { el.innerHTML = '<div class="grid-empty">No slides yet. Tap <b>+ Section</b> to build your own layout, then <b>+ Add</b> for slides — or add a song from the library below.</div>'; return; }
     let html = '', lastKey = '', n = 0;
     for (const x of f) {
       n++;
@@ -2147,11 +2175,13 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   };
   // ---- plan list with drag-and-drop + up/down ----
   function drawPlan() {
-    $('plan').innerHTML = plan.sections.map((s, si) => `<div class="sec" data-sec="${si}"><div data-sec-head="${si}" draggable="true" title="Drag to move this section"><span><span class="secdrag" aria-hidden="true">⠿</span> ${escH(s.name)}</span><span class="secbtns"><small>${s.items.length || ''}</small><button type="button" data-sec-up="${si}" title="Move section up" aria-label="Move ${escH(s.name)} section up">↑</button><button type="button" data-sec-down="${si}" title="Move section down" aria-label="Move ${escH(s.name)} section down">↓</button></span></div>` +
+    $('plan').innerHTML = (plan.sections.length ? '' :
+      '<div class="plan-empty">This plan is blank — there is no default layout. Tap <b>+ Section</b> above to build it your way (name sections whatever you like), then <b>+ Add</b> for slides. Remove or rename anything at any time.</div>') +
+      plan.sections.map((s, si) => `<div class="sec" data-sec="${si}"><div data-sec-head="${si}" draggable="true" title="Drag to move this section"><span><span class="secdrag" aria-hidden="true">⠿</span> ${escH(s.name)}</span><span class="secbtns"><small>${s.items.length || ''}</small><button type="button" data-sec-up="${si}" title="Move section up" aria-label="Move ${escH(s.name)} section up">↑</button><button type="button" data-sec-down="${si}" title="Move section down" aria-label="Move ${escH(s.name)} section down">↓</button><button type="button" data-sec-rename="${si}" title="Rename section" aria-label="Rename ${escH(s.name)} section">✎</button><button type="button" class="secdel" data-sec-del="${si}" title="Delete section" aria-label="Delete ${escH(s.name)} section">✕</button></span></div>` +
       s.items.map((it, ii) => {
         const on = cur && cur.si === si && cur.ii === ii && (S.slideShow || S.show || S.annShow);
         const subs = on && (it.type === 'song' || it.type === 'notes') ? `<div class="subs">${slidesOf(it).map((sl, k) => `<button data-go="${si},${ii},${k}" class="${cur.k === k ? 'cur' : ''}">${k + 1}. ${escH((sl.label ? sl.label + ' · ' : '') + (sl.lines[0] || ''))}</button>`).join('')}</div>` : '';
-        return `<div class="item ${on ? 'cur' : ''}" data-item="${si},${ii}" draggable="true"><button type="button" class="drag" title="Drag to move" aria-label="Drag ${escH(it.title || 'Untitled')} to move it">⠿</button><button data-go="${si},${ii},0" title="Show ${escH(it.title || 'Untitled')}"><span>${escH(it.title || 'Untitled')}</span><small class="typechip">${it.type === 'ann' ? 'Notice' : TYPES[it.type]}</small></button><button class="mini" data-up="${si},${ii}" title="Move up" aria-label="Move ${escH(it.title || 'Untitled')} up">↑</button><button class="mini" data-down="${si},${ii}" title="Move down" aria-label="Move ${escH(it.title || 'Untitled')} down">↓</button><button class="mini" data-edit="${si},${ii}" aria-label="Edit ${escH(it.title || 'Untitled')}">✎</button></div>${subs}`;
+        return `<div class="item ${on ? 'cur' : ''}" data-item="${si},${ii}" draggable="true"><button type="button" class="drag" title="Drag to move" aria-label="Drag ${escH(it.title || 'Untitled')} to move it">⠿</button><button data-go="${si},${ii},0" title="Show ${escH(it.title || 'Untitled')}"><span>${escH(it.title || 'Untitled')}</span><small class="typechip">${it.type === 'ann' ? 'Notice' : TYPES[it.type]}</small></button><button class="mini" data-up="${si},${ii}" title="Move up" aria-label="Move ${escH(it.title || 'Untitled')} up">↑</button><button class="mini" data-down="${si},${ii}" title="Move down" aria-label="Move ${escH(it.title || 'Untitled')} down">↓</button><button class="mini" data-edit="${si},${ii}" title="Edit" aria-label="Edit ${escH(it.title || 'Untitled')}">✎</button><button class="mini" data-dup="${si},${ii}" title="Duplicate" aria-label="Duplicate ${escH(it.title || 'Untitled')}">⧉</button><button class="mini" data-item-del="${si},${ii}" title="Delete" aria-label="Delete ${escH(it.title || 'Untitled')}">✕</button></div>${subs}`;
       }).join('') + (s.items.length ? '' : '<div class="secempty">No items yet — tap + Add</div>') + '</div>').join('');
     drawSlideGrid(); drawShows();
   }
@@ -2188,6 +2218,104 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     afterReorder(curItem, 'Moved the ' + sec.name + ' section.');
     return true;
   }
+  // ---- customize the plan: add / rename / delete sections and items ----
+  // Destructive edits offer Undo in the status line (a snapshot of the plan
+  // and the live position), so removing what you don't need is never final
+  // by accident.
+  function planUndo(label, before, beforeCur) {
+    status(label, {label:'Undo', fn:() => {
+      plan = before; cur = beforeCur;
+      const kept = savePlan(); drawPlan(); changed();
+      status(kept ? 'Undone — the plan is back as it was.' : SAVE_FAIL);
+    }});
+  }
+  function clearLiveIf(goneItem) {
+    const liveItem = cur && plan.sections[cur.si] && plan.sections[cur.si].items[cur.ii];
+    if (goneItem && liveItem === goneItem && (S.slideShow || S.show || S.annShow)) {
+      S.show = false; S.annShow = false; S.slideShow = false; S.next = ''; cur = null; changed();
+      return true;
+    }
+    return false;
+  }
+  function addSection() {
+    const name = prompt('New section name', 'New section');
+    if (name == null) return;
+    const clean = name.trim().slice(0, 80) || 'New section';
+    plan.sections.push({name:clean, items:[]});
+    const kept = savePlan(); drawPlan();
+    status(kept ? 'Added the “' + clean + '” section. Tap + Add to put slides in it.' : SAVE_FAIL);
+  }
+  function renameSection(si) {
+    const sec = plan.sections[si]; if (!sec) return;
+    const name = prompt('Section name', sec.name);
+    if (name == null || !name.trim()) return;
+    sec.name = name.trim().slice(0, 80);
+    const kept = savePlan(); drawPlan();
+    status(kept ? 'Renamed section to “' + sec.name + '”.' : SAVE_FAIL);
+  }
+  function deleteSection(si) {
+    const sec = plan.sections[si]; if (!sec) return;
+    const n = sec.items.length;
+    if (n && !confirm('Delete the “' + sec.name + '” section and its ' + n + ' item' + (n === 1 ? '' : 's') + '? You can undo straight after.')) return;
+    const before = clone(plan), beforeCur = cur ? {...cur} : null;
+    const liveItem = cur && plan.sections[cur.si] && plan.sections[cur.si].items[cur.ii];
+    const wasLive = !!(liveItem && sec.items.includes(liveItem));
+    plan.sections.splice(si, 1);
+    if (wasLive) { S.show = false; S.annShow = false; S.slideShow = false; S.next = ''; cur = null; changed(); }
+    else if (cur && cur.si > si) cur = {...cur, si:cur.si - 1};
+    if (editing && editing.si === si) { $('editor').hidden = true; editing = null; }
+    else if (editing && editing.si > si) editing = {...editing, si:editing.si - 1};
+    const kept = savePlan(); drawPlan();
+    if (kept) planUndo('Deleted the “' + sec.name + '” section' + (n ? ' and its ' + n + ' item' + (n === 1 ? '' : 's') : '') +
+      (wasLive ? ' and cleared it from the screens.' : '.'), before, beforeCur);
+    else status(SAVE_FAIL);
+  }
+  function duplicateItem(si, ii) {
+    const sec = plan.sections[si]; if (!sec || !sec.items[ii]) return;
+    const copy = clone(sec.items[ii]); copy.id = newId('i');
+    copy.title = (copy.title || 'Untitled') + ' copy';
+    sec.items.splice(ii + 1, 0, copy);
+    if (cur && cur.si === si && cur.ii > ii) cur = {...cur, ii:cur.ii + 1};
+    const kept = savePlan(); drawPlan();
+    status(kept ? 'Duplicated as “' + copy.title + '”. Edit it to make it your own.' : SAVE_FAIL);
+  }
+  function deleteItem(si, ii) {
+    const sec = plan.sections[si]; if (!sec || !sec.items[ii]) return;
+    const gone = sec.items[ii];
+    if (!confirm('Delete “' + (gone.title || 'Untitled') + '” from ' + sec.name + '? You can undo straight after.')) return;
+    const before = clone(plan), beforeCur = cur ? {...cur} : null;
+    const wasLive = clearLiveIf(gone);
+    sec.items.splice(ii, 1);
+    if (!wasLive && cur && cur.si === si && cur.ii > ii) cur = {...cur, ii:cur.ii - 1};
+    if (editing && editing.si === si && editing.ii === ii) { $('editor').hidden = true; editing = null; }
+    const kept = savePlan(); drawPlan();
+    if (kept) planUndo('Deleted “' + (gone.title || 'Untitled') + '”' + (wasLive ? ' and cleared it from the screens.' : '.'), before, beforeCur);
+    else status(SAVE_FAIL);
+  }
+  // One tap removes the whole layout (e.g. the old default sections) without
+  // touching saved shows. Confirm first; Undo restores plan + live slide.
+  function clearPlan() {
+    if (!plan.sections.length) { status('The plan is already blank. Tap + Section to build your layout.'); return; }
+    const n = planItems(), secs = plan.sections.length;
+    if (!confirm('Clear the whole service plan? This removes ' + secs + ' section' + (secs === 1 ? '' : 's') +
+      (n ? ' and ' + n + ' item' + (n === 1 ? '' : 's') : '') +
+      ' from the plan on screen. Saved shows are not changed. You can undo straight after.')) return;
+    const before = clone(plan), beforeCur = cur ? {...cur} : null;
+    const beforeLive = {show:S.show, annShow:S.annShow, slideShow:S.slideShow, next:S.next};
+    const beforeShowId = currentShowId, beforeBase = planBase, beforeName = $('show-name').value;
+    plan = {sections:[]}; cur = null; S.next = '';
+    S.show = false; S.annShow = false; S.slideShow = false;
+    if (editing) { $('editor').hidden = true; editing = null; }
+    const kept = savePlan(); drawPlan(); changed();
+    if (!kept) { status(SAVE_FAIL); return; }
+    status('Plan cleared — a blank layout. Tap + Section to build it your way. Saved shows are unchanged.', {label:'Undo', fn:() => {
+      plan = before; cur = beforeCur; currentShowId = beforeShowId; planBase = beforeBase;
+      $('show-name').value = beforeName;
+      S.show = beforeLive.show; S.annShow = beforeLive.annShow; S.slideShow = beforeLive.slideShow; S.next = beforeLive.next;
+      const k2 = savePlan(); drawPlan(); changed();
+      status(k2 ? 'Undone — the plan is back as it was.' : SAVE_FAIL);
+    }});
+  }
   let dragData = null;
   $('plan').addEventListener('dragstart', e => {
     const item = e.target.closest('[data-item]'), head = e.target.closest('[data-sec-head]');
@@ -2222,6 +2350,10 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     const dn = e.target.closest('[data-down]'); if (dn) { const [si, ii] = dn.dataset.down.split(',').map(Number); moveItemStep(si, ii, 1); return; }
     const su = e.target.closest('[data-sec-up]'); if (su) { moveSection(+su.dataset.secUp, +su.dataset.secUp - 1); return; }
     const sd = e.target.closest('[data-sec-down]'); if (sd) { moveSection(+sd.dataset.secDown, +sd.dataset.secDown + 1); return; }
+    const sr = e.target.closest('[data-sec-rename]'); if (sr) { renameSection(+sr.dataset.secRename); return; }
+    const sdel = e.target.closest('[data-sec-del]'); if (sdel) { deleteSection(+sdel.dataset.secDel); return; }
+    const dup = e.target.closest('[data-dup]'); if (dup) { const [si, ii] = dup.dataset.dup.split(',').map(Number); duplicateItem(si, ii); return; }
+    const idel = e.target.closest('[data-item-del]'); if (idel) { const [si, ii] = idel.dataset.itemDel.split(',').map(Number); deleteItem(si, ii); return; }
     const g = e.target.closest('[data-go]'); if (g) { const [si, ii, k] = g.dataset.go.split(',').map(Number); showPlan(si, ii, k); return; }
     const ed = e.target.closest('[data-edit]'); if (ed) { const [si, ii] = ed.dataset.edit.split(',').map(Number); openEditor(si, ii); }
   };
@@ -2295,11 +2427,12 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   };
   $('show-new').onclick = () => {
     if (!confirmDiscard('Start a new blank show')) return;
-    plan = {sections:SECTIONS.map(name => ({name, items:[]}))};
-    currentShowId = ''; planBase = ''; cur = null; S.next = '';
+    plan = {sections:[]};
+    currentShowId = ''; planBase = JSON.stringify(plan); cur = null; S.next = '';
+    S.show = false; S.annShow = false; S.slideShow = false;
     $('show-name').value = '';
     const kept = savePlan(); drawPlan(); changed();
-    status(kept ? 'New blank show. Add items, then name it and press “Save show”.' : SAVE_FAIL);
+    status(kept ? 'New blank show — no default sections. Tap + Section to build your layout, then + Add for slides.' : SAVE_FAIL);
   };
   $('showlist').onclick = e => {
     const load = e.target.closest('[data-show-load]');
@@ -2403,7 +2536,8 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     const add = e.target.closest('[data-song-add]');
     if (add) {
       const s = songs.find(x => x.id === add.dataset.songAdd); if (!s) return;
-      const sec = plan.sections.find(x => x.name === 'Worship') || plan.sections[0];
+      const sec = plan.sections[0];
+      if (!sec) { status('Add a section to the plan first — tap + Section in the Plan tab.'); return; }
       sec.items.push({id:newId('i'), type:'song', title:s.title, text:s.text, songId:s.id});
       savePlan(); drawPlan();
       status('Added “' + s.title + '” to ' + sec.name + ' in this show. Drag it to move it, or tap its slides in the grid.');
@@ -2501,7 +2635,9 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     $('ed-del').hidden = !editing; $('ed-img').value = ''; edType();
     $('editor').hidden = false; $('ed-title').focus();
   }
-  $('pl-add').onclick = () => openEditor();
+  $('pl-addsec').onclick = addSection;
+  $('pl-clear').onclick = clearPlan;
+  $('pl-add').onclick = () => { if (!plan.sections.length) { status('Add a section first — tap + Section.'); return; } openEditor(); };
   $('ed-cancel').onclick = () => { $('editor').hidden = true; };
   $('ed-del').onclick = () => { if (!editing) return;
     const {si, ii} = editing;

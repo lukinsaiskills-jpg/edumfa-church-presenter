@@ -820,3 +820,56 @@ input[type=color]{width:72px;height:40px}
 .slide.design .spanel{max-height:none}
 .slide-thumb .thumb-dlines{-webkit-line-clamp:2}
 .slide-thumb .thumb-dline{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ---------- livestream + plan + recognition fixes (Build 2026-12-24) ----------
+   HARD GUARD: a livestream / see-through overlay stage must NEVER show a
+   full-screen designed slide over the camera, whatever classes a slide
+   carries. Announcements and every Plan slide kind stay in the lower-third;
+   the design background layer stays hidden; a picture slide shows as a
+   contained thumbnail with its title beside it instead of covering (or
+   silently vanishing from) the stream. */
+.stage[data-role="stream"] .designbg,.stage[data-role="overlay"] .designbg{display:none!important}
+.stage[data-role="stream"] .ann,.stage[data-role="overlay"] .ann,
+.stage[data-role="stream"] .slide,.stage[data-role="overlay"] .slide{
+  inset:auto 4cqw 4cqh 4cqw!important;max-height:46cqh!important;padding:2.4cqh 3.6cqw!important;
+  border-radius:2cqh!important;overflow:hidden}
+.stage[data-role="stream"] .ann,.stage[data-role="overlay"] .ann{
+  background:var(--boxbg,rgba(10,10,20,.72));backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  align-items:stretch;text-align:left;transform:translateY(130%)}
+.stage[data-role="stream"] .ann.show,.stage[data-role="overlay"] .ann.show{transform:none}
+.stage[data-role="stream"] .ann .atitle,.stage[data-role="overlay"] .ann .atitle,
+.stage[data-role="stream"] .slide .stitle,.stage[data-role="overlay"] .slide .stitle{
+  font-size:calc(5cqh * var(--ts,1))!important;margin-bottom:1cqh!important;padding:0 .18em}
+.stage[data-role="stream"] .ann .atitle::after,.stage[data-role="overlay"] .ann .atitle::after,
+.stage[data-role="stream"] .slide .stitle::after,.stage[data-role="overlay"] .slide .stitle::after{display:none!important}
+.stage[data-role="stream"] .slide .spanel,.stage[data-role="overlay"] .slide .spanel{
+  height:auto!important;max-height:100%;padding:0!important;background:transparent!important;
+  border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.stage[data-role="stream"] .slide .sbody,.stage[data-role="overlay"] .slide .sbody{
+  font-size:calc(4.2cqh * var(--ts,1))!important;background:transparent!important;border:0!important;
+  padding:0!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.stage[data-role="stream"] .slide::before,.stage[data-role="overlay"] .slide::before,
+.stage[data-role="stream"] .slide::after,.stage[data-role="overlay"] .slide::after,
+.stage[data-role="stream"] .ann .adeco,.stage[data-role="overlay"] .ann .adeco{display:none!important}
+/* picture slide on the livestream: thumbnail + title in the lower-third */
+.stage[data-role="stream"] .slide.lower.pic.has-img,.stage[data-role="overlay"] .slide.lower.pic.has-img{
+  display:flex;flex-direction:row;align-items:center;gap:3cqw;text-align:left}
+.stage[data-role="stream"] .slide.lower.pic .simg,.stage[data-role="overlay"] .slide.lower.pic .simg{
+  display:block;position:relative;inset:auto;flex:none;width:34cqw;height:26cqh;object-fit:contain}
+.stage[data-role="stream"] .slide.lower.pic.has-img .spanel,.stage[data-role="overlay"] .slide.lower.pic.has-img .spanel{flex:1 1 auto;min-width:0}
+/* Plan customize: section + item row tools stay tappable in the narrow pane */
+.plan .item .mini{width:36px}
+.plan .item>button.drag{width:28px}
+.plan .sec>div:first-child>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plan .secbtns{flex:none}
+.plan .secbtns .secdel:hover{color:#ff8a8a}
+.plan-empty{border:1px dashed var(--line);border-radius:10px;color:var(--dim);font-size:14px;padding:14px 12px;margin-top:6px}
+
+/* Livestream misconfiguration warning: persistent, in the output row */
+.owarn{margin-top:8px;padding:10px 12px;border:1px solid rgba(255,176,32,.75);background:rgba(255,176,32,.14);color:#ffd98a;border-radius:10px;font-size:14px;line-height:1.45}
+.owarn b{color:#ffe9b8}
+/* Plan item rows: title gets its own line so it never truncates beside the
+   five row tools in the narrow pane; tools share the line below. */
+.plan .item{flex-wrap:wrap}
+.plan .item>button[data-go]{flex:1 1 calc(100% - 40px)}
+.plan .item .mini{flex:1 1 44px;width:auto}

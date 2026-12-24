@@ -146,8 +146,11 @@ Revelation:revelation,revelations:rev,re,rv`;
         if(mode==='spoken'){
           const said=/chapter\s+\d+\s*$/.test(all);
           const after=t.slice(m.index+all.length).trim();
-          // a chapter alone fires only once the phrase has finished
+          // A chapter alone fires only once the phrase has finished, and
+          // (unless "chapter" was actually said) only at the end of the
+          // phrase: "we sang psalm 23 today" is a song, not a reading.
           if(!final&&!after)continue;
+          if(!said&&after)continue;
           if(!said&&COMMON.has(NAMES[b].replace(/^\d /,'')))continue;
         }
         v1=1;chapterOnly=true;ve=null;

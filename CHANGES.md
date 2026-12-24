@@ -4,6 +4,91 @@ Fixes for the top issues in `edumfa-church-presenter-review.md` (2026-12-19).
 The original clone was not modified and nothing was pushed to GitHub.
 No licence was added — that decision is still the owner's to make (see below).
 
+## Update — blank customizable plan (Build 2026-12-24 · blank customizable plan)
+
+User clarification: the service plan should not have any
+default — everything customizable, with the ability to remove
+and add what you don't like in the layout. Their screenshot
+also confirmed the output named "Livestream" was set to
+"Presentation (backdrop + verses)".
+
+- **No default service plan.** A fresh start (no saved plan)
+  opens with an empty Plan: no Opening/Worship/Announcements/
+  Scripture/Sermon/Closing sections, no sample Welcome /
+  Amazing Grace / Psalm / sermon-notes items. The empty state
+  guides: + Section to build your layout, + Add for slides;
+  the slide grid empty state says the same. **New blank** is
+  truly blank (zero sections, not six empty defaults).
+- **Existing saved plans/shows are not wiped.** They load
+  exactly as saved. A new **Clear plan** button removes the
+  whole layout on screen in one tap — it confirms first
+  (section/item counts), clears any live plan slide, offers
+  Undo (plan, live position and show link restored), and
+  never changes saved shows.
+- **Everything customizable:** add/rename/delete/reorder
+  sections, add/duplicate/delete/reorder items, zero-section
+  plan works in the editor, slide grid, shows save/load,
+  export/import, apply-to-all (plain "no slides yet" message)
+  and Next/Prev (plain empty-plan guidance, no errors).
+  Adding a song from the library goes to your first section —
+  no assumed "Worship" section.
+- **Livestream warning is unmissable:** an output named
+  "Livestream" set to a full-screen show now carries a
+  persistent warning inside its Outputs row (not just a
+  passing status line), updating live when the name or Shows
+  choice changes. The livestream lower-third hard guard and
+  "Bible verses only" recognition from the previous build
+  are unchanged.
+- Saved data and settings are preserved. Asset version
+  `20261224-blank-customizable-plan`, service worker cache
+  `church-presenter-v30`, build stamp
+  "Build 2026-12-24 · blank customizable plan".
+
+## Update — livestream + plan + recognition fixes (Build 2026-12-24 · livestream + plan + recognition fixes)
+
+User report: the Livestream preview showed a full-screen welcome
+slide filling the whole frame; the Plan side should let the
+operator remove and customize what they don't need; and voice
+recognition should pick only Bible scriptures.
+
+- **Livestream hard guard.** A livestream (or see-through overlay)
+  stage can never show a full-screen designed slide over the
+  camera, whatever classes a slide carries: announcements, Plan
+  text, songs and sermon notes are forced into the readable
+  lower-third (detail lines included, auto-fit), the design
+  background layer is hidden there, and a picture slide shows as
+  a contained thumbnail with its title in the lower-third instead
+  of covering the stream or silently vanishing. Verse
+  side-by-side/lower behaviour is unchanged, and presentation,
+  center and side screens keep their full-screen designs. If an
+  output named "Livestream" is set to a full-screen show in the
+  Outputs list, the app now warns plainly instead of letting it
+  happen by accident.
+- **Plan customize/remove.** Add your own sections (+ Section),
+  rename any section (✎), delete any section (✕, confirms with
+  the item count when it has items), and duplicate (⧉) or delete
+  (✕) items straight from their plan row. Default/empty sections
+  are removable too, and a plan with zero sections loads, saves
+  and shows a clear empty state (+ Section / + Add guidance).
+  Destructive edits offer Undo in the status line; deleting the
+  slide or section on screen clears the screens. Drag reorder,
+  the editor's actual-section picker, shows save/load and
+  export/import all keep working with custom/zero sections.
+- **Recognition picks only Bible scriptures** in the default
+  "Bible verses only" listening mode: scripture references,
+  "verse 7" follow-ups in the chapter on screen, "next verse"
+  navigation and read-aloud paging act; sermon topic/points,
+  song/notes following and announcement AI never trigger from
+  that mode. They live in their own "Sermon points" and
+  "Announcements (AI)" modes, chosen on purpose. Chapter-only
+  references no longer fire mid-sentence ("we sang psalm 23
+  today" is a song, not a reading), and a false-positive/true-
+  reference corpus is covered in the test suite.
+- Saved data and settings are preserved. Asset version
+  `20261224-livestream-plan-recognition`, service worker cache
+  `church-presenter-v29`, build stamp
+  "Build 2026-12-24 · livestream + plan + recognition fixes".
+
 ## Update — screen sync fix (Build 2026-12-23 · screen sync fix)
 
 Bug report: the presenting screen did not match the control centre —

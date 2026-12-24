@@ -246,7 +246,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   ok('SW skipWaiting + clients.claim', sw.includes('skipWaiting') && sw.includes('clients.claim'));
   ok('SW registered updateViaCache none + update check', app.includes("updateViaCache:'none'") && app.includes('reg.update()'));
   ok('update notice, no forced reload', app.includes('updatenotice') && app.includes('Refresh now') && !app.includes('controllerchange\', () => location.reload'));
-  ok('build stamp in HTML and JS agree', html.includes('Build 2026-12-23') && app.includes("const BUILD = 'Build 2026-12-23"));
+  ok('build stamp in HTML and JS agree', html.includes('Build 2026-12-24') && app.includes("const BUILD = 'Build 2026-12-24"));
   ok('build stamp elements present', (html.match(/class="build-stamp"/g) || []).length >= 2);
   // update-notice guard logic (real function from app.js)
   const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
@@ -291,7 +291,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   ok('invalid backdrop files rejected on add + replace', app.includes('isBgFile') && app.includes('was not replaced'));
   ok('user backdrops persisted + restored', app.includes("store.set('userBgs'") && app.includes("store.get('userBgs', [])") && app.includes("idb.put('bg:' + f._id, f)") && app.includes("store.set('bgFile'"));
   ok('media playlist remove persists', app.includes('const removeMedia') && app.includes("idb.del('m:' + f._id)") && app.includes('saveMedia()'));
-  ok('build stamp present', html.includes('Build 2026-12-23'));
+  ok('build stamp present', html.includes('Build 2026-12-24'));
   ok('docs mention backdrop replace/delete', readme.includes('⇄') && startHere.includes('replace it'));
 }
 
@@ -328,8 +328,8 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
 {
   const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  ok('build stamp moved on from presentation bundle', !html.includes('· presentation bundle') && html.includes('Build 2026-12-23'));
-  ok('SW cache + assets versioned (see overlays section)', /church-presenter-v2\d/.test(sw));
+  ok('build stamp moved on from presentation bundle', !html.includes('· presentation bundle') && html.includes('Build 2026-12-24'));
+  ok('SW cache + assets versioned (see overlays section)', /church-presenter-v\d+/.test(sw));
   // song lyric splitting, exercised for real
   const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
   const sb = {}; vm.createContext(sb);
@@ -366,7 +366,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   ok('song library UI in Plan tab', html.includes('id="songlist"') && html.includes('id="song-search"') && html.includes('id="songform"') && html.includes('[Chorus]'));
   ok('songs persisted', app.includes("localStorage.setItem('cp.songs'") && app.includes("store.get('songs', [])"));
   ok('song search by title/lyric', app.includes('s.text.toLowerCase().includes(q)'));
-  ok('add song to show (Worship section)', app.includes('data-song-add') && app.includes("x.name === 'Worship'") && app.includes('songId:s.id'));
+  ok('add song to show (first custom section)', app.includes('data-song-add') && app.includes('const sec = plan.sections[0];') && app.includes('songId:s.id'));
   ok('song edit/duplicate/delete', app.includes('data-song-edit') && app.includes('data-song-dup') && app.includes('data-song-del') && app.includes("confirm('Delete “' + s.title + '” from the song library?"));
   ok('library edit updates song in show', app.includes('it.songId === s.id'));
   ok('no bundled copyrighted lyrics / no online lyric fetch', !/fetch\([^)]*lyric/i.test(app) && html.includes('No songs saved yet') === false && app.includes('No songs saved yet'));
@@ -382,7 +382,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   ok('load/duplicate/rename/delete shows', app.includes('data-show-load') && app.includes('data-show-dup') && app.includes('data-show-rename') && app.includes('data-show-del'));
   ok('unsaved-changes confirm before load/new/import', app.includes('function confirmDiscard') || app.includes('const confirmDiscard'));
   ok('show export/import JSON validated', app.includes("kind:'church-presenter-show'") && app.includes('cleanPlanData(data && data.plan ? data.plan : data)'));
-  ok('existing plan data migrated, not discarded', app.includes("cleanPlanData(store.get('plan', null)) || clone(sample)"));
+  ok('existing plan data migrated, not discarded; fresh start blank', app.includes("cleanPlanData(store.get('plan', null)) || {sections:[]}"));
   ok('docs mention presentation bundle', readme.includes('Slide grid') && readme.includes('Song library') && startHere.includes('Song library'));
 }
 
@@ -390,8 +390,8 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
 {
   const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  ok('build stamp moved on from overlays + templates', !html.includes('· overlays + templates') && html.includes('Build 2026-12-23'));
-  ok('SW cache + assets versioned (see interface fixes section)', /church-presenter-v2\d/.test(sw));
+  ok('build stamp moved on from overlays + templates', !html.includes('· overlays + templates') && html.includes('Build 2026-12-24'));
+  ok('SW cache + assets versioned (see interface fixes section)', /church-presenter-v\d+/.test(sw));
   // pure helpers exercised for real
   const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
   const grabConst = name => { const i = app.indexOf('const ' + name); const j = app.indexOf('\n];', i); return app.slice(i, j + 3); };
@@ -458,8 +458,8 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
 {
   const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  ok('build stamp moved on from interface fixes', !html.includes('· interface fixes') && html.includes('Build 2026-12-23 · screen sync fix'));
-  ok('SW cache + assets versioned (see timer overlay section)', /church-presenter-v2\d/.test(sw));
+  ok('build stamp moved on from interface fixes', !html.includes('· interface fixes') && html.includes('Build 2026-12-24 · blank customizable plan'));
+  ok('SW cache + assets versioned (see timer overlay section)', /church-presenter-v\d+/.test(sw));
   // 1. bottom shade anchors to the bottom with a soft gradient
   ok('bottom shade anchored bottom, soft gradient', css.includes('.ovl>.ovl-scrim-bottom{top:auto;bottom:0') && css.includes('linear-gradient(to top,rgba(0,0,0,.85) 0%,rgba(0,0,0,.45) 45%,transparent 100%)'));
   ok('top shade anchored top, soft gradient', css.includes('.ovl>.ovl-scrim-top{bottom:auto;top:0'));
@@ -542,8 +542,8 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
   const changes = fs.readFileSync(path.join(root, 'CHANGES.md'), 'utf8');
-  ok('build stamp moved on from timer overlay', !html.includes('· timer overlay</span>') && html.includes('Build 2026-12-23 · screen sync fix'));
-  ok('SW cache + assets versioned (see slide designs section)', /church-presenter-v2\d/.test(sw));
+  ok('build stamp moved on from timer overlay', !html.includes('· timer overlay</span>') && html.includes('Build 2026-12-24 · blank customizable plan'));
+  ok('SW cache + assets versioned (see slide designs section)', /church-presenter-v\d+/.test(sw));
   // pure helpers exercised for real
   const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
   const sb = {}; vm.createContext(sb);
@@ -619,12 +619,11 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
   const changes = fs.readFileSync(path.join(root, 'CHANGES.md'), 'utf8');
-  ok('build stamp is screen sync fix', html.includes('Build 2026-12-23 · screen sync fix') &&
-     app.includes("const BUILD = 'Build 2026-12-23 · screen sync fix'") &&
-     app.includes("const ASSET_V = '20261223-screen-sync-fix'"));
-  ok('SW v28 + screen-sync-fix assets', sw.includes('church-presenter-v28') &&
-     sw.includes('?v=20261223-screen-sync-fix') && html.includes('css/app.css?v=20261223-screen-sync-fix') &&
-     html.includes('js/app.js?v=20261223-screen-sync-fix'));
+  ok('build stamp moved on from screen sync fix', !html.includes('· screen sync fix</span>') &&
+     html.includes('Build 2026-12-24 · blank customizable plan'));
+  ok('SW v30 + blank-customizable-plan assets', sw.includes('church-presenter-v30') &&
+     sw.includes('?v=20261224-blank-customizable-plan') && html.includes('css/app.css?v=20261224-blank-customizable-plan') &&
+     html.includes('js/app.js?v=20261224-blank-customizable-plan'));
   const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
   const grabConst = name => { const i = app.indexOf('const ' + name); const j = app.indexOf('\n];', i); return app.slice(i, j + 3); };
   const sb = {escH: x => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;')}; vm.createContext(sb);
@@ -950,6 +949,137 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   ok('docs mention screen sync fix', readme.includes('screen sync fix') &&
      changes.includes('Update — screen sync fix (Build 2026-12-23 · screen sync fix)') &&
      startHere.includes('screen sync fix'));
+}
+
+
+// ---------- livestream + plan + recognition fixes (2026-12-24) ----------
+{
+  const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
+  const changes = fs.readFileSync(path.join(root, 'CHANGES.md'), 'utf8');
+  // Livestream hard guard: designed slides can never fill the stream frame
+  ok('stage carries its role for the livestream guard', app.includes('this.root.dataset.role = role;'));
+  ok('livestream design background layer hidden', css.includes('.stage[data-role="stream"] .designbg'));
+  ok('livestream slides forced to lower-third', css.includes('.stage[data-role="stream"] .ann') &&
+     css.includes('inset:auto 4cqw 4cqh 4cqw!important'));
+  ok('picture slide lower-third thumbnail', css.includes('.stage[data-role="stream"] .slide.lower.pic .simg') &&
+     app.includes("kind:'image', img:f") && app.includes("sl.kind === 'image' ? ' pic'"));
+  ok('livestream-named output full-screen warning', app.includes('/livestream/i.test(o.name)') &&
+     app.includes('not the livestream lower-third'));
+  // Plan customize: sections and items removable/customizable, zero sections ok
+  const sb2 = {window:{}, localStorage:{getItem:() => null, setItem:() => {}}, location:{protocol:'http:', hash:''}, document:{documentElement:{dataset:{}}}};
+  vm.createContext(sb2);
+  const grabFn = name => {
+    const m = app.match(new RegExp('function ' + name + '\\([\\s\\S]*?\\n}'));
+    if (!m) return null;
+    const s = {}; vm.createContext(s);
+    vm.runInContext('const BG_SRCS=[\'design\',\'service\',\'upload\'];const designOf=id=>null;' + m[0] + ';this.fn=' + name + ';', s);
+    return s.fn;
+  };
+  const cleanPlanData2 = grabFn('cleanPlanData');
+  ok('zero-section plan is valid', !!cleanPlanData2 && cleanPlanData2({sections:[]}) !== null &&
+     cleanPlanData2({sections:[]}).sections.length === 0);
+  ok('add section button + handler', html.includes('id="pl-addsec"') && app.includes('function addSection()'));
+  ok('rename/delete section controls', app.includes('data-sec-rename=') && app.includes('data-sec-del=') &&
+     app.includes('function renameSection(si)') && app.includes('function deleteSection(si)'));
+  ok('delete section confirms with item count', app.includes("section and its ' + n + ' item"));
+  ok('duplicate/delete item from plan row', app.includes('data-dup=') && app.includes('data-item-del=') &&
+     app.includes('function duplicateItem(si, ii)') && app.includes('function deleteItem(si, ii)'));
+  ok('destructive plan edits offer undo', app.includes('function planUndo(') && app.includes("{label:'Undo'"));
+  ok('empty plan state + guards', app.includes('This plan is blank') &&
+     app.includes('Add a section first') && app.includes('Add a section to the plan first'));
+  // Recognition: Bible verses only means scripture only
+  ok('scripture-only mode label', html.includes('<option value="sermon">Bible verses only</option>') &&
+     html.includes('<option value="points">Sermon points</option>'));
+  ok('points only in points mode', app.includes("else if (mode() === 'points') { follow(t); sermonPoints(t); }") &&
+     !app.includes('const pt = sermonPoints(t)'));
+  ok('no song/notes following in scripture-only mode',
+     app.includes("if (mode() === 'sermon') { if (!command(t, false)) consider") &&
+     app.includes("else if (mode() === 'points') follow(t);"));
+  ok('spoken commands move verses only in scripture-only mode',
+     app.includes("const onPlan = mode() !== 'sermon'"));
+  // parser corpus: true references fire, ordinary speech does not
+  const corpus = [
+    ['psalm 23 verse 1', 'Psalm 23:1'],
+    ['romans 2:3-6', 'Romans 2:3–6'],
+    ['second timothy 3:16', '2 Timothy 3:16'],
+    ['open your bibles to psalm 23', 'Psalm 23'],
+    ['john chapter three sixteen', 'John 3:16'],
+    ['we sang psalm 23 today', null],
+    ['hebrews 11 is about faith', null],
+    ['genesis 1 in the beginning god created', null],
+    ['my first point is faith', null],
+    ['secondly god is good', null],
+    ['in summary we learned a lot', null],
+    ['the topic today is grace', null],
+    ['amazing grace how sweet the sound', null],
+    ['john said hello to james', null],
+    ['we have 3 kings in the story', null],
+    ['turn to page 23 verse 1', null],
+    ['chapter 3 verse 16', null],
+    ['acts 2', null],
+    ['numbers 3', null],
+    ['job 3', null],
+    ['timothy 3 16', null],
+    ['psalm 151 verse 1', null],
+    ['john 3 verse 99', null],
+  ];
+  for (const [text, want] of corpus) eq(`scripture-only parse "${text}"`, label(text, 'spoken'), want);
+  // version consistency
+  ok('build stamp 2026-12-24 everywhere',
+     app.includes("const BUILD = 'Build 2026-12-24 · blank customizable plan'") &&
+     app.includes("const ASSET_V = '20261224-blank-customizable-plan'") &&
+     html.includes('Build 2026-12-24 · blank customizable plan') &&
+     html.includes('css/app.css?v=20261224-blank-customizable-plan'));
+  ok('docs mention livestream + plan + recognition fixes',
+     readme.includes('livestream + plan + recognition fixes') &&
+     changes.includes('Update — livestream + plan + recognition fixes (Build 2026-12-24 · livestream + plan + recognition fixes)') &&
+     startHere.includes('livestream + plan + recognition fixes'));
+}
+
+
+// ---------- blank customizable plan (2026-12-24) ----------
+{
+  const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
+  const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  const changes = fs.readFileSync(path.join(root, 'CHANGES.md'), 'utf8');
+  // No default service plan anywhere in the shipped code
+  ok('no sample/default plan in app', !app.includes('clone(sample)') &&
+     !app.includes("const SECTIONS = ['Opening'") &&
+     !app.includes("title:'Welcome to our service'") &&
+     !app.includes("title:'Amazing Grace'"));
+  ok('fresh start is an empty plan', app.includes("cleanPlanData(store.get('plan', null)) || {sections:[]}"));
+  ok('New blank is truly blank (zero sections)', app.includes("plan = {sections:[]};") &&
+     app.includes('New blank show — no default sections'));
+  ok('empty plan + grid guidance', app.includes('This plan is blank — there is no default layout') &&
+     app.includes('Tap <b>+ Section</b> to build your own layout'));
+  // Clear plan: confirm, undo, saved shows untouched
+  ok('Clear plan button + handler', html.includes('id="pl-clear"') &&
+     app.includes('function clearPlan()') && app.includes("$('pl-clear').onclick = clearPlan;"));
+  ok('Clear plan confirms with counts', app.includes('Clear the whole service plan?') &&
+     app.includes('Saved shows are not changed'));
+  ok('Clear plan offers undo restoring plan', app.includes('Plan cleared — a blank layout') &&
+     app.includes('plan = before; cur = beforeCur; currentShowId = beforeShowId'));
+  ok('Clear plan already-blank message', app.includes('The plan is already blank'));
+  // Zero-section flows stay safe
+  ok('Next/Prev on empty plan guides, no error', app.includes('The plan is empty. Tap + Section'));
+  ok('apply-to-all on empty plan guides', app.includes('There are no slides in this show yet.'));
+  ok('song add uses first custom section, no assumed Worship',
+     app.includes('const sec = plan.sections[0];') &&
+     !app.includes("plan.sections.find(x => x.name === 'Worship')"));
+  // Livestream misconfiguration warning is persistent in the row
+  ok('persistent livestream warning in output row', app.includes('function refreshOutputWarnings()') &&
+     app.includes('class="owarn" role="alert"') && app.includes('${livestreamWarn(o)}') &&
+     css.includes('.owarn{'));
+  ok('warning updates on name + Shows change',
+     (app.match(/refreshOutputWarnings\(\);/g) || []).length >= 2);
+  // version + docs
+  ok('blank customizable plan version everywhere',
+     app.includes("const BUILD = 'Build 2026-12-24 · blank customizable plan'") &&
+     sw.includes('church-presenter-v30') && sw.includes('?v=20261224-blank-customizable-plan'));
+  ok('docs mention blank customizable plan + clear plan',
+     readme.includes('Blank customizable plan') && readme.includes('Clear plan') &&
+     changes.includes('Update — blank customizable plan (Build 2026-12-24 · blank customizable plan)') &&
+     startHere.includes('blank customizable plan') && startHere.includes('Clear plan'));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

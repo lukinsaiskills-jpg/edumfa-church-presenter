@@ -138,6 +138,46 @@ In Notices, tap an announcement template (Welcome, Offering, Prayer
 and more) to fill in the words and design, edit them, then Show or
 Save. "Save as my template" keeps your own design for next time.
 
+Blank customizable plan
+-----------------------
+(blank customizable plan)
+There is no default service plan. A fresh start opens with an
+empty Plan - no Opening/Worship/Sermon sections and no sample
+slides - and "New blank" is truly blank too. Build your own
+layout: + Section adds a section (name it whatever you like),
++ Add puts slides in it. Rename, delete or reorder sections
+and items at any time; you can delete every section.
+
+If your plan still shows the old default layout, tap
+"Clear plan" to remove it all in one go. It asks first,
+offers Undo, and does not change your saved shows. Plans and
+shows you saved before are kept until you clear or change
+them yourself.
+
+Livestream, plan sections and listening modes
+----------------------------------------------
+(livestream + plan + recognition fixes)
+The livestream never gets a full-screen slide: announcements,
+songs, notes and text slides show along the bottom over the
+camera, and a picture slide shows as a small picture with its
+title along the bottom. If an output named "Livestream" is set
+to a full-screen show in the Outputs list, the app warns you -
+set Shows back to "Livestream (camera + verses)" for the camera
+with a lower-third.
+
+In the Plan tab you can remove and customize what you don't
+need: + Section adds your own section, the pencil renames a
+section, x deletes a section (it asks first if it has items),
+and each item row has duplicate and delete buttons. Deleting
+offers Undo in the status line. You can delete every section
+if you like - + Section brings one back.
+
+Listening for "Bible verses only" picks up scripture references
+and nothing else: sermon points, topics and ordinary speech are
+ignored. To pick up sermon points, choose "Sermon points" in
+Listening for; for AI announcement slides, choose
+"Announcements (AI)".
+
 If something looks wrong
 ------------------------
 - Buttons do nothing / Bible will not load: you are probably opening
