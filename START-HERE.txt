@@ -138,6 +138,15 @@ In Notices, tap an announcement template (Welcome, Offering, Prayer
 and more) to fill in the words and design, edit them, then Show or
 Save. "Save as my template" keeps your own design for next time.
 
+Wording fix
+-----------
+(wording fix)
+Slide kickers no longer repeat the headline: the welcome
+slide reads "Good to see you / Welcome to ..." instead of
+"You are welcome / Welcome to our service". If your own
+title already contains the kicker words, the kicker is
+hidden automatically - your words are never changed.
+
 Blank customizable plan
 -----------------------
 (blank customizable plan)

@@ -4,6 +4,24 @@ Fixes for the top issues in `edumfa-church-presenter-review.md` (2026-12-19).
 The original clone was not modified and nothing was pushed to GitHub.
 No licence was added — that decision is still the owner's to make (see below).
 
+## Update — wording fix (Build 2026-12-24 · wording fix)
+
+User report: the welcome slide read "YOU ARE WELCOME /
+WELCOME TO REBEKAH Temple" — the kicker repeated the
+headline.
+
+- Welcome kicker is now "Good to see you"; Special programme
+  ("Mark your calendar") and Prayer ("Seeking God together")
+  corrected the same way after auditing every template.
+- A guard drops any kicker whose meaningful words already
+  appear in the operator's own title (announcements, Plan
+  text/notes slides, livestream lower-third), so wording can
+  never read doubled. Saved text itself is unchanged.
+- Saved data and settings are preserved. Asset version
+  `20261224-wording-fix`, service worker cache
+  `church-presenter-v31`, build stamp
+  "Build 2026-12-24 · wording fix".
+
 ## Update — blank customizable plan (Build 2026-12-24 · blank customizable plan)
 
 User clarification: the service plan should not have any

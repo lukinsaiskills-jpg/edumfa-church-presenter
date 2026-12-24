@@ -395,6 +395,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   // pure helpers exercised for real
   const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
   const grabConst = name => { const i = app.indexOf('const ' + name); const j = app.indexOf('\n];', i); return app.slice(i, j + 3); };
+  const changes = fs.readFileSync(path.join(root, 'CHANGES.md'), 'utf8');
   const sb = {}; vm.createContext(sb);
   const ovlDefault = app.slice(app.indexOf('const OVL_DEFAULT'), app.indexOf('};', app.indexOf('const OVL_DEFAULT')) + 2);
   const annTplFn = app.slice(app.indexOf('const annTemplate'), app.indexOf('function cleanAnn'));
@@ -441,7 +442,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   ok('saved announcements remember design', app.includes('const form = () => cleanAnn(') && app.includes('annTpl = a.tpl'));
   ok('custom templates persisted + deletable', app.includes("localStorage.setItem('cp.annTemplates'") && app.includes('data-anntpl-del'));
   ok('template design renders on outputs', app.includes("' tpl tpl-' + atpl.id") && app.includes("setProperty('--ann-acc'") && css.includes('.ann.design .adeco') && css.includes('.ann.design .akick'));
-  ok('template kicker replaces Announcement label', app.includes('this.akick.textContent = atpl ? atpl.kick'));
+  ok('template kicker replaces Announcement label', app.includes('this.akick.textContent = cleanKicker(atpl ? atpl.kick'));
   ok('livestream lower-third design variant', css.includes('.ann.lower[class*="design-"]'));
   ok('plan announcements carry template', app.includes('tpl:it.tpl') && app.includes('out.tpl = it.tpl'));
   ok('slide grid thumbnail design look', app.includes('design-thumb') && css.includes('.slide-thumb.design-thumb'));
@@ -458,7 +459,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
 {
   const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  ok('build stamp moved on from interface fixes', !html.includes('· interface fixes') && html.includes('Build 2026-12-24 · blank customizable plan'));
+  ok('build stamp moved on from interface fixes', !html.includes('· interface fixes') && html.includes('Build 2026-12-24 · wording fix'));
   ok('SW cache + assets versioned (see timer overlay section)', /church-presenter-v\d+/.test(sw));
   // 1. bottom shade anchors to the bottom with a soft gradient
   ok('bottom shade anchored bottom, soft gradient', css.includes('.ovl>.ovl-scrim-bottom{top:auto;bottom:0') && css.includes('linear-gradient(to top,rgba(0,0,0,.85) 0%,rgba(0,0,0,.45) 45%,transparent 100%)'));
@@ -542,7 +543,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
   const changes = fs.readFileSync(path.join(root, 'CHANGES.md'), 'utf8');
-  ok('build stamp moved on from timer overlay', !html.includes('· timer overlay</span>') && html.includes('Build 2026-12-24 · blank customizable plan'));
+  ok('build stamp moved on from timer overlay', !html.includes('· timer overlay</span>') && html.includes('Build 2026-12-24 · wording fix'));
   ok('SW cache + assets versioned (see slide designs section)', /church-presenter-v\d+/.test(sw));
   // pure helpers exercised for real
   const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
@@ -620,10 +621,10 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
   const changes = fs.readFileSync(path.join(root, 'CHANGES.md'), 'utf8');
   ok('build stamp moved on from screen sync fix', !html.includes('· screen sync fix</span>') &&
-     html.includes('Build 2026-12-24 · blank customizable plan'));
-  ok('SW v30 + blank-customizable-plan assets', sw.includes('church-presenter-v30') &&
-     sw.includes('?v=20261224-blank-customizable-plan') && html.includes('css/app.css?v=20261224-blank-customizable-plan') &&
-     html.includes('js/app.js?v=20261224-blank-customizable-plan'));
+     html.includes('Build 2026-12-24 · wording fix'));
+  ok('SW v31 + wording-fix assets', sw.includes('church-presenter-v31') &&
+     sw.includes('?v=20261224-wording-fix') && html.includes('css/app.css?v=20261224-wording-fix') &&
+     html.includes('js/app.js?v=20261224-wording-fix'));
   const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
   const grabConst = name => { const i = app.indexOf('const ' + name); const j = app.indexOf('\n];', i); return app.slice(i, j + 3); };
   const sb = {escH: x => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;')}; vm.createContext(sb);
@@ -1026,10 +1027,10 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   for (const [text, want] of corpus) eq(`scripture-only parse "${text}"`, label(text, 'spoken'), want);
   // version consistency
   ok('build stamp 2026-12-24 everywhere',
-     app.includes("const BUILD = 'Build 2026-12-24 · blank customizable plan'") &&
-     app.includes("const ASSET_V = '20261224-blank-customizable-plan'") &&
-     html.includes('Build 2026-12-24 · blank customizable plan') &&
-     html.includes('css/app.css?v=20261224-blank-customizable-plan'));
+     app.includes("const BUILD = 'Build 2026-12-24 · wording fix'") &&
+     app.includes("const ASSET_V = '20261224-wording-fix'") &&
+     html.includes('Build 2026-12-24 · wording fix') &&
+     html.includes('css/app.css?v=20261224-wording-fix'));
   ok('docs mention livestream + plan + recognition fixes',
      readme.includes('livestream + plan + recognition fixes') &&
      changes.includes('Update — livestream + plan + recognition fixes (Build 2026-12-24 · livestream + plan + recognition fixes)') &&
@@ -1073,13 +1074,43 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   ok('warning updates on name + Shows change',
      (app.match(/refreshOutputWarnings\(\);/g) || []).length >= 2);
   // version + docs
-  ok('blank customizable plan version everywhere',
-     app.includes("const BUILD = 'Build 2026-12-24 · blank customizable plan'") &&
-     sw.includes('church-presenter-v30') && sw.includes('?v=20261224-blank-customizable-plan'));
+  ok('wording fix version everywhere',
+     app.includes("const BUILD = 'Build 2026-12-24 · wording fix'") &&
+     sw.includes('church-presenter-v31') && sw.includes('?v=20261224-wording-fix'));
   ok('docs mention blank customizable plan + clear plan',
      readme.includes('Blank customizable plan') && readme.includes('Clear plan') &&
      changes.includes('Update — blank customizable plan (Build 2026-12-24 · blank customizable plan)') &&
      startHere.includes('blank customizable plan') && startHere.includes('Clear plan'));
+}
+
+// ---------- wording fix: no doubled kicker (2026-12-24) ----------
+{
+  const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
+  const grabConst = name => { const i = app.indexOf('const ' + name); const j = app.indexOf('\n];', i); return app.slice(i, j + 3); };
+  const changes = fs.readFileSync(path.join(root, 'CHANGES.md'), 'utf8');
+  const sb = {}; vm.createContext(sb);
+  vm.runInContext(grab('cleanKicker') + '\n' + grabConst('ANN_TEMPLATES') +
+    '\nglobalThis.cleanKicker=cleanKicker;globalThis.ANN_TEMPLATES=ANN_TEMPLATES;', sb);
+  // every template kicker reads cleanly over its own headline
+  ok('no template kicker repeats its headline',
+     sb.ANN_TEMPLATES.every(t => sb.cleanKicker(t.kick, t.title) === t.kick));
+  eq('welcome kicker is not doubled', sb.ANN_TEMPLATES.find(t => t.id === 'welcome').kick, 'Good to see you');
+  eq('event kicker is not doubled', sb.ANN_TEMPLATES.find(t => t.id === 'event').kick, 'Mark your calendar');
+  ok('no "You are welcome" kicker left in app', !app.includes('You are welcome'));
+  // guard: operator titles that already contain the kicker words
+  eq('guard drops doubled welcome kicker', sb.cleanKicker('You are welcome', 'Welcome to our service'), '');
+  eq('guard drops exact repeat', sb.cleanKicker('Special programme', 'Special programme'), '');
+  eq('guard drops sermon-notes repeat', sb.cleanKicker('Sermon notes', 'Sermon notes'), '');
+  eq('guard drops announcement repeat', sb.cleanKicker('Announcement', 'Announcement Sunday'), '');
+  eq('guard keeps clean kicker', sb.cleanKicker('Good to see you', 'Welcome to Rebekah Temple'), 'Good to see you');
+  eq('guard keeps giving kicker', sb.cleanKicker('Giving', 'Offering time'), 'Giving');
+  // guard wired into announcement + slide rendering (covers livestream lower-third)
+  ok('announcement kicker guarded', app.includes('cleanKicker(atpl ? atpl.kick'));
+  ok('slide kicker guarded', app.includes('cleanKicker(sl.kicker, sl.title)'));
+  ok('plan welcome kicker wording', app.includes("kicker:/welcome/i.test(it.title || '') ? 'Good to see you'"));
+  ok('docs mention wording fix', readme.includes('Wording fix') &&
+     changes.includes('Update — wording fix (Build 2026-12-24 · wording fix)') &&
+     startHere.includes('wording fix'));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

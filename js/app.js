@@ -3,8 +3,8 @@
 // version actually loaded (browsers and the service worker can cache the old one).
 // Bump ASSET_V with every release: it cache-busts css/js/data URLs in index.html,
 // loadBibleData() and the service worker precache list (keep all three in step).
-const BUILD = 'Build 2026-12-24 · blank customizable plan';
-const ASSET_V = '20261224-blank-customizable-plan';
+const BUILD = 'Build 2026-12-24 · wording fix';
+const ASSET_V = '20261224-wording-fix';
 const $ = id => document.getElementById(id);
 const escH = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let lastSaveWarnAt = 0;
@@ -295,6 +295,19 @@ function accentTitle(title) {
   if (words.length < 2) return escH(title || '');
   return escH(words.slice(0, -1).join(' ')) + ' <span class="accword">' + escH(words[words.length - 1]) + '</span>';
 }
+// A kicker must never repeat the headline ("YOU ARE WELCOME" over
+// "Welcome to our service" reads doubled). If any meaningful kicker word
+// already appears in the title, the kicker is dropped — the operator's
+// own saved words are never changed.
+function cleanKicker(kick, title) {
+  const stop = new Set(['you','are','the','a','an','to','of','us','let','with','and','our','your','we','is','it','in','on','for']);
+  const stem = w => w.replace(/'s$/, '').replace(/(ing|ed|es|er|s)$/, '');
+  const words = t => String(t || '').toLowerCase().replace(/[^a-z0-9' ]/g, ' ').split(/\s+/)
+    .filter(w => w && !stop.has(w)).map(stem).filter(w => w.length > 2);
+  const titleWords = new Set(words(title));
+  if (!kick || words(kick).some(w => titleWords.has(w))) return '';
+  return String(kick);
+}
 
 // Announcement templates (Notices): ready-made wording. Picking one fills
 // the form with sensible starting words and selects its slide design; the
@@ -303,13 +316,13 @@ function accentTitle(title) {
 // design get the template's design (or a guessed one) automatically.
 const ANN_TEMPLATES = [
   {id:'classic', name:'Blank / classic', design:'classic', kick:'Announcement', accent:'#ffd23f', accent2:'#f59e0b', title:'', when:'', where:'', details:[]},
-  {id:'welcome', name:'Welcome', design:'blue', kick:'You are welcome', accent:'#2ee6c5', accent2:'#20b9e6', title:'Welcome to church!', when:'Today', where:'Main auditorium', details:['We are glad you are here','Please see an usher if you need anything']},
+  {id:'welcome', name:'Welcome', design:'blue', kick:'Good to see you', accent:'#2ee6c5', accent2:'#20b9e6', title:'Welcome to church!', when:'Today', where:'Main auditorium', details:['We are glad you are here','Please see an usher if you need anything']},
   {id:'offering', name:'Offering', design:'gold', kick:'Giving', accent:'#fbbf24', accent2:'#b45309', title:'Offering time', when:'', where:'', details:['Give as the Lord has blessed you','Thank you for your generosity']},
-  {id:'prayer', name:'Prayer', design:'purple', kick:'Let us pray', accent:'#a78bfa', accent2:'#6d28d9', title:'Prayer meeting', when:'Wednesday, 6:30 pm', where:'Main auditorium', details:['Come and let us seek God together','Bring a friend']},
+  {id:'prayer', name:'Prayer', design:'purple', kick:'Seeking God together', accent:'#a78bfa', accent2:'#6d28d9', title:'Prayer meeting', when:'Wednesday, 6:30 pm', where:'Main auditorium', details:['Bring a friend','All are welcome']},
   {id:'biblestudy', name:'Bible study', design:'midnight', kick:'Digging deep', accent:'#38bdf8', accent2:'#2563eb', title:'Bible study', when:'Tuesday, 6:30 pm', where:'', details:['Bring your Bible and a notebook','Questions are welcome']},
   {id:'youth', name:'Youth service', design:'teal', kick:'Young and on fire', accent:'#fb7185', accent2:'#e11d48', title:'Youth service', when:'Friday, 5:00 pm', where:'Youth hall', details:['Music, word and fellowship','Invite a friend']},
   {id:'thanksgiving', name:'Thanksgiving', design:'fire', kick:'With grateful hearts', accent:'#f59e0b', accent2:'#92400e', title:'Thanksgiving service', when:'', where:'', details:['Come with your thanksgiving offering','Testimonies are welcome']},
-  {id:'event', name:'Special programme', design:'purple', kick:'Special programme', accent:'#34d399', accent2:'#047857', title:'Special programme', when:'', where:'', details:['Ministering: ','Do not miss it']},
+  {id:'event', name:'Special programme', design:'purple', kick:'Mark your calendar', accent:'#34d399', accent2:'#047857', title:'Special programme', when:'', where:'', details:['Ministering: ','Do not miss it']},
   {id:'birthday', name:'Birthday / celebration', design:'purple', kick:'Celebration', accent:'#f472b6', accent2:'#be185d', title:'Happy birthday!', when:'', where:'', details:['We celebrate you today','May God bless your new year']}
 ];
 const annTemplate = (id, custom) => ANN_TEMPLATES.find(t => t.id === id) ||
@@ -848,7 +861,7 @@ class Stage {
     const ak = JSON.stringify(S.ann) + '|' + aFull;
     if (S.ann && ak !== this.annKey) {
       this.annKey = ak;
-      this.akick.textContent = atpl ? atpl.kick : 'Announcement';
+      this.akick.textContent = cleanKicker(atpl ? atpl.kick : 'Announcement', S.ann.title);
       if (aFull) this.atitle.innerHTML = accentTitle(S.ann.title || '');
       else this.atitle.textContent = S.ann.title || '';
       this.ameta.innerHTML = [S.ann.when, S.ann.where].filter(Boolean).map(x => `<span>${escH(x)}</span>`).join('');
@@ -884,9 +897,9 @@ class Stage {
       this.slideKey = sk;
       if (sFull && sl.kind === 'text') this.stitle.innerHTML = accentTitle(sl.title || '');
       else this.stitle.textContent = sl ? sl.title || '' : '';
-      this.skick.textContent = sFull ? (sl.kicker || '') : '';
+      this.skick.textContent = sFull ? cleanKicker(sl.kicker, sl.title) : '';
       this.sbody.textContent = sl ? (sl.lines || []).join('\n') : '';
-      this.SL.dataset.kicker = sl && sl.kicker ? sl.kicker : '';
+      this.SL.dataset.kicker = sl ? cleanKicker(sl.kicker, sl.title) : '';
       if (slImg && !this.badKeys[sk]) { this.simg.src = urlFor(slImg); this.simg.hidden = false; } else { this.simg.hidden = true; this.simg.removeAttribute('src'); }
       if (slidePicFile) { this.sbgimg.src = urlFor(slidePicFile); this.sbgimg.hidden = false; }
       else { this.sbgimg.hidden = true; this.sbgimg.removeAttribute('src'); }
@@ -2061,7 +2074,7 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     if (it.type === 'notes') { const blocks = String(it.text || '').split(/\n\s*\n/); const parts = blocks.length > 1 ? blocks.map(lines) : lines(it.text).map(l => [l]);
       return parts.filter(p => p.length).map(p => ({title:it.title, lines:p, kind:'notes', kicker:'Sermon notes', ...look})); }
     if (it.type === 'text') return [{title:it.title, lines:lines(it.text), kind:'text', ...look,
-      kicker:/welcome/i.test(it.title || '') ? 'You are welcome' : ''}];
+      kicker:/welcome/i.test(it.title || '') ? 'Good to see you' : ''}];
     return [{title:it.title, lines:[]}];
   }
   const flat = () => { const out = []; plan.sections.forEach((s, si) => s.items.forEach((it, ii) => slidesOf(it).forEach((sl, k) => out.push({si, ii, k, it, sl})))); return out; };
