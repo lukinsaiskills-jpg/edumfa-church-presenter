@@ -138,6 +138,26 @@ In Notices, tap an announcement template (Welcome, Offering, Prayer
 and more) to fill in the words and design, edit them, then Show or
 Save. "Save as my template" keeps your own design for next time.
 
+Blue & white pre-service slides
+-------------------------------
+(blue & white slides)
+Notices has pre-service templates in blue and white:
+Welcome, First time with us?, Next steps, Today's message,
+Ministering tonight, Upcoming events, Bible study, Need
+prayer?, Ways to give and Said "yes" to Jesus today? Tap
+one, edit the words, then Show or Save. The Plan editor has
+the same template picker for text/announcement slides.
+
+New designs (Notices + Plan): Blue & white, White & blue,
+Ministering tonight and Sermon title. For Ministering
+tonight, add a Speaker photo (optional) - it sits beside
+the headline; your church logo from Settings shows in the
+corner. First time / Ways to give / Said yes slides can
+carry a QR picture (optional). Photos and QR pictures are
+checked before they go on screen and can be removed.
+On the livestream these slides still show along the bottom
+over the camera.
+
 Recognition fix
 ---------------
 (recognition fix)

@@ -873,3 +873,64 @@ input[type=color]{width:72px;height:40px}
 .plan .item{flex-wrap:wrap}
 .plan .item>button[data-go]{flex:1 1 calc(100% - 40px)}
 .plan .item .mini{flex:1 1 44px;width:auto}
+
+/* ---------- blue & white pre-service pack (Build 2026-12-24 · blue & white slides) ----------
+   Original blue/white designs inspired by pre-service slide style: deep blue,
+   white, light-blue accents, big condensed uppercase headlines, letter-spaced
+   kickers. Speaker photo blends in from the left; QR sits in a white card;
+   next-steps details become boxes; events become a date list. Livestream
+   stays a lower-third (photo/QR/logo hidden there), stage unchanged. */
+.designbg.design-bw{background:radial-gradient(circle at 88% 8%,rgba(125,211,252,.5),transparent 42%),radial-gradient(circle at 6% 96%,rgba(37,99,235,.55),transparent 50%),linear-gradient(120deg,#02163d 0%,#063a8f 52%,#0a56c4 82%,#03245e 100%)}
+.designbg.design-bwlight{background:radial-gradient(circle at 90% 6%,rgba(56,189,248,.35),transparent 44%),radial-gradient(circle at 4% 98%,rgba(10,86,196,.22),transparent 52%),linear-gradient(125deg,#ffffff 0%,#eaf4ff 55%,#cfe6ff 100%)}
+.designbg.design-speaker{background:radial-gradient(circle at 92% 10%,rgba(125,211,252,.45),transparent 40%),linear-gradient(105deg,#02163d 0%,#063a8f 58%,#0a56c4 100%)}
+.designbg.design-sermon{background:radial-gradient(circle at 50% 115%,rgba(56,189,248,.55),transparent 55%),linear-gradient(180deg,#010d29 0%,#063a8f 70%,#0a56c4 100%)}
+/* condensed headline treatment for the family */
+.ann.design-bw .atitle,.slide.design-bw .stitle,.ann.design-bwlight .atitle,.slide.design-bwlight .stitle,
+.ann.design-speaker .atitle,.slide.design-speaker .stitle,.ann.design-sermon .atitle,.slide.design-sermon .stitle{
+  font-family:Oswald,Outfit,sans-serif;font-weight:700;letter-spacing:.005em}
+.ann.design-bw .accword,.slide.design-bw .accword,.ann.design-speaker .accword,.slide.design-speaker .accword,
+.ann.design-sermon .accword,.slide.design-sermon .accword{
+  font-family:Oswald,Outfit,sans-serif;font-style:normal;text-transform:uppercase;color:#7dd3fc}
+.ann.design-bwlight .accword,.slide.design-bwlight .accword{
+  font-family:Oswald,Outfit,sans-serif;font-style:normal;text-transform:uppercase;color:#0a56c4}
+/* white & blue: dark blue type on the light ground */
+.ann.design-bwlight,.slide.design-bwlight{color:#062a63}
+.stage .ann.design-bwlight .atitle,.stage .slide.design-bwlight .stitle{color:#062a63;text-shadow:none}
+.stage .ann.design-bwlight .akick,.stage .slide.design-bwlight .skick{color:#0a56c4;text-shadow:none}
+.stage .ann.design-bwlight .adet,.stage .slide.design-bwlight .sbody{color:#123a75;text-shadow:none}
+.ann.design-bwlight .ameta span{background:#fff;color:#062a63;border-color:#0a56c4}
+.ann.design-bwlight.has-bgimg .atitle,.slide.design-bwlight.has-bgimg .stitle{color:#fff;text-shadow:0 .5cqh 2.4cqh rgba(0,0,0,.55)}
+.ann.design-bwlight.has-bgimg .adet,.slide.design-bwlight.has-bgimg .sbody{color:#fff;text-shadow:0 .3cqh 1.2cqh rgba(0,0,0,.65)}
+/* sermon title: huge condensed title, small kicker above */
+.stage .ann.design-sermon .atitle,.stage .slide.design-sermon .stitle{font-size:calc(19cqh * var(--ts,1));line-height:.95}
+.stage .slide.design-sermon.notes .stitle,.stage .slide.design-sermon.song .stitle{font-size:calc(10cqh * var(--ts,1))}
+/* speaker slide: photo left with blue blend, headline right */
+.ann .aphoto,.slide .sphoto{position:absolute;left:0;top:0;height:100%;width:44cqw;object-fit:cover;object-position:top center;z-index:1;
+  -webkit-mask-image:linear-gradient(90deg,#000 62%,transparent 98%);mask-image:linear-gradient(90deg,#000 62%,transparent 98%)}
+.ann.design-speaker.has-photo,.slide.design-speaker.has-photo .spanel{align-items:flex-start;text-align:left;padding-left:40cqw}
+.stage .ann.design-speaker .atitle,.stage .slide.design-speaker .stitle{font-size:calc(16cqh * var(--ts,1));line-height:.95}
+.ann.design-speaker .ameta{justify-content:flex-start}
+.stage .ann.design-speaker .atitle::after,.stage .slide.design-speaker .stitle::after{margin-left:0;margin-right:auto}
+.ann.design-speaker .adet li{letter-spacing:.28em;text-transform:uppercase;font-weight:700}
+/* church logo on blue designs */
+.ann .alogo,.slide .slogo{position:absolute;top:5cqh;right:5cqw;height:11cqh;max-width:22cqw;object-fit:contain;z-index:3;
+  filter:drop-shadow(0 .3cqh 1cqh rgba(0,0,0,.45))}
+.slide .slogo{position:absolute}
+/* QR picture in a white card, bottom corner */
+.ann .aqr,.slide .sqr{width:20cqh;height:20cqh;object-fit:contain;background:#fff;border-radius:2cqh;padding:1.4cqh;
+  box-shadow:0 1.5cqh 5cqh rgba(0,0,0,.35);margin-top:3.4cqh;align-self:center}
+.ann.design .aqr{order:5}
+/* next steps: detail lines become boxes */
+.ann.tpl-nextsteps.design .adet{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2.2cqh;width:min(84cqw,150cqh)}
+.ann.tpl-nextsteps.design .adet li{background:rgba(255,255,255,.72);border:.35cqh solid rgba(10,86,196,.35);
+  border-radius:2cqh;padding:2.6cqh 2cqw;margin:0;font-weight:800;color:#062a63}
+/* upcoming events: date list rows */
+.ann.tpl-events.design{align-items:flex-start;text-align:left}
+.ann.tpl-events.design .ameta{justify-content:flex-start}
+.stage .ann.tpl-events.design .atitle::after{margin-left:0;margin-right:auto}
+.ann.tpl-events.design .adet li{border-bottom:.3cqh solid rgba(125,211,252,.45);padding-bottom:1.2cqh;margin-bottom:1.6cqh}
+/* livestream lower-third: never the photo/QR/logo, never full-screen */
+.ann.lower .aphoto,.ann.lower .aqr,.ann.lower .alogo,
+.slide.lower .sphoto,.slide.lower .sqr,.slide.lower .slogo{display:none!important}
+.slide-thumb .thumb-dtitle{font-family:Oswald,Outfit,sans-serif}

@@ -4,6 +4,29 @@ Fixes for the top issues in `edumfa-church-presenter-review.md` (2026-12-19).
 The original clone was not modified and nothing was pushed to GitHub.
 No licence was added — that decision is still the owner's to make (see below).
 
+## Update — blue & white slides (Build 2026-12-24 · blue & white slides)
+
+User asked for pre-service slides like the reference images,
+in the church's blue and white. Original designs only — no
+copied templates, photos, logos or names.
+
+- New designs: Blue & white, White & blue, Ministering
+  tonight (speaker photo left with blue blend, huge
+  headline, name line, church logo corner), Sermon title
+  (huge condensed title). All Plan slide types + Notices,
+  background choice unchanged.
+- New pre-service templates: Welcome, First time with us?,
+  Next steps (4 boxes), Today's message, Ministering
+  tonight, Upcoming events, Need prayer?, Ways to give,
+  Said "yes" to Jesus today? Existing templates kept.
+  Plan editor gains the same template picker.
+- Optional speaker photo + QR picture uploads in Notices
+  and the Plan editor: test-opened, removable, kept in
+  IndexedDB, resolved by id on output windows. Livestream
+  lower-third hides photo/QR/logo; stage unchanged.
+- Saved data preserved. Asset `20261224-blue-white-slides`,
+  service worker cache `church-presenter-v33`.
+
 ## Update — recognition fix (Build 2026-12-24 · recognition fix)
 
 User report: saying "Psalm 23" showed "some 23" in the
