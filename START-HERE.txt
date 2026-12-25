@@ -253,3 +253,25 @@ If something looks wrong
   once to reload past the saved offline copy. The app also checks
   for updates by itself and shows an "update ready" message with a
   Refresh button when a new version has arrived.
+
+Review fixes (Build 2026-12-25 · review fixes)
+----------------------------------------------
+- Song and sermon-notes slides now show on the Center wall
+  too, so the main screen is not blank during a song. The
+  livestream still shows a lower-third over the camera.
+- A Plan verse slide can carry its reference in the title
+  (for example "Romans 2:3-6") even if the reference box is
+  empty. If neither can be read, the app tells you instead
+  of saving a slide that does nothing.
+- Warnings about an output set up wrongly are readable in
+  every theme, and two outputs with the same name are
+  flagged so you open the right window.
+- Pictures do not go in Media: use Plan -> + Add -> Picture
+  slide, or Looks for a backdrop. Media is videos and audio.
+- If the control window reloads by accident, the slide that
+  was on screen comes back (within two hours) and the status
+  line says so. Press Clear text for the backdrop.
+- On a narrow/tablet window, a small preview of the selected
+  screen stays at the top while you scroll.
+- Long slide titles: put / in the title to choose where the
+  line breaks, for example "Annual Thanksgiving / Service".

@@ -8,7 +8,7 @@
 <meta name="description" content="Church presentation app: hears Bible references and shows the verse, makes announcement slides from live speech, plays videos, and drives presentation, livestream and backdrop screens.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&family=Lora:ital,wght@0,500;0,600;0,700;1,500&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Playfair+Display:ital,wght@0,500;0,700;1,500&family=Montserrat:ital,wght@0,500;0,700;0,800;1,500&family=Open+Sans:ital,wght@0,500;0,700;1,500&family=Roboto+Slab:wght@500;700&family=Oswald:wght@500;700&family=Poppins:ital,wght@0,500;0,700;0,800;1,500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=20261224-blue-white-slides">
+<link rel="stylesheet" href="css/app.css?v=20261225-review-fixes">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -24,7 +24,7 @@
 </svg>
 <div class="app">
 <header class="top">
-  <div class="brand"><span class="mark" aria-hidden="true"></span><span>Church presenter</span><span class="build-stamp" title="App version — if this is not the latest build, hard-refresh with Ctrl+Shift+R">Build 2026-12-24 · blue & white slides</span></div>
+  <div class="brand"><span class="mark" aria-hidden="true"></span><span>Church presenter</span><span class="build-stamp" title="App version — if this is not the latest build, hard-refresh with Ctrl+Shift+R">Build 2026-12-25 · review fixes</span></div>
   <button class="livepill" id="livepill" aria-pressed="false" title="Go live: open every output, start listening and start the OBS stream. Click again to end."><i></i><span id="livetxt">GO LIVE</span></button>
   <div class="grp">
     <button id="tb-black" aria-pressed="false" title="Make every screen black (B)">Black</button>
@@ -47,10 +47,14 @@
     <button type="button" data-msgmode="ticker" class="on" aria-pressed="true">Ticker</button>
     <button type="button" data-msgmode="alert" aria-pressed="false">Alert</button>
   </div>
-  <input type="text" id="tb-ticktext" placeholder="Ticker: Welcome! Offering by MoMo 024 000 0000" aria-label="Ticker text">
+  <input type="text" id="tb-ticktext" placeholder="Ticker: Welcome! Offering by MoMo — your number here (sample)" aria-label="Ticker text">
   <button id="tb-ticker" aria-pressed="false" title="Ticker: shows on every output except Stage view; while Freeze is on it waits until you unfreeze">Show ticker</button>
   <input type="text" id="tb-alerttext" placeholder="Urgent alert: Parent of child 12 to the nursery" aria-label="Alert text" hidden>
   <button id="tb-alert" aria-pressed="false" title="Urgent alert: shows on every output except Stage view, even while Freeze is on" hidden>Show alert</button>
+</div>
+<div id="mini-preview" aria-label="Sticky preview of the selected screen">
+  <div class="mini-head"><span>Preview</span><b id="mini-label">Screen</b></div>
+  <div class="stage" id="mini-stage"></div>
 </div>
 <div class="work">
   <aside class="side">
@@ -312,7 +316,7 @@
           <label class="switch"><input type="checkbox" data-ct="presentation"> Presentation</label>
           <label class="switch"><input type="checkbox" data-ct="stream" checked> Livestream</label>
         </div>
-        <p class="hint build-line">Church presenter · <span class="build-stamp">Build 2026-12-24 · blue & white slides</span>. If a new feature is missing, press Ctrl+Shift+R once to load the latest version.</p></div>
+        <p class="hint build-line">Church presenter · <span class="build-stamp">Build 2026-12-25 · review fixes</span>. If a new feature is missing, press Ctrl+Shift+R once to load the latest version.</p></div>
     </div>
   </aside>
   <section class="center">
@@ -390,7 +394,7 @@
 <label id="camsel-wrap" for="camsel">Camera <select id="camsel" aria-label="Camera"></select></label>
 <!-- Classic scripts (not module scripts) so the app also runs when index.html
      is opened by double-clicking it from a local folder (file://). -->
-<script defer src="js/parser.js?v=20261224-blue-white-slides"></script>
-<script defer src="js/app.js?v=20261224-blue-white-slides"></script>
+<script defer src="js/parser.js?v=20261225-review-fixes"></script>
+<script defer src="js/app.js?v=20261225-review-fixes"></script>
 </body>
 </html>

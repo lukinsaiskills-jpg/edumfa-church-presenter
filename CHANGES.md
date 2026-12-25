@@ -4,6 +4,39 @@ Fixes for the top issues in `edumfa-church-presenter-review.md` (2026-12-19).
 The original clone was not modified and nothing was pushed to GitHub.
 No licence was added — that decision is still the owner's to make (see below).
 
+## Update — review fixes (Build 2026-12-25 · review fixes)
+
+Whole-app review (2026-12-25, review only, nothing altered)
+followed by "Fix everything including polish". All findings:
+
+- Must: output misconfiguration warning readable in every
+  theme (theme-aware solid warning colours, contrast-checked;
+  it was pale yellow on cream in Light morning). Plan verse
+  item: title-as-reference works (reference box blank,
+  whitespace or unreadable), editor refuses a verse with no
+  readable reference and warns on title/reference mismatch,
+  no stale ready-verse autofill, thumbnail names the verse
+  it will show, tapping an invalid verse explains plainly.
+- Should: song/sermon-notes slides show on the Center wall
+  too (livestream lower-third and Stage view unchanged).
+  Media picture refusal points to Plan Picture slide / Looks
+  instead of calling a JPG unreadable. Duplicate output
+  names warned in-row and in status; new outputs get unique
+  names. Stage timer reads "Timer not started" (clean idle
+  label) and now/next is sensible before the show (ready
+  verse + first plan slide). Sticky mini preview of the
+  selected screen at <=820px so previews stay reachable.
+- Polish: Ministering-tonight pills bigger; long titles
+  wrap evenly, shrink gently title-first, " / " breaks a
+  title by hand; recent live announcement/slide/verse
+  restored after reload (2-hour limit, validated, file-free;
+  blackout/media/ticker/alert/timer never restored; clear
+  status either way); ticker placeholder clearly a sample;
+  Classic panel refreshed blue & white.
+- Saved data/settings preserved. Asset
+  `20261225-review-fixes`, service worker cache
+  `church-presenter-v34`.
+
 ## Update — blue & white slides (Build 2026-12-24 · blue & white slides)
 
 User asked for pre-service slides like the reference images,

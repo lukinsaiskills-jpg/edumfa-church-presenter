@@ -246,7 +246,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   ok('SW skipWaiting + clients.claim', sw.includes('skipWaiting') && sw.includes('clients.claim'));
   ok('SW registered updateViaCache none + update check', app.includes("updateViaCache:'none'") && app.includes('reg.update()'));
   ok('update notice, no forced reload', app.includes('updatenotice') && app.includes('Refresh now') && !app.includes('controllerchange\', () => location.reload'));
-  ok('build stamp in HTML and JS agree', html.includes('Build 2026-12-24') && app.includes("const BUILD = 'Build 2026-12-24"));
+  ok('build stamp in HTML and JS agree', html.includes('Build 2026-12-25') && app.includes("const BUILD = 'Build 2026-12-25"));
   ok('build stamp elements present', (html.match(/class="build-stamp"/g) || []).length >= 2);
   // update-notice guard logic (real function from app.js)
   const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
@@ -291,7 +291,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   ok('invalid backdrop files rejected on add + replace', app.includes('isBgFile') && app.includes('was not replaced'));
   ok('user backdrops persisted + restored', app.includes("store.set('userBgs'") && app.includes("store.get('userBgs', [])") && app.includes("idb.put('bg:' + f._id, f)") && app.includes("store.set('bgFile'"));
   ok('media playlist remove persists', app.includes('const removeMedia') && app.includes("idb.del('m:' + f._id)") && app.includes('saveMedia()'));
-  ok('build stamp present', html.includes('Build 2026-12-24'));
+  ok('build stamp present', html.includes('Build 2026-12-25'));
   ok('docs mention backdrop replace/delete', readme.includes('⇄') && startHere.includes('replace it'));
 }
 
@@ -328,7 +328,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
 {
   const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  ok('build stamp moved on from presentation bundle', !html.includes('· presentation bundle') && html.includes('Build 2026-12-24'));
+  ok('build stamp moved on from presentation bundle', !html.includes('· presentation bundle') && html.includes('Build 2026-12-25'));
   ok('SW cache + assets versioned (see overlays section)', /church-presenter-v\d+/.test(sw));
   // song lyric splitting, exercised for real
   const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
@@ -390,7 +390,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
 {
   const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  ok('build stamp moved on from overlays + templates', !html.includes('· overlays + templates') && html.includes('Build 2026-12-24'));
+  ok('build stamp moved on from overlays + templates', !html.includes('· overlays + templates') && html.includes('Build 2026-12-25'));
   ok('SW cache + assets versioned (see interface fixes section)', /church-presenter-v\d+/.test(sw));
   // pure helpers exercised for real
   const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
@@ -459,7 +459,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
 {
   const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  ok('build stamp moved on from interface fixes', !html.includes('· interface fixes') && html.includes('Build 2026-12-24 · blue & white slides'));
+  ok('build stamp moved on from interface fixes', !html.includes('· interface fixes') && html.includes('Build 2026-12-25 · review fixes'));
   ok('SW cache + assets versioned (see timer overlay section)', /church-presenter-v\d+/.test(sw));
   // 1. bottom shade anchors to the bottom with a soft gradient
   ok('bottom shade anchored bottom, soft gradient', css.includes('.ovl>.ovl-scrim-bottom{top:auto;bottom:0') && css.includes('linear-gradient(to top,rgba(0,0,0,.85) 0%,rgba(0,0,0,.45) 45%,transparent 100%)'));
@@ -519,8 +519,8 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   ok('short settings option labels', !html.includes('(book style)') && !html.includes('(easy to read)') && !html.includes('Match the backdrop'));
   ok('swatch-sized colour inputs', css.includes('input[type=color]{width:72px'));
   ok('sample verse in look preview only', app.includes('sample:true') && app.includes('John 3:16') && app.includes("this.verseKey !== 'sample'"));
-  // 22. stage timer --:-- until started
-  ok('stage timer --:-- until started', app.includes("started ? fmt(left) : '--:--'") && app.includes('started:true') && app.includes('started:false'));
+  // 22. stage timer clean label until started
+  ok('stage timer clean label until started', app.includes("started ? fmt(left) : 'Timer not started'") && app.includes('started:true') && app.includes('started:false'));
   // 23. placeholder + pressed states
   ok('show name placeholder fits', html.includes('placeholder="Show name, e.g. Sunday morning"'));
   ok('Black/Logo/Freeze/Following pressed states', app.includes("setAttribute('aria-pressed', String(!!on))") && html.includes('id="tb-black" aria-pressed="false"') && css.includes('.grp button[aria-pressed="true"]'));
@@ -543,7 +543,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
   const changes = fs.readFileSync(path.join(root, 'CHANGES.md'), 'utf8');
-  ok('build stamp moved on from timer overlay', !html.includes('· timer overlay</span>') && html.includes('Build 2026-12-24 · blue & white slides'));
+  ok('build stamp moved on from timer overlay', !html.includes('· timer overlay</span>') && html.includes('Build 2026-12-25 · review fixes'));
   ok('SW cache + assets versioned (see slide designs section)', /church-presenter-v\d+/.test(sw));
   // pure helpers exercised for real
   const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
@@ -610,7 +610,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
      css.includes('.ovl-timer.pos-bottom-left') && css.includes('.blackout{position:absolute;z-index:7'));
   ok('stage view unchanged (clock + timer + now/next)',
      app.includes("stage:'Stage view (clock, timer, now & next)'") && app.includes('class="stageview"') &&
-     app.includes("started ? fmt(left) : '--:--'"));
+     app.includes("started ? fmt(left) : 'Timer not started'"));
   ok('docs mention timer overlay', readme.includes('Timer overlay (Looks)') && startHere.includes('Timer overlay') &&
      changes.includes('Update — timer overlay (Build 2026-12-23 · timer overlay)'));
 }
@@ -621,10 +621,10 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
   const changes = fs.readFileSync(path.join(root, 'CHANGES.md'), 'utf8');
   ok('build stamp moved on from screen sync fix', !html.includes('· screen sync fix</span>') &&
-     html.includes('Build 2026-12-24 · blue & white slides'));
-  ok('SW v33 + blue-white assets', sw.includes('church-presenter-v33') &&
-     sw.includes('?v=20261224-blue-white-slides') && html.includes('css/app.css?v=20261224-blue-white-slides') &&
-     html.includes('js/app.js?v=20261224-blue-white-slides'));
+     html.includes('Build 2026-12-25 · review fixes'));
+  ok('SW v34 + review-fixes assets', sw.includes('church-presenter-v34') &&
+     sw.includes('?v=20261225-review-fixes') && html.includes('css/app.css?v=20261225-review-fixes') &&
+     html.includes('js/app.js?v=20261225-review-fixes'));
   const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
   const grabConst = name => { const i = app.indexOf('const ' + name); const j = app.indexOf('\n];', i); return app.slice(i, j + 3); };
   const sb = {escH: x => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;')}; vm.createContext(sb);
@@ -677,8 +677,8 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   ok('plan text slide design class, stream excluded',
      app.includes("const sFull = !!(sdesign && sdesign.id !== 'classic' && role !== 'stream')") &&
      app.includes("kind:'text'"));
-  ok('text slide shows on center, songs keep old screens',
-     app.includes("(role !== 'center' || (sl && sl.kind === 'text'))"));
+  ok('text/song/notes show on center',
+     app.includes("(role !== 'center' || (sl && sl.kind !== 'image'))"));
   ok('song/notes slides get designs too', app.includes("['text','song','notes','point','points'].includes(sl.kind)"));
   ok('own picture behind announcement + slides via design layer',
      app.includes('class="designbg"') && app.includes('currentDesignLayer') &&
@@ -751,7 +751,7 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
      app.includes('S.verse.bgSrc = cleanBgSrc(it.bgSrc, it.imgId)'));
   ok('verse paging untouched (2 per page)', app.includes('parts.slice(page * 2, page * 2 + 2)'));
   ok('design layer excludes stream/stage/alpha', app.includes("if (alpha || role === 'stream' || role === 'stage' || hideForMedia) return null;"));
-  ok('songs/notes keep old screens (no center)', app.includes("if (role === 'center' && S.slide.kind !== 'text') return null;"));
+  ok('song/notes design layer reaches center', !app.includes("if (role === 'center' && S.slide.kind !== 'text')"));
   ok('classic + design background = old panel, no layer', app.includes("if (d.design === 'classic' && d.bgSrc === 'design') return null;"));
   ok('service backdrop is transparent layer + scrim', css.includes('.designbg.bg-service{background:transparent}') &&
      css.includes('.designbg{position:absolute;inset:0;z-index:2'));
@@ -1028,11 +1028,11 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   ];
   for (const [text, want] of corpus) eq(`scripture-only parse "${text}"`, label(text, 'spoken'), want);
   // version consistency
-  ok('build stamp 2026-12-24 everywhere',
-     app.includes("const BUILD = 'Build 2026-12-24 · blue & white slides'") &&
-     app.includes("const ASSET_V = '20261224-blue-white-slides'") &&
-     html.includes('Build 2026-12-24 · blue & white slides') &&
-     html.includes('css/app.css?v=20261224-blue-white-slides'));
+  ok('build stamp 2026-12-25 everywhere',
+     app.includes("const BUILD = 'Build 2026-12-25 · review fixes'") &&
+     app.includes("const ASSET_V = '20261225-review-fixes'") &&
+     html.includes('Build 2026-12-25 · review fixes') &&
+     html.includes('css/app.css?v=20261225-review-fixes'));
   ok('docs mention livestream + plan + recognition fixes',
      readme.includes('livestream + plan + recognition fixes') &&
      changes.includes('Update — livestream + plan + recognition fixes (Build 2026-12-24 · livestream + plan + recognition fixes)') &&
@@ -1076,9 +1076,9 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
   ok('warning updates on name + Shows change',
      (app.match(/refreshOutputWarnings\(\);/g) || []).length >= 2);
   // version + docs
-  ok('blue & white version everywhere',
-     app.includes("const BUILD = 'Build 2026-12-24 · blue & white slides'") &&
-     sw.includes('church-presenter-v33') && sw.includes('?v=20261224-blue-white-slides'));
+  ok('review fixes version everywhere',
+     app.includes("const BUILD = 'Build 2026-12-25 · review fixes'") &&
+     sw.includes('church-presenter-v34') && sw.includes('?v=20261225-review-fixes'));
   ok('docs mention blank customizable plan + clear plan',
      readme.includes('Blank customizable plan') && readme.includes('Clear plan') &&
      changes.includes('Update — blank customizable plan (Build 2026-12-24 · blank customizable plan)') &&
@@ -1223,6 +1223,141 @@ for (const f of ['START-MAC.command','START-LINUX.sh']) {
      changes.includes('Update — blue & white slides (Build 2026-12-24 · blue & white slides)') &&
      startHere.includes('blue & white slides'));
 }
+
+// ---------- review fixes (2026-12-25) ----------
+{
+  const grab = name => { const i = app.indexOf('function ' + name); const j = app.indexOf('\n}', i); return app.slice(i, j + 2); };
+  const grabConst = name => { const i = app.indexOf('const ' + name); const j = app.indexOf('\n];', i); return app.slice(i, j + 3); };
+  const css = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
+  const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  const changes = fs.readFileSync(path.join(root, 'CHANGES.md'), 'utf8');
+  const sb = {escH: x => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')};
+  vm.createContext(sb);
+  vm.runInContext(grabConst('SLIDE_DESIGNS') +
+    '\nconst designOf = id => SLIDE_DESIGNS.find(d => d.id === id) || null;\n' +
+    grabConst('BG_SRCS') + '\n' + grab('cleanBgSrc') + '\n' +
+    grab('mediaRefusalMsg') + '\n' + grab('accentTitle') + '\n' +
+    grab('duplicateOutputNames') + '\n' + grab('cleanLiveState') + '\n' + grab('planVerseRef') +
+    '\nglobalThis.SLIDE_DESIGNS=SLIDE_DESIGNS;globalThis.mediaRefusalMsg=mediaRefusalMsg;' +
+    'globalThis.accentTitle=accentTitle;globalThis.duplicateOutputNames=duplicateOutputNames;' +
+    'globalThis.cleanLiveState=cleanLiveState;globalThis.planVerseRef=planVerseRef;', sb);
+
+  // (1) warning readable in every theme: real contrast ratio >= 4.5
+  const lum = hex => { const c = [1,3,5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map(v => v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4));
+    return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+  for (const theme of [null, 'light', 'midnight', 'purple', 'gold']) {
+    const re = theme ? new RegExp(':root\\[data-theme="' + theme + '"\\]\\{--warn-bg:(#[0-9a-f]{6});--warn-border:#[0-9a-f]{6};--warn-ink:(#[0-9a-f]{6})')
+                     : /:root\{--warn-bg:(#[0-9a-f]{6});--warn-border:#[0-9a-f]{6};--warn-ink:(#[0-9a-f]{6})/;
+    const m = css.match(re);
+    ok('warning contrast ' + (theme || 'original dark'), !!m && ratio(m[1], m[2]) >= 4.5, m ? ratio(m[1], m[2]).toFixed(2) : 'vars missing');
+  }
+  ok('owarn uses theme-aware warning colours', css.includes('.owarn{background:var(--warn-bg);border:1.5px solid var(--warn-border);color:var(--warn-ink)}'));
+
+  // (2) plan verse title-only / whitespace / invalid / mismatch
+  const pv = it => sb.planVerseRef(it, P);
+  eq('verse title-only resolves', P.label(pv({title:'Romans 2:3-6', text:''}).ref), 'Romans 2:3–6');
+  eq('verse title-only source', pv({title:'Romans 2:3-6', text:''}).source, 'title');
+  eq('verse whitespace text falls back to title', P.label(pv({title:'Romans 2:3-6', text:'   '}).ref), 'Romans 2:3–6');
+  eq('verse invalid text falls back to title', P.label(pv({title:'Romans 2:3-6', text:'not a verse'}).ref), 'Romans 2:3–6');
+  eq('verse reference box wins', P.label(pv({title:'Sermon text', text:'John 3:16'}).ref), 'John 3:16');
+  ok('verse mismatch flagged', pv({title:'Romans 2:3-6', text:'Psalm 1:6'}).mismatch);
+  ok('verse invalid both = no ref', pv({title:'Welcome', text:'hello'}).ref === null);
+  ok('editor no stale ready-verse autofill', !app.includes("$('ed-text').value = S.verse.ref"));
+  ok('editor refuses verse with no reference', app.includes('Type the Bible reference, e.g. Romans 2:3-6') &&
+     app.includes('This verse slide was not saved yet'));
+  ok('editor warns on title/reference mismatch', app.includes('Press OK to use the reference box'));
+  ok('thumbnail shows resolved verse label + text', app.includes("return v.ref + ' — ' + v.parts.slice(0, 2)"));
+  ok('thumbnail never shows another verse', app.includes("return 'Reference needed — edit this slide'"));
+  ok('tapping invalid verse explains, shows nothing', app.includes('This verse slide needs a Bible reference') &&
+     app.includes('nothing was shown'));
+
+  // (3) song/notes on Center wall, livestream/stage untouched
+  ok('song/notes slide shows on center', app.includes("(role !== 'center' || (sl && sl.kind !== 'image'))"));
+  ok('song/notes design layer reaches center', !app.includes("if (role === 'center' && S.slide.kind !== 'text')"));
+  ok('livestream lower-third guard kept', css.includes('.stage[data-role="stream"] .ann.show'));
+  ok('stage view still clock/timer/now-next', app.includes("stage:'Stage view (clock, timer, now & next)'"));
+
+  // (4) Media JPG message points to Picture slide / Looks
+  const jpgMsg = sb.mediaRefusalMsg([{name:'bg.jpg', type:'image/jpeg'}], 'Nothing was added.');
+  ok('media JPG message guidance', jpgMsg.includes('Media takes videos and audio') &&
+     jpgMsg.includes('Plan → + Add → Picture slide') && jpgMsg.includes('Looks for a backdrop'));
+  ok('media JPG message not contradictory', !jpgMsg.includes('Use a JPG or PNG') && !jpgMsg.includes('cannot open'));
+  ok('media bad video message', sb.mediaRefusalMsg([{name:'clip.xyz', type:''}], '').includes('MP4 video or MP3 audio'));
+  ok('media mixed message keeps both parts', (() => { const m = sb.mediaRefusalMsg(
+    [{name:'a.png', type:'image/png'}, {name:'b.xyz', type:''}], 'The playable files were added.');
+    return m.includes('Picture slide') && m.includes('MP4 video'); })());
+  ok('media handler uses media message', app.includes("mediaRefusalMsg(refused, 'Nothing was added"));
+
+  // (5) duplicate output names
+  ok('duplicate names detected', sb.duplicateOutputNames([{name:'Livestream'}, {name:' livestream '}]).has('livestream'));
+  ok('unique names not flagged', sb.duplicateOutputNames([{name:'Center wall'}, {name:'Livestream'}]).size === 0);
+  ok('duplicate warning in row + status', app.includes('Two outputs are named') &&
+     app.includes('Rename one so you open the right window') && app.includes('duplicateWarn(o, duplicateOutputNames(S.outputs))'));
+  ok('new output name auto-unique', app.includes("('Screen ' + n).toLowerCase()"));
+
+  // (6) stage timer placeholder + now/next before show
+  ok('stage idle timer label + class', app.includes("'Timer not started'") &&
+     app.includes("tm.classList.toggle('idle', !started)") && css.includes('.stageview .tmr.idle'));
+  ok('stage ready verse + next placeholder', app.includes('Ready: ${escH(pg.ref)}') && app.includes("'Next: —'"));
+  ok('next computed before show', app.includes('function updateNext()') && app.includes('const n = p >= 0 ? f[p + 1] : f[0];') &&
+     app.includes('function drawPlan() {\n    updateNext();'));
+
+  // (7) sticky mini preview at narrow widths
+  ok('mini preview markup', html.includes('id="mini-preview"') && html.includes('id="mini-stage"') && html.includes('id="mini-label"'));
+  ok('mini preview sticky <=820px only', css.includes('#mini-preview{display:none}') &&
+     css.includes('@media (max-width:820px)') && css.includes('#mini-preview{display:flex') && css.includes('position:sticky'));
+  ok('mini preview follows selected output', app.includes('stages._mini.pos = big') && app.includes('syncMini();'));
+
+  // polish: ministering pills bigger
+  ok('ministering pills bigger', css.includes('.ann.design-speaker .ameta span{font-size:calc(4.6cqh'));
+  ok('designed pills bigger', css.includes('.ann.design .ameta span{font-size:calc(3.9cqh'));
+  // polish: long titles — manual break, balanced wrap, gentler fit
+  eq('accentTitle manual break', sb.accentTitle('Annual Thanksgiving / Celebration Service'),
+     'Annual Thanksgiving<br>Celebration <span class="accword">Service</span>');
+  eq('accentTitle normal title unchanged', sb.accentTitle('Welcome home'),
+     'Welcome <span class="accword">home</span>');
+  ok('title balanced wrap', css.includes('.ann .atitle,.slide .stitle{text-wrap:balance'));
+  ok('gentler title-first auto-fit', app.includes('titleScale > .62') && app.includes('titleScale *= .97'));
+  // polish: live restore validation
+  const now = 1766628000000;
+  ok('live announcement restores', (() => { const v = sb.cleanLiveState(
+    {at:now - 60000, annShow:true, ann:{title:'Welcome', details:['One']}}, now);
+    return v && v.annShow && v.ann.title === 'Welcome'; })());
+  ok('live slide restores without files', (() => { const v = sb.cleanLiveState(
+    {at:now - 60000, slideShow:true, slide:{kind:'song', title:'Song', lines:['Line'], img:{}, bgImg:{}}}, now);
+    return v && v.slideShow && !('img' in v.slide) && !('bgImg' in v.slide); })());
+  ok('live verse restores', (() => { const v = sb.cleanLiveState(
+    {at:now - 60000, show:true, verse:{ref:'Romans 2:3-6', parts:[[3, 'text']], pageRefs:['Romans 2:3-4']}}, now);
+    return v && v.show && v.verse.ref === 'Romans 2:3-6'; })());
+  ok('live too old refused', sb.cleanLiveState({at:now - 3 * 3600000, annShow:true, ann:{title:'Old'}}, now) === null);
+  ok('live malformed refused', sb.cleanLiveState({at:now, slideShow:true, slide:{kind:'bogus'}}, now) === null &&
+     sb.cleanLiveState(null, now) === null && sb.cleanLiveState({annShow:true, ann:{title:'x'}}, now) === null);
+  ok('live restore wiring + status', app.includes("const savedLive = cleanLiveState(savedLiveRaw)") &&
+     app.includes('Restored the ') && app.includes('Screens reset after reload') &&
+     app.includes("store.set('live', live)") && app.includes("store.set('live', null)"));
+  ok('blackout/media/ticker not restored', !app.includes('live.black') && !app.includes('live.media') && !app.includes('live.ticker'));
+  // polish: ticker placeholder clearly sample
+  ok('ticker placeholder is sample', html.includes('your number here (sample)') && !html.includes('024 000 0000'));
+  // polish: Classic refreshed blue/white
+  const classic = sb.SLIDE_DESIGNS.find(d => d.id === 'classic');
+  ok('classic design blue/white', classic.accent === '#7dd3fc' && classic.accent2 === '#0a56c4' && classic.bg.includes('#063a8f'));
+  ok('classic panel CSS refreshed', css.includes('.ann.design-classic:not(.lower)') &&
+     css.includes('.slide.design-classic:not(.lower) .spanel') && css.includes('.ann.lower.design-classic'));
+  // version + docs
+  ok('review fixes version everywhere',
+     app.includes("const BUILD = 'Build 2026-12-25 · review fixes'") &&
+     app.includes("const ASSET_V = '20261225-review-fixes'") &&
+     html.includes('Build 2026-12-25 · review fixes') &&
+     html.includes('css/app.css?v=20261225-review-fixes') &&
+     html.includes('js/app.js?v=20261225-review-fixes') &&
+     sw.includes('church-presenter-v34') && sw.includes('?v=20261225-review-fixes'));
+  ok('docs mention review fixes', readme.includes('Review fixes') && readme.includes('Center wall') &&
+     changes.includes('Update — review fixes (Build 2026-12-25 · review fixes)') &&
+     startHere.includes('review fixes'));
+}
+
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

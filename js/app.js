@@ -3,8 +3,8 @@
 // version actually loaded (browsers and the service worker can cache the old one).
 // Bump ASSET_V with every release: it cache-busts css/js/data URLs in index.html,
 // loadBibleData() and the service worker precache list (keep all three in step).
-const BUILD = 'Build 2026-12-24 · blue & white slides';
-const ASSET_V = '20261224-blue-white-slides';
+const BUILD = 'Build 2026-12-25 · review fixes';
+const ASSET_V = '20261225-review-fixes';
 const $ = id => document.getElementById(id);
 const escH = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let lastSaveWarnAt = 0;
@@ -60,6 +60,22 @@ const asFile = (blob, id) => blob ? (blob instanceof File ? blob : new File([blo
 // nothing on the screens.
 const uploadFailMsg = (f, kept) => '“' + (f && f.name ? f.name : 'That file') + '” could not be shown here — this browser cannot open that kind of file (phone HEIC photos and some videos do this). ' +
   (kept || 'Nothing changed.') + ' Use a JPG or PNG picture, or an MP4 video.';
+// Media is for playable files only. A perfectly good JPG/PNG must not be
+// called undecodable just because it was dropped in the wrong place.
+function mediaRefusalMsg(files, kept) {
+  const list = (files || []).filter(Boolean);
+  const names = list.map(f => '“' + (f.name || 'That file') + '”').join(', ');
+  const pictures = list.filter(f => /^image\//.test(f.type || '') || /\.(jpe?g|png|gif|webp|bmp|heic|heif)$/i.test(f.name || ''));
+  const other = list.filter(f => !pictures.includes(f));
+  const parts = [];
+  if (pictures.length) parts.push(pictures.map(f => '“' + (f.name || 'That file') + '”').join(', ') +
+    (pictures.length === 1 ? ' is a picture, so it was not added to Media. ' : ' are pictures, so they were not added to Media. ') +
+    'Media takes videos and audio. For a picture slide, use Plan → + Add → Picture slide, or Looks for a backdrop.');
+  if (other.length) parts.push(other.map(f => '“' + (f.name || 'That file') + '”').join(', ') +
+    ' could not be played here, so ' + (other.length === 1 ? 'it was' : 'they were') +
+    ' not added — use an MP4 video or MP3 audio file.');
+  return (parts.join(' ') || ('“' + names + '” was not added.')) + ' ' + (kept || 'Nothing changed.');
+}
 function probeImage(f) {
   return new Promise(res => {
     if (!f) return res(null);
@@ -266,8 +282,8 @@ const SLIDE_DESIGNS = [
    bg:'radial-gradient(circle at 92% 10%,rgba(125,211,252,.45),transparent 40%),linear-gradient(105deg,#02163d 0%,#063a8f 58%,#0a56c4 100%)'},
   {id:'sermon', name:'Sermon title', accent:'#bae6fd', accent2:'#ffffff',
    bg:'radial-gradient(circle at 50% 115%,rgba(56,189,248,.55),transparent 55%),linear-gradient(180deg,#010d29 0%,#063a8f 70%,#0a56c4 100%)'},
-  {id:'classic', name:'Classic panel', accent:'#ffd23f', accent2:'#f59e0b',
-   bg:'linear-gradient(135deg,#262833,#14161c)'}
+  {id:'classic', name:'Classic panel', accent:'#7dd3fc', accent2:'#0a56c4',
+   bg:'radial-gradient(circle at 88% 8%,rgba(125,211,252,.45),transparent 42%),linear-gradient(125deg,#02163d 0%,#063a8f 58%,#0a56c4 100%)'}
 ];
 const designOf = id => SLIDE_DESIGNS.find(d => d.id === id) || null;
 function cleanDesign(v, fallback) {
@@ -300,9 +316,15 @@ function guessDesign(title, tpl) {
 }
 // Headline with the last word picked out in the accent treatment, flyer-style.
 function accentTitle(title) {
-  const words = String(title || '').trim().split(/\s+/).filter(Boolean);
-  if (words.length < 2) return escH(title || '');
-  return escH(words.slice(0, -1).join(' ')) + ' <span class="accword">' + escH(words[words.length - 1]) + '</span>';
+  // A long headline can be broken by hand with " / " (or a saved line break),
+  // so auto-fit does not have to shrink it as hard to make it readable.
+  const lines = String(title || '').split(/\n|\s+\/\s+/).map(x => x.trim()).filter(Boolean);
+  if (!lines.length) return '';
+  return lines.map((line, i) => {
+    const words = line.split(/\s+/).filter(Boolean);
+    if (i < lines.length - 1 || words.length < 2) return escH(line);
+    return escH(words.slice(0, -1).join(' ')) + ' <span class="accword">' + escH(words[words.length - 1]) + '</span>';
+  }).join('<br>');
 }
 // A kicker must never repeat the headline ("YOU ARE WELCOME" over
 // "Welcome to our service" reads doubled). If any meaningful kicker word
@@ -324,7 +346,7 @@ function cleanKicker(kick, title) {
 // their template in `tpl` and their design in `design`; old ones without a
 // design get the template's design (or a guessed one) automatically.
 const ANN_TEMPLATES = [
-  {id:'classic', name:'Blank / classic', design:'classic', kick:'Announcement', accent:'#ffd23f', accent2:'#f59e0b', title:'', when:'', where:'', details:[]},
+  {id:'classic', name:'Blank / classic', design:'classic', kick:'Announcement', accent:'#7dd3fc', accent2:'#0a56c4', title:'', when:'', where:'', details:[]},
   {id:'welcome', name:'Welcome', design:'bw', kick:'Good to see you', accent:'#7dd3fc', accent2:'#ffffff', title:'Welcome!', when:'', where:'', details:["We're glad you're here"]},
   {id:'offering', name:'Offering', design:'gold', kick:'Giving', accent:'#fbbf24', accent2:'#b45309', title:'Offering time', when:'', where:'', details:['Give as the Lord has blessed you','Thank you for your generosity']},
   {id:'prayer', name:'Prayer', design:'purple', kick:'Seeking God together', accent:'#a78bfa', accent2:'#6d28d9', title:'Prayer meeting', when:'Wednesday, 6:30 pm', where:'Main auditorium', details:['Bring a friend','All are welcome']},
@@ -381,6 +403,92 @@ function cleanPoints(v) {
   }
   out.items = [...byN.values()].sort((a, b) => a.n - b.n);
   return out;
+}
+
+// Duplicate output names make it easy to open the wrong window. Names are
+// compared without case or extra spaces; the operator's words are kept and
+// warned about rather than silently renamed.
+function duplicateOutputNames(outputs) {
+  const seen = new Map(), dup = new Map();
+  for (const o of (Array.isArray(outputs) ? outputs : [])) {
+    const name = String((o && o.name) || '').trim().replace(/\s+/g, ' ');
+    const key = name.toLowerCase();
+    if (!key) continue;
+    if (seen.has(key)) dup.set(key, seen.get(key));
+    else seen.set(key, name);
+  }
+  return dup;
+}
+// A recent live announcement/slide/verse is restored after a control-window
+// reload, so an accidental refresh mid-service does not blank the screens.
+// Only validated, file-free state is accepted, and only for two hours: an
+// old slide must never reappear by surprise at the next service. Blackout,
+// media playback, ticker, alert and timer are deliberately not restored.
+function cleanLiveState(v, now) {
+  if (!v || typeof v !== 'object') return null;
+  const at = +v.at || 0, t = now == null ? Date.now() : now;
+  if (!at || at > t + 60000 || t - at > 2 * 60 * 60 * 1000) return null;
+  const out = {at, next:String(v.next || '').slice(0, 300)};
+  if (v.cur && Number.isInteger(v.cur.si) && Number.isInteger(v.cur.ii) && Number.isInteger(v.cur.k) &&
+      v.cur.si >= 0 && v.cur.ii >= 0 && v.cur.k >= 0) out.cur = {si:v.cur.si, ii:v.cur.ii, k:v.cur.k};
+  if (v.annShow && v.ann && typeof v.ann === 'object' && String(v.ann.title || '').trim()) {
+    out.annShow = true;
+    out.ann = {title:String(v.ann.title).slice(0, 200), when:String(v.ann.when || '').slice(0, 120),
+      where:String(v.ann.where || '').slice(0, 120),
+      details:(Array.isArray(v.ann.details) ? v.ann.details : []).map(x => String(x).slice(0, 200)).filter(Boolean).slice(0, 12)};
+    if (typeof v.ann.tpl === 'string' && /^[\w-]+$/.test(v.ann.tpl)) out.ann.tpl = v.ann.tpl;
+    if (designOf(v.ann.design)) out.ann.design = v.ann.design;
+    for (const k of ['imgId','photoId','qrId']) if (typeof v.ann[k] === 'string' && /^[\w:-]+$/.test(v.ann[k])) out.ann[k] = v.ann[k];
+    out.ann.bgSrc = cleanBgSrc(v.ann.bgSrc, out.ann.imgId);
+    return out;
+  }
+  if (v.slideShow && v.slide && typeof v.slide === 'object' &&
+      ['text','song','notes','image','point','points'].includes(v.slide.kind)) {
+    out.slideShow = true;
+    out.slide = {title:String(v.slide.title || '').slice(0, 200),
+      lines:(Array.isArray(v.slide.lines) ? v.slide.lines : []).map(x => String(x).slice(0, 500)).slice(0, 40),
+      kind:v.slide.kind, kicker:String(v.slide.kicker || '').slice(0, 120),
+      label:String(v.slide.label || '').slice(0, 80)};
+    if (designOf(v.slide.design)) out.slide.design = v.slide.design;
+    for (const k of ['imgId','photoId','qrId']) if (typeof v.slide[k] === 'string' && /^[\w:-]+$/.test(v.slide[k])) out.slide[k] = v.slide[k];
+    if (typeof v.slide.tpl === 'string' && /^[\w-]+$/.test(v.slide.tpl)) out.slide.tpl = v.slide.tpl;
+    out.slide.bgSrc = cleanBgSrc(v.slide.bgSrc, out.slide.imgId);
+    return out;
+  }
+  if (v.show && v.verse && typeof v.verse === 'object' && Array.isArray(v.verse.parts) && v.verse.parts.length) {
+    const parts = v.verse.parts.slice(0, 176).map(p => Array.isArray(p) && Number.isFinite(+p[0])
+      ? [+p[0], String(p[1] || '').slice(0, 2000)] : null).filter(Boolean);
+    if (!parts.length || !String(v.verse.ref || '').trim()) return null;
+    out.show = true;
+    out.verse = {b:+v.verse.b || 0, ch:+v.verse.ch || 1, v1:+v.verse.v1 || parts[0][0],
+      v2:v.verse.v2 == null ? null : +v.verse.v2, ref:String(v.verse.ref).slice(0, 120),
+      pageRefs:(Array.isArray(v.verse.pageRefs) ? v.verse.pageRefs : []).map(x => String(x).slice(0, 120)).slice(0, 88),
+      page:Math.max(0, Math.min(87, +v.verse.page || 0)), parts,
+      parts2:Array.isArray(v.verse.parts2) ? v.verse.parts2.slice(0, 176).map(p => Array.isArray(p) ? [+p[0], String(p[1] || '').slice(0, 2000)] : null).filter(Boolean) : null,
+      ver:String(v.verse.ver || 'KJV').slice(0, 12), ver2:String(v.verse.ver2 || '').slice(0, 12),
+      key:String(v.verse.key || '').slice(0, 80)};
+    if (designOf(v.verse.design)) out.verse.design = v.verse.design;
+    if (typeof v.verse.imgId === 'string' && /^[\w:-]+$/.test(v.verse.imgId)) out.verse.imgId = v.verse.imgId;
+    out.verse.bgSrc = cleanBgSrc(v.verse.bgSrc, out.verse.imgId);
+    return out;
+  }
+  return null;
+}
+// Plan verse reference resolution. The reference box wins when it contains a
+// real reference; a title that is itself a reference is used when the box is
+// blank or unreadable. A mismatch is reported instead of silently showing a
+// different verse from the one named in the plan.
+function planVerseRef(it, parser) {
+  if (!it || !parser) return {ref:null, source:'', mismatch:false, textRef:null, titleRef:null};
+  const read = value => {
+    const text = String(value || '').trim();
+    if (!text) return null;
+    const refs = parser.detect(text, 'typed', true).refs;
+    return refs.length ? refs[refs.length - 1] : null;
+  };
+  const textRef = read(it.text), titleRef = read(it.title);
+  return {ref:textRef || titleRef, source:textRef ? 'text' : titleRef ? 'title' : '',
+    mismatch:!!(textRef && titleRef && textRef.key !== titleRef.key), textRef, titleRef};
 }
 
 // Scripture size/position for the center + presentation screens (NOT the
@@ -652,7 +760,6 @@ function currentDesignLayer(role, alpha, hideForMedia) {
       file:S.annBg && S.annBg.id === S.ann.imgId ? S.annBg.file : null};
   } else if (S.slideShow && S.slide && S.slide.design &&
       ['text','song','notes','point','points'].includes(S.slide.kind)) {
-    if (role === 'center' && S.slide.kind !== 'text') return null; // songs/notes keep their old screens
     d = {design:cleanDesign(S.slide.design), bgSrc:cleanBgSrc(S.slide.bgSrc, S.slide.imgId),
       imgId:S.slide.imgId || '', file:S.slide.bgImg || null};
   } else if (S.show && S.verse && S.verse.design) {
@@ -956,9 +1063,11 @@ class Stage {
       (sl && sl.design ? ' bg-' + cleanBgSrc(sl.bgSrc, sl.imgId) : '') +
       (sl && sl.tpl ? ' tpl-' + sl.tpl : '') + (sFull && sdesign && sdesign.id === 'speaker' && slPhotoF ? ' has-photo' : '') + (sFull && slQrF ? ' has-qr' : '');
     if (sdesign) { this.SL.style.setProperty('--ann-acc', sdesign.accent); this.SL.style.setProperty('--ann-acc2', sdesign.accent2 || sdesign.accent); }
-    // text slides show on the center wall too (full-screen design);
-    // songs/notes/pictures keep their previous screens
-    this.SL.classList.toggle('show', role !== 'stage' && (role !== 'center' || (sl && sl.kind === 'text')) && !!(S.slideShow && sl && !hideForMedia));
+    // Text, song, sermon-notes and sermon-point slides show on the Center
+    // wall too, so the main screen is never blank during a song. Picture
+    // slides keep their previous screens; livestream stays a lower-third
+    // and Stage view keeps clock/timer/now-next.
+    this.SL.classList.toggle('show', role !== 'stage' && (role !== 'center' || (sl && sl.kind !== 'image')) && !!(S.slideShow && sl && !hideForMedia));
     // captions with an optional translation underneath
     this.cap.innerHTML = S.captionTr ? `<span><small>${escH(S.caption)}</small>${escH(S.captionTr)}</span>` : `<span>${escH(S.caption)}</span>`;
     // logo, ticker, alert, black
@@ -973,9 +1082,9 @@ class Stage {
     // stage view for the preacher and singers
     if (role === 'stage') {
       const pg = versePageOf(S.verse);
-      const cur = S.slideShow && sl ? `<b>${escH(sl.title || 'Slide')}${sl.label ? ' · ' + escH(sl.label) : ''}</b>${escH((sl.lines || []).join(' / '))}` : S.annShow && S.ann ? `<b>Announcement</b>${escH(S.ann.title)}` : S.show && S.verse ? `<b>${escH(pg.ref)}${pg.pages > 1 ? ' (' + (pg.page + 1) + '/' + pg.pages + ')' : ''}</b>${escH(pg.parts.map(p => p[1]).join(' '))}` : '<b>On screen</b>Backdrop';
+      const cur = S.slideShow && sl ? `<b>Now: ${escH(sl.title || 'Slide')}${sl.label ? ' · ' + escH(sl.label) : ''}</b>${escH((sl.lines || []).join(' / '))}` : S.annShow && S.ann ? `<b>Now: Announcement</b>${escH(S.ann.title)}` : S.show && S.verse ? `<b>Now: ${escH(pg.ref)}${pg.pages > 1 ? ' (' + (pg.page + 1) + '/' + pg.pages + ')' : ''}</b>${escH(pg.parts.map(p => p[1]).join(' '))}` : S.verse ? `<b>Ready: ${escH(pg.ref)}</b>${escH(pg.parts.map(p => p[1]).join(' '))}` : '<b>On screen</b>Backdrop';
       this.SV.querySelector('.cur').innerHTML = cur;
-      this.SV.querySelector('.nxt').textContent = S.next ? 'Next: ' + S.next : '';
+      this.SV.querySelector('.nxt').textContent = S.next ? 'Next: ' + S.next : 'Next: —';
       tickStage(this);
     }
   }
@@ -998,11 +1107,17 @@ class Stage {
       }
     }
     if (S.ann) {
-      const A = this.A; let s = 1; this.A.style.fontSize = '';
+      const A = this.A; let titleScale = 1, s = 1; this.A.style.fontSize = '';
       const els = [this.akick, this.atitle, this.ameta, this.adet, this.aqr];
       for (const el of els) el.style.zoom = '';
       const overA = () => A.scrollHeight > A.clientHeight + 1 || A.scrollWidth > A.clientWidth + 1;
-      for (let i = 0; i < 40 && overA(); i++) { s *= .92; for (const el of els) el.style.zoom = s; }
+      // Shrink the headline gently first (it wraps, and " / " breaks it by
+      // hand), then everything together. The preferred floor keeps long
+      // titles readable; only truly huge content goes below it, so nothing
+      // is ever clipped instead.
+      for (let i = 0; i < 24 && overA() && titleScale > .62; i++) { titleScale *= .97; this.atitle.style.zoom = titleScale; }
+      for (let i = 0; i < 36 && overA() && s > .55; i++) { s *= .97; for (const el of els) el.style.zoom = el === this.atitle ? titleScale * s : s; }
+      for (let i = 0; i < 40 && overA(); i++) { s *= .94; for (const el of els) el.style.zoom = el === this.atitle ? titleScale * s : s; }
     }
     if (S.slide && ['text','song','notes','point','points'].includes(S.slide.kind) && this.SL.classList.contains('show')) {
       // Every slide kind auto-fits — Classic panels and the all-points slide
@@ -1013,7 +1128,10 @@ class Stage {
       const panel = SL.querySelector('.spanel');
       const box = SL.classList.contains('lower') ? SL : panel;
       const overS = () => box.scrollHeight > box.clientHeight + 1 || box.scrollWidth > box.clientWidth + 1;
-      for (let i = 0; i < 40 && overS(); i++) { s *= .92; for (const el of els) el.style.zoom = s; }
+      let titleScale = 1;
+      for (let i = 0; i < 24 && overS() && titleScale > .62; i++) { titleScale *= .97; this.stitle.style.zoom = titleScale; }
+      for (let i = 0; i < 36 && overS() && s > .55; i++) { s *= .97; for (const el of els) el.style.zoom = el === this.stitle ? titleScale * s : s; }
+      for (let i = 0; i < 40 && overS(); i++) { s *= .94; for (const el of els) el.style.zoom = el === this.stitle ? titleScale * s : s; }
     }
   }
 }
@@ -1027,7 +1145,7 @@ function drawClock(st) {
   const now = st.SV.querySelector('.now'), tm = st.SV.querySelector('.tmr');
   now.textContent = new Date().toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
   const started = cleanTimer(S.timer).started;
-  tm.textContent = started ? fmt(left) : '--:--'; tm.classList.toggle('over', started && left < 0);
+  tm.textContent = started ? fmt(left) : 'Timer not started'; tm.classList.toggle('over', started && left < 0); tm.classList.toggle('idle', !started);
 }
 setInterval(() => { for (const st of stageViews) if (st.role === 'stage') drawClock(st); }, 1000);
 const overlayViews = new Set();
@@ -1162,6 +1280,11 @@ if (ROLE) {
 // Control window
 // =====================================================================
 async function initConsole() {
+  // Capture the live slide before anything renders/sends, so the first
+  // changed() cannot overwrite the copy we are about to restore.
+  const savedLiveRaw = store.get('live', null);
+  const savedLive = cleanLiveState(savedLiveRaw);
+  let liveRestoreReady = false;
   // ---------- outputs: previews and the outputs list ----------
   const stages = {}, seen = {};
   let big = store.get('big3', S.outputs[0] && S.outputs[0].id), screenInfo = null;
@@ -1173,18 +1296,21 @@ async function initConsole() {
   // missed or forgotten.
   const livestreamWarn = o => /livestream/i.test(o.name) && !['stream','overlay'].includes(S.layout[o.id])
     ? `<div class="owarn" role="alert">⚠ Careful: “${escH(o.name)}” is set to <b>${escH(SHOWS[S.layout[o.id]] || S.layout[o.id])}</b>, so slides will fill the whole livestream frame. Set <b>Shows</b> to <b>Livestream (camera + verses)</b> for the camera with a lower-third.</div>` : '';
+  const duplicateWarn = (o, dups) => dups.has(String(o.name || '').trim().replace(/\s+/g, ' ').toLowerCase())
+    ? `<div class="owarn owarn-dup" role="alert">⚠ Two outputs are named “${escH(o.name)}”. Rename one so you open the right window.</div>` : '';
   function refreshOutputWarnings() {
+    const dups = duplicateOutputNames(S.outputs);
     for (const o of S.outputs) {
       const row = $('outlist').querySelector(`[data-o="${o.id}"]`);
       if (!row) continue;
-      const old = row.querySelector('.owarn'); if (old) old.remove();
-      const w = livestreamWarn(o);
+      row.querySelectorAll('.owarn').forEach(el => el.remove());
+      const w = livestreamWarn(o) + duplicateWarn(o, dups);
       if (w) row.insertAdjacentHTML('beforeend', w);
     }
   }
   function buildOutputs() {
     if (!S.outputs.some(o => o.id === big)) big = S.outputs[0] && S.outputs[0].id;
-    for (const k of Object.keys(stages)) if (k !== '_look') delete stages[k];
+    for (const k of Object.keys(stages)) if (k !== '_look' && k !== '_mini') delete stages[k];
     $('screens').innerHTML = S.outputs.map(o => `<figure data-fig="${o.id}" class="${o.id === big ? 'big' : ''}"><div class="stage" id="pv-${o.id}"></div><figcaption><span>${escH(o.name)}</span><span id="st-${o.id}"></span></figcaption></figure>`).join('');
     $('screens').style.setProperty('--n', Math.max(1, S.outputs.length - 1));
     for (const o of S.outputs) stages[o.id] = new Stage($('pv-' + o.id), null, {preview:true, pos:o.id});
@@ -1200,9 +1326,9 @@ async function initConsole() {
       <label class="f">Shows<select data-lay="${o.id}" aria-label="What ${escH(o.name)} shows">${showOpts}</select></label>
       <label class="f">Display<select data-disp aria-label="Display for ${escH(o.name)}"><option value="">${screenInfo ? 'This display' : 'Any display'}</option>${screenInfo ? screenInfo.screens.map((s, j) => `<option value="${j}">${escH(s.label || 'Display ' + (j + 1))}${s.isPrimary ? ' (main)' : ''}</option>`).join('') : ''}</select></label>
       <label class="f">Text size<select data-ts aria-label="Text size on ${escH(o.name)}">${[60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 175, 200].map(v => `<option value="${v}"${((S.outSize || {})[o.id] || 100) === v ? ' selected' : ''}>Aa ${v}%</option>`).join('')}</select></label>
-      </div>${livestreamWarn(o)}</div>`).join('');
+      </div>${livestreamWarn(o)}${duplicateWarn(o, duplicateOutputNames(S.outputs))}</div>`).join('');
     S.outputs.forEach(o => { const r = $('outlist').querySelector(`[data-o="${o.id}"] [data-disp]`); if (o.disp != null && screenInfo && screenInfo.screens[o.disp]) r.value = String(o.disp); });
-    render(); drawLinks();
+    render(); drawLinks(); syncMini();
   }
   // Short labels for the preview tabs (full names stay in the captions and
   // the outputs list): Center wall -> Center, Livestream -> Stream, side
@@ -1216,7 +1342,15 @@ async function initConsole() {
     const base = n.split('(')[0].trim();
     return base.length > 14 ? base.slice(0, 13).trim() + '…' : base;
   }
-  const setBig = k => { big = k; store.set('big3', k); $('screens').querySelectorAll('figure').forEach(f => f.classList.toggle('big', f.dataset.fig === k)); $('bigseg').querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.big === k); b.setAttribute('aria-selected', b.dataset.big === k ? 'true' : 'false'); }); };
+  const syncMini = () => {
+    const mini = $('mini-preview'); if (!mini) return;
+    if (!stages._mini) stages._mini = new Stage($('mini-stage'), null, {preview:true, pos:big});
+    stages._mini.pos = big;
+    const o = S.outputs.find(x => x.id === big);
+    $('mini-label').textContent = o ? o.name : 'Preview';
+    stages._mini.render();
+  };
+  const setBig = k => { big = k; store.set('big3', k); $('screens').querySelectorAll('figure').forEach(f => f.classList.toggle('big', f.dataset.fig === k)); $('bigseg').querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.big === k); b.setAttribute('aria-selected', b.dataset.big === k ? 'true' : 'false'); }); syncMini(); };
   $('bigseg').onclick = e => { const b = e.target.closest('[data-big]'); if (b) setBig(b.dataset.big); };
   $('screens').onclick = e => { const f = e.target.closest('figure'); if (!f) return;
     if (!f.classList.contains('big')) { setBig(f.dataset.fig); return; }
@@ -1236,7 +1370,10 @@ async function initConsole() {
     if (e.target.matches('[data-disp]')) { o.disp = e.target.value === '' ? null : +e.target.value; saveOutputs(); }
   };
   $('outlist').oninput = e => { if (!e.target.matches('[data-name]')) return; const o = outOf(e.target); o.name = e.target.value || 'Output'; saveOutputs();
-    const f = $('screens').querySelector(`[data-fig="${o.id}"] figcaption span`); if (f) f.textContent = o.name; const b = $('bigseg').querySelector(`[data-big="${o.id}"]`); if (b) { b.textContent = shortOutName(o.name); b.title = o.name; } refreshOutputWarnings(); send(); };
+    const f = $('screens').querySelector(`[data-fig="${o.id}"] figcaption span`); if (f) f.textContent = o.name; const b = $('bigseg').querySelector(`[data-big="${o.id}"]`); if (b) { b.textContent = shortOutName(o.name); b.title = o.name; } refreshOutputWarnings(); syncMini(); send(); };
+  $('outlist').addEventListener('change', e => { if (!e.target.matches('[data-name]')) return; const o = outOf(e.target);
+    if (duplicateOutputNames(S.outputs).has(String(o.name || '').trim().replace(/\s+/g, ' ').toLowerCase()))
+      status('Two outputs are named “' + o.name + '”. Rename one so you open the right window.'); });
   $('outlist').onclick = e => {
     const b = e.target.closest('button'); if (!b) return; const o = outOf(b);
     if (b.matches('[data-full]')) $('pv-' + o.id).requestFullscreen().catch(() => status('Full screen is blocked here.'));
@@ -1250,6 +1387,7 @@ async function initConsole() {
     }
   };
   $('addout').onclick = () => { let n = S.outputs.length + 1, id; do id = 'o' + Date.now().toString(36) + n; while (S.outputs.some(o => o.id === id));
+    while (S.outputs.some(o => String(o.name).trim().toLowerCase() === ('Screen ' + n).toLowerCase())) n++;
     S.outputs = [...S.outputs, {id, name:'Screen ' + n}]; S.layout = {...S.layout, [id]:'presentation'}; saveOutputs(); buildOutputs(); };
   document.addEventListener('fullscreenchange', () => { for (const st of Object.values(stages)) { const full = document.fullscreenElement === st.root; if (st.preview === full) { st.preview = !full; st.bgKey = st.mediaKey = ''; st.render(); } } });
   $('topstrip').checked = S.topStrip;
@@ -1306,7 +1444,17 @@ async function initConsole() {
   let saved = (Array.isArray(store.get('announcements', [])) ? store.get('announcements', []) : [])
     .map(a => cleanAnn(a, S.annCustom)).filter(a => a && a.title);
   const render = () => { for (const s of Object.values(stages)) s.render(); drawConsole(); };
-  let changed = () => { render(); send(); };
+  const saveLive = () => {
+    if (!liveRestoreReady) return;
+    const live = {at:Date.now(), next:S.next || '', cur:cur ? {...cur} : null};
+    if (S.annShow && S.ann) { live.annShow = true; live.ann = {...S.ann}; }
+    else if (S.slideShow && S.slide) { live.slideShow = true; live.slide = {...S.slide}; delete live.slide.img; delete live.slide.bgImg; }
+    else if (S.show && S.verse) { live.show = true; live.verse = {...S.verse}; delete live.verse.bgImg; }
+    else { store.set('live', null); return; }
+    store.set('live', live);
+  };
+  let changed = () => { render(); send(); saveLive(); };
+  addEventListener('pagehide', saveLive);
   buildOutputs();
   let bibleError = false;
   try { await loadBible(); } catch (e) { bibleError = true; }
@@ -1729,11 +1877,11 @@ async function initConsole() {
       const info = isMediaFile(f) ? await probeMedia(f) : null;
       if (info) { f._hasVideo = info.hasVideo; fs.push(f); } else refused.push(f);
     }
-    if (!fs.length) { status(uploadFailMsg(refused[0], 'Nothing was added and the screens did not change.')); return; }
+    if (!fs.length) { status(mediaRefusalMsg(refused, 'Nothing was added and the screens did not change.')); return; }
     for (const f of fs) { f._id = 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); playlist.push(f); }
     drawPlaylist(); status('Added ' + fs.length + (fs.length === 1 ? ' file' : ' files') + '. Tap one in the list to play it.' +
       (fs.some(isAudioFile) ? ' Audio plays over the backdrop, so the screens will not go black.' : '') +
-      (refused.length ? ' ' + refused.map(f => '“' + f.name + '”').join(', ') + ' could not be played here, so ' + (refused.length === 1 ? 'it was' : 'they were') + ' not added — use an MP4 video or MP3 audio file.' : ''));
+      (refused.length ? ' ' + mediaRefusalMsg(refused, 'The playable files were added.') : ''));
     let lost = 0; for (const f of fs) if (!(await idb.put('m:' + f._id, f))) lost++;
     saveMedia(); if (lost) status(lost + ' file(s) are too big to keep for next time. They will play now, but add them again after closing the app.');
   };
@@ -2167,14 +2315,15 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   async function showPlan(si, ii, k = 0) {
     const it = plan.sections[si] && plan.sections[si].items[ii]; if (!it) return;
     cur = {si, ii, k};
-    if (it.type === 'verse') { if (!P) { status(bibleMissingMsg()); } const r = P ? P.detect(it.text || it.title, 'typed', true).refs : [];
-      if (r.length) { showRef(r[r.length - 1], 'typed');
+    if (it.type === 'verse') { if (!P) { status(bibleMissingMsg()); } const found = P ? planVerseRef(it, P) : {ref:null};
+      if (found.ref) { showRef(found.ref, 'typed');
+        if (found.mismatch) status('Careful: this plan item is titled “' + it.title + '” but its reference box says “' + it.text + '”, so the screens show ' + S.verse.ref + '. Edit the item if that is not the verse you want.');
         // design background behind the verse panel; paging/size/position untouched
         if (S.verse) { S.verse.design = cleanDesign(it.design, guessDesign(it.title));
           S.verse.bgSrc = cleanBgSrc(it.bgSrc, it.imgId); S.verse.imgId = it.imgId || '';
           if (it.imgId && S.verse.bgSrc === 'upload') { const f = asFile(await idb.get(it.imgId), it.imgId); if (f) S.verse.bgImg = f; }
           changed(); } }
-      else status('Could not read the reference “' + (it.text || it.title) + '”.'); }
+      else { cur = null; status('This verse slide needs a Bible reference. Edit it and type one in the reference box or the title, e.g. Romans 2:3-6 — nothing was shown.'); drawPlan(); return; } }
     else if (it.type === 'ann') { const l = String(it.text || '').split('\n').map(x => x.trim());
       S.ann = cleanAnn({title:it.title, when:l[0] || '', where:l[1] || '', details:l.slice(2), tpl:it.tpl,
         design:cleanDesign(it.design, guessDesign(it.title, it.tpl)), imgId:it.imgId || '', photoId:it.photoId || '', qrId:it.qrId || '',
@@ -2214,10 +2363,10 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   function thumbLines(it, sl) {
     if (it.type === 'verse') {
       try {
-        const r = P && P.detect(it.text || it.title, 'typed', true).refs;
-        if (r && r.length) { const v = makeVerse(r[r.length - 1]); return v.parts.slice(0, 2).map(p => p[1]).join(' '); }
+        const found = P && planVerseRef(it, P);
+        if (found && found.ref) { const v = makeVerse(found.ref); return v.ref + ' — ' + v.parts.slice(0, 2).map(p => p[1]).join(' '); }
       } catch (e) {}
-      return it.text || it.title || '';
+      return 'Reference needed — edit this slide';
     }
     if (it.type === 'ann') return lines(it.text).join('\n');
     if (it.type === 'image') return '';
@@ -2272,8 +2421,18 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     const [si, ii, k] = b.dataset.grid.split(',').map(Number);
     showPlan(si, ii, k);
   };
+  // Stage view "Next" must be sensible before anything is shown, not only
+  // after the first slide: next is the slide after the current position, or
+  // the first plan slide when nothing has been shown yet.
+  function updateNext() {
+    const f = flat();
+    const p = cur ? posOf(cur) : -1;
+    const n = p >= 0 ? f[p + 1] : f[0];
+    S.next = n ? (n.it.title || TYPES[n.it.type]) + (n.sl.label ? ' · ' + n.sl.label : '') + (n.sl.lines[0] ? ' · ' + n.sl.lines[0] : '') : '';
+  }
   // ---- plan list with drag-and-drop + up/down ----
   function drawPlan() {
+    updateNext();
     $('plan').innerHTML = (plan.sections.length ? '' :
       '<div class="plan-empty">This plan is blank — there is no default layout. Tap <b>+ Section</b> above to build it your way (name sections whatever you like), then <b>+ Add</b> for slides. Remove or rename anything at any time.</div>') +
       plan.sections.map((s, si) => `<div class="sec" data-sec="${si}"><div data-sec-head="${si}" draggable="true" title="Drag to move this section"><span><span class="secdrag" aria-hidden="true">⠿</span> ${escH(s.name)}</span><span class="secbtns"><small>${s.items.length || ''}</small><button type="button" data-sec-up="${si}" title="Move section up" aria-label="Move ${escH(s.name)} section up">↑</button><button type="button" data-sec-down="${si}" title="Move section down" aria-label="Move ${escH(s.name)} section down">↓</button><button type="button" data-sec-rename="${si}" title="Rename section" aria-label="Rename ${escH(s.name)} section">✎</button><button type="button" class="secdel" data-sec-del="${si}" title="Delete section" aria-label="Delete ${escH(s.name)} section">✕</button></span></div>` +
@@ -2286,8 +2445,6 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
   }
   function afterReorder(curItem, msg) {
     if (cur && curItem) plan.sections.forEach((s, si) => s.items.forEach((it, ii) => { if (it === curItem) cur = {si, ii, k:cur.k}; }));
-    const f = flat(), n = cur ? f[posOf(cur) + 1] : null;
-    S.next = n ? (n.it.title || TYPES[n.it.type]) + (n.sl.label ? ' · ' + n.sl.label : '') + (n.sl.lines[0] ? ' · ' + n.sl.lines[0] : '') : S.next;
     savePlan(); drawPlan(); changed(); if (msg) status(msg);
   }
   function moveItem(fromSi, fromIi, toSi, toIi) {
@@ -2738,7 +2895,12 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
     $('ed-designwrap').hidden = t === 'image'; // picture slides stay full-picture
     $('ed-imglabel').textContent = t === 'image' ? 'Choose a picture' : 'Upload background picture';
   };
-  $('ed-type').onchange = () => { edType(); if ($('ed-type').value === 'verse' && !$('ed-text').value && S.verse) { $('ed-text').value = S.verse.ref; $('ed-title').value = S.verse.ref; } };
+  // Do NOT auto-fill a verse item with the ready verse: editing the title to
+  // another reference then silently showed the old verse (2026-12-25 review).
+  $('ed-type').onchange = () => { edType();
+    $('ed-text').placeholder = $('ed-type').value === 'verse'
+      ? 'Bible reference, e.g. Romans 2:3-6 — or put the reference in the title above'
+      : 'Words for the slide. Blank line = new slide (songs/notes). Long title? Put / where the line should break.'; };
   function openEditor(si, ii) {
     editing = si == null ? null : {si, ii};
     const it = editing ? plan.sections[si].items[ii] : {type:'text', title:'', text:''};
@@ -2796,6 +2958,13 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
       const id2 = kind + ':' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
       f2._id = id2; await idb.put(id2, f2);
       if (kind === 'photo') it.photoId = id2; else it.qrId = id2;
+    }
+    if (it.type === 'verse') {
+      const found = P ? planVerseRef(it, P) : {ref:null};
+      if (!found.ref) { status('Type the Bible reference, e.g. Romans 2:3-6 — in the reference box, or as the title. This verse slide was not saved yet.'); $('ed-text').focus(); return; }
+      if (found.mismatch && !confirm('The title says “' + it.title + '” but the reference box says “' + it.text.trim() + '”.\n\nPress OK to use the reference box, or Cancel to fix one of them.')) { $('ed-text').focus(); return; }
+      if (found.source === 'title') it.text = it.title;
+      if (!it.title) it.title = it.text.trim();
     }
     if (it.type === 'image' && !it.imgId) { status('Choose a picture for this slide.'); return; }
     if (it.type !== 'image' && edBgSrc === 'upload' && !it.imgId) {
@@ -3124,8 +3293,26 @@ If nothing in the transcript is an announcement yet, set is_announcement to fals
 
   // start with a verse ready (hidden)
   if (P && BIBLE) S.verse = makeVerse({b:NAMES.indexOf('Psalms'), ch:1, v1:6, v2:null, key:'18.1.6'});
+  // Restore a recent live slide after an accidental reload. Only the
+  // announcement/slide/verse comes back — never blackout, media, ticker,
+  // alert or timer — and only within two hours (see cleanLiveState).
+  let restoredWhat = '';
+  if (savedLive) {
+    if (savedLive.annShow) { S.ann = cleanAnn(savedLive.ann, S.annCustom); S.annShow = true; S.slideShow = false; S.show = false; restoredWhat = 'announcement “' + S.ann.title + '”'; }
+    else if (savedLive.slideShow) { S.slide = savedLive.slide; S.slideShow = true; S.annShow = false; S.show = false; restoredWhat = 'slide “' + (S.slide.title || 'Slide') + '”'; }
+    else if (savedLive.show && P && BIBLE) { S.verse = savedLive.verse; S.show = true; S.annShow = false; S.slideShow = false; restoredWhat = 'verse ' + S.verse.ref; }
+    if (restoredWhat) {
+      S.next = savedLive.next || S.next;
+      if (savedLive.cur && plan.sections[savedLive.cur.si] && plan.sections[savedLive.cur.si].items[savedLive.cur.ii]) {
+        cur = savedLive.cur; drawPlan();
+      }
+    }
+  }
+  liveRestoreReady = true;
   changed();
-  if (bibleError && !P) status(bibleMissingMsg());
+  if (restoredWhat) status('Restored the ' + restoredWhat + ' that was on screen before this reload. Press Clear text if you want the backdrop instead.');
+  else if (savedLiveRaw) status('Screens reset after reload — the slide from before was too old to bring back safely. Your plan, songs and settings are still here.');
+  else if (bibleError && !P) status(bibleMissingMsg());
   else if (IS_FILE) status('Opened from a local file: verses, announcements, plan and previews work here, and output windows try to follow through browser storage. For the microphone, camera, OBS and AI, ' + LAUNCHER_HINT + '.');
 }
 
