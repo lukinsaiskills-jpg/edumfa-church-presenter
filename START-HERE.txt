@@ -1,5 +1,9 @@
-Church presenter — start here
-=============================
+Daystar — start here
+====================
+
+The app is now named Daystar. Only the name changed: your
+saved plans, shows, songs, settings and pictures carry
+over, and the website link is the same as before.
 
 1. Unzip the whole folder first.
    Do not open anything from inside the zip file — the app needs all
@@ -227,7 +231,7 @@ If something looks wrong
   folders. Unzip everything into one folder and try again.
 - "Port 8765 is already in use": another copy is probably already
   running. Open http://localhost:8765 in Chrome or Edge — if the
-  Church presenter appears, just use that tab. Otherwise close the
+  Daystar app appears, just use that tab. Otherwise close the
   other program and double-click the launcher again.
 - Presenting screen does not match the control preview (old verse
   page or wrong backdrop): update to the "screen sync fix" build,
@@ -248,8 +252,8 @@ If something looks wrong
   in Chrome or Edge, allow the microphone when the browser asks,
   and check the internet connection.
 - Old version keeps showing on the website: check the build label
-  next to the "Church presenter" title (for example "Build
-  2026-12-23 - screen sync fix"). If it is not the newest, press Ctrl+Shift+R
+  next to the "Daystar" title (for example "Build
+  2026-12-25 - Daystar"). If it is not the newest, press Ctrl+Shift+R
   once to reload past the saved offline copy. The app also checks
   for updates by itself and shows an "update ready" message with a
   Refresh button when a new version has arrived.

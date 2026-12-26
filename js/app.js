@@ -1,10 +1,10 @@
-// Church presenter: one control window drives three screens (presentation, livestream, middle backdrop).
+// Daystar (church presenter): one control window drives three screens (presentation, livestream, middle backdrop).
 // Build label shown in the control window so the operator can confirm the latest
 // version actually loaded (browsers and the service worker can cache the old one).
 // Bump ASSET_V with every release: it cache-busts css/js/data URLs in index.html,
 // loadBibleData() and the service worker precache list (keep all three in step).
-const BUILD = 'Build 2026-12-25 · review fixes';
-const ASSET_V = '20261225-review-fixes';
+const BUILD = 'Build 2026-12-25 · Daystar';
+const ASSET_V = '20261225-daystar';
 const $ = id => document.getElementById(id);
 const escH = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let lastSaveWarnAt = 0;
@@ -1223,7 +1223,7 @@ if (ROLE) {
   const root = document.createElement('div'); root.className = 'stage full'; document.body.prepend(root);
   const isPos = !FIXED.includes(ROLE);
   const stage = new Stage(root, isPos ? null : ROLE, {pos:isPos ? ROLE : null});
-  const setTitle = () => { const o = S.outputs.find(x => x.id === ROLE); document.title = (o ? o.name : {presentation:'Presentation screen', stream:'Livestream for OBS', center:'Center wall'}[ROLE] || 'Screen') + ' · Church presenter'; };
+  const setTitle = () => { const o = S.outputs.find(x => x.id === ROLE); document.title = (o ? o.name : {presentation:'Presentation screen', stream:'Livestream for OBS', center:'Center wall'}[ROLE] || 'Screen') + ' · Daystar'; };
   setTitle();
   const id = Math.random().toString(36).slice(2);
   // What this screen last applied, so an older copy arriving late on the
@@ -3330,7 +3330,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.cl
   const showUpdateNotice = () => {
     if (updateNoticeDecision({hadController, shown:updateShown}) !== 'show') return;
     updateShown = true;
-    if (ROLE) { tip('A newer version of Church presenter is ready. Refresh this screen when convenient (Ctrl+Shift+R) to load it.', 0); return; }
+    if (ROLE) { tip('A newer version of Daystar is ready. Refresh this screen when convenient (Ctrl+Shift+R) to load it.', 0); return; }
     const bar = document.createElement('div');
     bar.className = 'updatenotice'; bar.setAttribute('role', 'status');
     bar.innerHTML = '<span>A newer version is ready.</span>';

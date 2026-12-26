@@ -4,6 +4,20 @@ Fixes for the top issues in `edumfa-church-presenter-review.md` (2026-12-19).
 The original clone was not modified and nothing was pushed to GitHub.
 No licence was added — that decision is still the owner's to make (see below).
 
+## Update — Daystar (Build 2026-12-25 · Daystar)
+
+The app is renamed to **Daystar** everywhere the operator
+sees it: header brand, browser tab title
+("Daystar — Church presenter"), output window titles,
+update-ready notice, README, START-HERE and launcher
+messages. Deliberately unchanged so nothing saved is
+lost: storage keys (`cp.*`), the IndexedDB database name,
+the BroadcastChannel name, the exported-show `kind`, the
+service-worker scope and the repository/site address
+(the share link stays the same). Asset
+`20261225-daystar`, service worker cache
+`church-presenter-v35` (internal cache prefix kept).
+
 ## Update — review fixes (Build 2026-12-25 · review fixes)
 
 Whole-app review (2026-12-25, review only, nothing altered)

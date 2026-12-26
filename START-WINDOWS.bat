@@ -1,10 +1,10 @@
 @echo off
-title Church presenter
+title Daystar
 cd /d "%~dp0"
 set PORT=8765
 set URL=http://localhost:%PORT%/
 echo.
-echo Church presenter
+echo Daystar
 echo ================
 echo.
 echo This starts the app on this computer at %URL%
@@ -37,7 +37,7 @@ goto done
 echo.
 echo The app could not start. Port %PORT% may already be in use -
 echo another copy may already be running. Try opening %URL%
-echo in Chrome or Edge; if the Church presenter appears, use that tab.
+echo in Chrome or Edge; if the Daystar app appears, use that tab.
 echo Otherwise close the other program and double-click this file again.
 echo.
 pause

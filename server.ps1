@@ -1,4 +1,4 @@
-# Church presenter - tiny local web server (Windows fallback when Python is absent).
+# Daystar - tiny local web server (Windows fallback when Python is absent).
 # Serves this folder at http://localhost:8765 only (never the network), so the
 # microphone, output-window sync, camera, OBS and AI features work locally.
 # Started by START-WINDOWS.bat; you do not need to run this file yourself.
@@ -58,7 +58,7 @@ function Get-Mime([string]$path) {
 
 function Show-Banner {
     Write-Host ''
-    Write-Host 'Church presenter is running on this computer at:'
+    Write-Host 'Daystar is running on this computer at:'
     Write-Host "    $url"
     Write-Host ''
     Write-Host 'Your browser should open there now. If it does not, open Chrome or'
